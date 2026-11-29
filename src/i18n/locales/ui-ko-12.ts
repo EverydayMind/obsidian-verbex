@@ -466,6 +466,8 @@ export const ui12 = {
         'Tasks 작업 완료 표시를 쓰려면 Verbex Tasks Bridge를 설치하세요(설정 → 커뮤니티 플러그인).',
       templater:
         'Templater 사용 안내 Skill을 쓰려면 Verbex Templater Bridge를 설치하세요(설정 → 커뮤니티 플러그인).',
+      metaBind:
+        'Meta Bind 필드를 검사하고 값을 읽으려면 Verbex Meta Bind Bridge를 설치하세요(설정 → 커뮤니티 플러그인).',
     },
     feature: {
       skills: '이 플러그인의 Skill을 쓸 수 있습니다.',

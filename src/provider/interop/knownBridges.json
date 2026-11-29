@@ -20,6 +20,13 @@
       "name": "Verbex Templater Bridge",
       "messageKey": "ui.Compatibility.bridge.templater",
       "retiredTools": []
+    },
+    {
+      "targetPluginId": "obsidian-meta-bind-plugin",
+      "bridgeId": "verbex-meta-bind-bridge",
+      "name": "Verbex Meta Bind Bridge",
+      "messageKey": "ui.Compatibility.bridge.metaBind",
+      "retiredTools": []
     }
   ]
 }

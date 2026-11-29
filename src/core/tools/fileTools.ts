@@ -48,7 +48,7 @@ export function getFileToolDefinitions(
     ),
     tool(
       'render_base',
-      'Render a Base (.base) file, linked Base embeds in Markdown (`![[file.base#View]]`), or inline base blocks using Obsidian\'s Bases engine (falling back to the Verbex evaluator when unavailable). Returns live markdown tables. Prefer this over reading notes one by one when the user\'s Base already filters the requested frontmatter list (e.g. unfinished tasks). When the user names a Base (e.g. "the Related notes base"), call this for that .base; a Base that uses `this` is evaluated for the active note unless context_path is given.',
+      'Render a Base (.base) file, linked Base embeds in Markdown (`![[file.base#View]]`), or inline base blocks using Obsidian\'s Bases engine (falling back to the Verbex evaluator when unavailable). Returns live markdown tables. Prefer this over reading notes one by one when the user\'s Base already filters the requested frontmatter list (e.g. unfinished tasks). When the user names a Base (e.g. "the Related notes base"), call this for that .base; a Base that uses `this` is evaluated for the active note unless context_path is given. For totals or averages per group, pass summaries instead of adding numbers yourself.',
       {
         path: pathProp,
         view: {
@@ -70,6 +70,11 @@ export function getFileToolDefinitions(
             },
             locale,
           ),
+        },
+        summaries: {
+          type: 'object',
+          description:
+            'Totals or averages per group from the Bases engine: map each property to a summary name, e.g. {"budget": "Sum", "progress": "Average"}. Names: Sum, Average, Min, Max, Median, Range, Stddev, Filled, Empty, Unique. Use this instead of adding numbers yourself.',
         },
       },
       ['path'],

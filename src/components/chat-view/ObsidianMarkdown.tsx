@@ -12,6 +12,11 @@ import {
   parseCitationLink,
 } from '../../utils/sourceCitation'
 
+import {
+  CHAT_MARKDOWN_SCOPE,
+  registerChatRenderContainer,
+} from './chatCodeNeutralizer'
+
 // The whole message is re-parsed on each render, so following every streamed
 // frame costs O(length) sixty times a second. Ten renders a second still reads
 // as live text; the latest content is always rendered once the stream pauses.
@@ -61,6 +66,7 @@ const ObsidianMarkdown = memo(function ObsidianMarkdown({
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
+    registerChatRenderContainer(container)
     // Streaming re-renders this repeatedly. Each render owns its own
     // Component so code block processors (plotly, dataview, ...) from the
     // previous render are unloaded instead of piling up on the chat view, and
@@ -101,7 +107,7 @@ const ObsidianMarkdown = memo(function ObsidianMarkdown({
   return (
     <div
       ref={containerRef}
-      className={`markdown-rendered verbex-markdown-rendered verbex-scale-${scale}`}
+      className={`markdown-rendered ${CHAT_MARKDOWN_SCOPE} verbex-scale-${scale}`}
     />
   )
 })

@@ -19,6 +19,7 @@ import {
   VERBEX_BASES_VIEW_TYPE,
   VerbexBasesReaderView,
 } from './basesEngineView'
+import type { BaseSummarySpecItem } from './basesSummaries'
 
 export type {
   EvaluatedGroup,
@@ -26,6 +27,11 @@ export type {
   EvaluatedRow,
   EvaluatedView,
 } from './basesEngineResult'
+export type {
+  BaseSummarySpecItem,
+  EvaluatedSummaryItem,
+  EvaluatedSummarySet,
+} from './basesSummaries'
 export { VERBEX_BASES_VIEW_TYPE } from './basesEngineView'
 
 export type BasesEvaluateRequest = {
@@ -33,6 +39,8 @@ export type BasesEvaluateRequest = {
   view?: string
   sourcePath: string
   signal?: AbortSignal
+  summaries?: readonly BaseSummarySpecItem[]
+  viewSummaries?: ReadonlyMap<number, readonly BaseSummarySpecItem[]>
 }
 
 export type BasesEvaluateResult =
@@ -46,6 +54,7 @@ type RawViewObject = Record<string, unknown> & {
   type?: unknown
   limit?: unknown
   groupBy?: unknown
+  summaries?: unknown
 }
 
 const DEFAULT_TIMEOUT_MS = 8_000
@@ -211,11 +220,12 @@ export class BasesEngine {
         ? baseObj.views.filter(isRecord)
         : [{ type: 'table' }]
 
-    let targetViews = rawViews
+    const indexedViews = rawViews.map((view, index) => ({ view, index }))
+    let targetViews = indexedViews
     const requestedView = request.view?.trim()
     if (requestedView) {
-      targetViews = rawViews.filter(
-        (view) =>
+      targetViews = indexedViews.filter(
+        ({ view }) =>
           typeof view.name === 'string' &&
           view.name.localeCompare(requestedView, undefined, {
             sensitivity: 'accent',
@@ -230,13 +240,16 @@ export class BasesEngine {
     }
 
     const evaluated: EvaluatedView[] = []
-    for (const view of targetViews) {
+    for (const { view, index } of targetViews) {
       if (request.signal?.aborted) return { kind: 'aborted' }
+      const viewSummaries =
+        request.summaries ?? request.viewSummaries?.get(index)
       const one = await this.evaluateSingleView(
         baseObj,
         view,
         request.sourcePath,
         request.signal,
+        viewSummaries,
       )
       if (one.kind !== 'ok') return one
       evaluated.push(one.view)
@@ -249,6 +262,7 @@ export class BasesEngine {
     view: RawViewObject,
     sourcePath: string,
     signal?: AbortSignal,
+    summaries?: readonly BaseSummarySpecItem[],
   ): Promise<
     | { kind: 'ok'; view: EvaluatedView }
     | { kind: 'unavailable'; reason: string }
@@ -295,6 +309,7 @@ export class BasesEngine {
 
     const pendingEntry: PendingBasesRequest = {
       settled: false,
+      ...(summaries && summaries.length > 0 ? { summaries } : {}),
       resolve: (snapshot) => resolveWait({ kind: 'data', snapshot }),
     }
     this.pending.set(element, pendingEntry)

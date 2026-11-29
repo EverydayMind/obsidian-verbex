@@ -1,0 +1,12 @@
+{
+  "exact": [
+    "meta-bind",
+    "meta-bind-button",
+    "meta-bind-js-view",
+    "meta-bind-embed",
+    "dataviewjs",
+    "js-engine"
+  ],
+  "prefixes": ["meta-bind-embed-internal-"],
+  "markerClasses": ["mb-none"]
+}

@@ -180,7 +180,10 @@ export function linkifyVaultFileMentions(
     if (isProtectedTextNode(textNode)) continue
 
     const wikiMentions: VaultFileMention[] = []
-    if (textNode.parentElement?.closest('code') && resolveWikiLink) {
+    if (
+      textNode.parentElement?.closest('code, .verbex-inline-code') &&
+      resolveWikiLink
+    ) {
       for (const match of textNode.data.matchAll(/\[\[([^\]\n]+)\]\]/g)) {
         const target = match[1].split('|', 1)[0]
         const linkpath = target.split('#', 1)[0]

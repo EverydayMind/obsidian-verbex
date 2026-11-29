@@ -476,6 +476,8 @@ export const ui12 = {
         'Install Verbex Tasks Bridge to check off Tasks items (Settings → Community plugins).',
       templater:
         'Install Verbex Templater Bridge to get the Templater guide Skill (Settings → Community plugins).',
+      metaBind:
+        'Install Verbex Meta Bind Bridge to check Meta Bind fields and read the values they show (Settings → Community plugins).',
     },
     feature: {
       skills: 'its skills become available.',

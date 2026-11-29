@@ -15,6 +15,7 @@ import { BinaryCheckpointManager } from './checkpoint/BinaryCheckpointManager'
 import { ProviderCheckpointStore } from './checkpoint/ProviderCheckpointStore'
 import { RunCheckpointDispatcher } from './checkpoint/RunCheckpointDispatcher'
 import { ChatProps } from './components/chat-view/Chat'
+import { neutralizeChatCode } from './components/chat-view/chatCodeNeutralizer'
 import type { IndexProgress } from './components/chat-view/QueryProgress'
 import { VerbexBatchDiffModal } from './components/diff-view/VerbexBatchDiffModal'
 import { VerbexDiffModal } from './components/diff-view/VerbexDiffModal'
@@ -556,6 +557,12 @@ export default class VerbexPlugin extends Plugin {
       createCl100kRanksLoader(this.app, this.manifest.dir),
     )
     this.wireDiffApproval()
+
+    // Must run first so other plugins' inline-field and code-block processors see neutralized chat DOM (design §5.2).
+    this.registerMarkdownPostProcessor(
+      (el) => neutralizeChatCode(el),
+      -1_000_000_000,
+    )
 
     this.registerView(CHAT_VIEW_TYPE, (leaf) => new ChatView(leaf, this))
     this.registerView(APPLY_VIEW_TYPE, (leaf) => new ApplyView(leaf))

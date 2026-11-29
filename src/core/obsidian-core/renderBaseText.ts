@@ -1,5 +1,7 @@
 import { L } from '../../i18n/modelText'
 
+import type { EvaluatedSummarySet } from './basesSummaries'
+
 export function engineEvaluationHeader(
   thisPath?: string,
   thisIsBaseItself?: boolean,
@@ -94,5 +96,70 @@ export function appliedBaseObservation(
   return L({
     ko: `적용 결과: ${items}${suffix}`,
     en: `Applied result: ${items}${suffix}`,
+  })
+}
+
+function formatSummaryItems(summary: EvaluatedSummarySet): string {
+  return summary.items
+    .map((item) =>
+      item.value.length > 0
+        ? `${item.displayName} ${item.summaryKey} ${item.value}`
+        : `${item.displayName} ${item.summaryKey} (${item.reason ?? 'empty'})`,
+    )
+    .join(' · ')
+}
+
+export function groupSummaryLine(summary: EvaluatedSummarySet): string {
+  const rows = summary.rowCount === 1 ? 'row' : 'rows'
+  const excluded =
+    summary.privateExcluded > 0 ? ' (private notes excluded)' : ''
+  return `Summary (Bases engine): ${formatSummaryItems(summary)} (over all ${summary.rowCount} ${rows} of the group)${excluded}`
+}
+
+export function wholeViewSummaryLine(summary: EvaluatedSummarySet): string {
+  const rows = summary.rowCount === 1 ? 'row' : 'rows'
+  const excluded =
+    summary.privateExcluded > 0 ? ' (private notes excluded)' : ''
+  return `Summary for the whole view: ${formatSummaryItems(summary)} (over all ${summary.rowCount} ${rows})${excluded}`
+}
+
+export function fallbackSummariesUnavailable(): string {
+  return 'Summaries need the Obsidian Bases engine, which is not available now.'
+}
+
+export function summaryApiUnavailableFact(): string {
+  return 'Summaries unavailable: Obsidian Bases getSummaryValue API is not available.'
+}
+
+export function incompleteSummariesFact(items: readonly string[]): string {
+  return `Incomplete summaries: ${items.join('; ')}.`
+}
+
+export function groupedSummariesHintLine(
+  exampleKeys: readonly string[],
+  viewName?: string,
+): string {
+  const keys: string[] = []
+  const seen = new Set<string>()
+  for (const key of exampleKeys) {
+    if (key.length === 0 || seen.has(key)) continue
+    seen.add(key)
+    keys.push(key)
+    if (keys.length >= 2) break
+  }
+  const example = `{${keys.map((key) => `${JSON.stringify(key)}: "Sum"`).join(', ')}}`
+  const viewArg =
+    viewName !== undefined && viewName.length > 0
+      ? JSON.stringify(viewName)
+      : null
+  if (viewArg !== null) {
+    return L({
+      ko: `그룹별 합계·평균은 이 표에 없습니다. 필요하면 render_base에 view ${viewArg}와 summaries를 주어 부르세요(예: ${example}). 수는 Bases 엔진이 셉니다.`,
+      en: `Per-group totals are not shown. For totals or averages per group, call render_base with view ${viewArg} and summaries (for example ${example}); the Bases engine computes them.`,
+    })
+  }
+  return L({
+    ko: `그룹별 합계·평균은 이 표에 없습니다. 필요하면 render_base에 summaries를 주어 부르세요(예: ${example}). 수는 Bases 엔진이 셉니다.`,
+    en: `Per-group totals are not shown. For totals or averages per group, call render_base with summaries (for example ${example}); the Bases engine computes them.`,
   })
 }

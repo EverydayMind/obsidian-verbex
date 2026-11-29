@@ -8,8 +8,14 @@ import {
 } from 'obsidian'
 
 import { t } from '../../i18n'
+import { isAiPrivatePath } from '../../security/aiPrivatePaths'
 
 import type { EvaluatedProperty } from './basesEngineResult'
+import type {
+  BaseSummarySpecItem,
+  EvaluatedSummaryItem,
+  EvaluatedSummarySet,
+} from './basesSummaries'
 
 export const VERBEX_BASES_VIEW_TYPE = 'verbex-reader'
 
@@ -21,6 +27,7 @@ export type RawEvaluatedEntry = {
 export type RawEvaluatedGroup = {
   key: string | null
   entries: RawEvaluatedEntry[]
+  summary?: EvaluatedSummarySet
 }
 
 export type RawViewSnapshot = {
@@ -28,12 +35,15 @@ export type RawViewSnapshot = {
   entries: RawEvaluatedEntry[]
   groups: RawEvaluatedGroup[]
   hasGroupByHint: boolean
+  wholeSummary?: EvaluatedSummarySet
+  summaryApiUnavailable?: boolean
 }
 
 export type PendingBasesRequest = {
   settled: boolean
   /** Set when Bases created a Verbex view inside this request's element. */
   viewCreated?: boolean
+  summaries?: readonly BaseSummarySpecItem[]
   resolve: (snapshot: RawViewSnapshot) => void
 }
 
@@ -72,6 +82,57 @@ function readEntryValues(
   })
 }
 
+function isNullBasesValue(value: unknown): boolean {
+  if (value == null) return true
+  if (
+    typeof value === 'object' &&
+    'isTruthy' in value &&
+    typeof (value as { isTruthy?: unknown }).isTruthy === 'function' &&
+    typeof (value as { toString?: unknown }).toString === 'function'
+  ) {
+    try {
+      return (
+        !(value as { isTruthy: () => boolean }).isTruthy() &&
+        (value as { toString: () => string }).toString() === 'null'
+      )
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+function anyRowHasProperty(
+  entries: readonly BasesEntry[],
+  propId: BasesPropertyId,
+): boolean {
+  for (const entry of entries) {
+    try {
+      if (!isNullBasesValue(entry.getValue(propId))) return true
+    } catch {
+      // Ignore row-level property read failures.
+    }
+  }
+  return false
+}
+
+function findMissingExplicitProperties(
+  summaries: readonly BaseSummarySpecItem[],
+  viewProperties: ReadonlySet<string>,
+  publicAllEntries: readonly BasesEntry[],
+): Set<string> {
+  const missing = new Set<string>()
+  if (publicAllEntries.length === 0) return missing
+  for (const spec of summaries) {
+    if (spec.explicit === false) continue
+    if (viewProperties.has(spec.propertyId)) continue
+    if (!anyRowHasProperty(publicAllEntries, spec.propertyId)) {
+      missing.add(spec.propertyId)
+    }
+  }
+  return missing
+}
+
 function readDisplayName(
   config: BasesViewConfig | undefined,
   prop: BasesPropertyId,
@@ -84,9 +145,148 @@ function readDisplayName(
   }
 }
 
+function readSummaryDisplayName(
+  config: BasesViewConfig | undefined,
+  item: BaseSummarySpecItem,
+): string {
+  try {
+    const name = config?.getDisplayName?.(item.propertyId)
+    if (
+      typeof name === 'string' &&
+      name.length > 0 &&
+      name !== item.propertyId
+    ) {
+      return name
+    }
+  } catch {
+    // Fall back to property name without prefix.
+  }
+  return (
+    item.propertyId.replace(/^(?:note|formula|file)\./, '') || item.rawProperty
+  )
+}
+
+function readSummaryValue(
+  data: BasesQueryResult,
+  controller: QueryController | undefined,
+  entries: BasesEntry[],
+  item: BaseSummarySpecItem,
+  displayName: string,
+): EvaluatedSummaryItem {
+  if (typeof data?.getSummaryValue !== 'function' || !controller) {
+    return {
+      propertyId: item.propertyId,
+      displayName,
+      summaryKey: item.summaryKey,
+      value: '',
+      reason: 'getSummaryValue unavailable',
+    }
+  }
+  try {
+    const raw = data.getSummaryValue(
+      controller,
+      entries,
+      item.propertyId,
+      item.summaryKey,
+    )
+    if (raw == null) {
+      return {
+        propertyId: item.propertyId,
+        displayName,
+        summaryKey: item.summaryKey,
+        value: '',
+        reason: 'null',
+      }
+    }
+    const toStr = (raw as { toString?: unknown }).toString
+    const text =
+      typeof toStr === 'function' ? String(toStr.call(raw)) : String(raw)
+    if (text === '' || text === 'null') {
+      return {
+        propertyId: item.propertyId,
+        displayName,
+        summaryKey: item.summaryKey,
+        value: '',
+        reason: 'null',
+      }
+    }
+    return {
+      propertyId: item.propertyId,
+      displayName,
+      summaryKey: item.summaryKey,
+      value: text,
+    }
+  } catch (error) {
+    return {
+      propertyId: item.propertyId,
+      displayName,
+      summaryKey: item.summaryKey,
+      value: '',
+      reason: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+function computeSummarySet(
+  data: BasesQueryResult,
+  config: BasesViewConfig | undefined,
+  controller: QueryController | undefined,
+  rawEntries: readonly BasesEntry[],
+  summaries: readonly BaseSummarySpecItem[] | undefined,
+  missingExplicitProperties: ReadonlySet<string>,
+  options?: { keepWhenEmpty?: boolean },
+): EvaluatedSummarySet | undefined {
+  if (!summaries || summaries.length === 0) return undefined
+  const publicEntries = rawEntries.filter(
+    (entry) => !isAiPrivatePath(entry.file.path),
+  )
+  const privateExcluded = rawEntries.length - publicEntries.length
+  if (publicEntries.length === 0) {
+    if (!options?.keepWhenEmpty) return undefined
+    const reason =
+      typeof data?.getSummaryValue !== 'function' || !controller
+        ? 'getSummaryValue unavailable'
+        : 'no rows to summarize'
+    return {
+      items: summaries.map((item) => ({
+        propertyId: item.propertyId,
+        displayName: readSummaryDisplayName(config, item),
+        summaryKey: item.summaryKey,
+        value: '',
+        reason,
+      })),
+      rowCount: 0,
+      privateExcluded,
+    }
+  }
+  const items = summaries.map((item) => {
+    const displayName = readSummaryDisplayName(config, item)
+    if (
+      item.explicit !== false &&
+      missingExplicitProperties.has(item.propertyId)
+    ) {
+      return {
+        propertyId: item.propertyId,
+        displayName,
+        summaryKey: item.summaryKey,
+        value: '',
+        reason: `no row of this view has property ${item.rawProperty}`,
+      }
+    }
+    return readSummaryValue(data, controller, publicEntries, item, displayName)
+  })
+  return {
+    items,
+    rowCount: publicEntries.length,
+    privateExcluded,
+  }
+}
+
 export function extractViewSnapshot(
   data: BasesQueryResult,
   config?: BasesViewConfig,
+  controller?: QueryController,
+  summaries?: readonly BaseSummarySpecItem[],
 ): RawViewSnapshot {
   const rawProps = Array.isArray(data?.properties) ? data.properties : []
   const propIds: BasesPropertyId[] =
@@ -101,8 +301,34 @@ export function extractViewSnapshot(
     values: readEntryValues(entry, propIds),
   })
 
-  const entries = (Array.isArray(data?.data) ? data.data : []).map(toEntry)
+  const rawAllEntries = Array.isArray(data?.data) ? data.data : []
+  const entries = rawAllEntries.map(toEntry)
   const rawGroups = Array.isArray(data?.groupedData) ? data.groupedData : []
+
+  const hasSummaryRequest = Boolean(summaries && summaries.length > 0)
+  const summaryApiUnavailable =
+    hasSummaryRequest &&
+    (typeof data?.getSummaryValue !== 'function' || !controller)
+
+  const candidateEntries =
+    rawAllEntries.length > 0
+      ? rawAllEntries
+      : rawGroups.flatMap((group) =>
+          Array.isArray(group.entries) ? group.entries : [],
+        )
+  const publicAllEntries = candidateEntries.filter(
+    (entry) => !isAiPrivatePath(entry.file.path),
+  )
+  const viewPropertySet = new Set<string>(rawProps)
+  const missingExplicitProperties =
+    hasSummaryRequest && !summaryApiUnavailable && summaries
+      ? findMissingExplicitProperties(
+          summaries,
+          viewPropertySet,
+          publicAllEntries,
+        )
+      : new Set<string>()
+
   const groups: RawEvaluatedGroup[] = rawGroups.map((group) => {
     let key: string | null = null
     try {
@@ -115,15 +341,41 @@ export function extractViewSnapshot(
     } catch {
       key = null
     }
+    const rawGroupEntries = Array.isArray(group.entries) ? group.entries : []
+    const summary = computeSummarySet(
+      data,
+      config,
+      controller,
+      rawGroupEntries,
+      summaries,
+      missingExplicitProperties,
+    )
     return {
       key,
-      entries: (Array.isArray(group.entries) ? group.entries : []).map(toEntry),
+      entries: rawGroupEntries.map(toEntry),
+      ...(summary ? { summary } : {}),
     }
   })
   const hasGroupByHint =
     groups.length > 1 || (groups.length === 1 && groups[0].key !== null)
+  const wholeSummary = computeSummarySet(
+    data,
+    config,
+    controller,
+    rawAllEntries,
+    summaries,
+    missingExplicitProperties,
+    { keepWhenEmpty: true },
+  )
 
-  return { properties, entries, groups, hasGroupByHint }
+  return {
+    properties,
+    entries,
+    groups,
+    hasGroupByHint,
+    ...(wholeSummary ? { wholeSummary } : {}),
+    ...(summaryApiUnavailable ? { summaryApiUnavailable: true } : {}),
+  }
 }
 
 function renderFallbackNotice(
@@ -170,7 +422,7 @@ export class VerbexBasesReaderView extends BasesView {
   private boundInternal = false
 
   constructor(
-    controller: QueryController,
+    private readonly controller: QueryController,
     private readonly containerEl: HTMLElement,
     private readonly findPending: (
       el: HTMLElement,
@@ -195,7 +447,14 @@ export class VerbexBasesReaderView extends BasesView {
     if (this.boundInternal) {
       if (!this.pendingRequest || this.pendingRequest.settled) return
       this.pendingRequest.settled = true
-      this.pendingRequest.resolve(extractViewSnapshot(this.data, this.config))
+      this.pendingRequest.resolve(
+        extractViewSnapshot(
+          this.data,
+          this.config,
+          this.controller,
+          this.pendingRequest.summaries,
+        ),
+      )
       return
     }
     renderFallbackNotice(this.containerEl, this.data?.data?.length ?? 0)

@@ -17,7 +17,11 @@ import {
   str,
 } from '../tools/localToolCommon'
 
-import { formatEvaluatedViewsMarkdown } from './basesEngineResult'
+import {
+  collectSummaryIssues,
+  formatEvaluatedViewsMarkdown,
+} from './basesEngineResult'
+import { resolveBaseSummaryPlan } from './basesSummaries'
 import { validateBaseDefinition } from './baseValidation'
 import * as text from './renderBaseText'
 
@@ -142,7 +146,8 @@ async function collectBaseEmbeds(
 async function renderOneBase(
   embed: BaseEmbed,
   ctx: ToolExecutionContext,
-): Promise<Extract<ToolResult, { kind: 'read' }>> {
+  summariesArg: unknown,
+): Promise<Extract<ToolResult, { kind: 'read' | 'error' }>> {
   const viewLabel = embed.view ? `#${embed.view}` : ''
   if (embed.error) {
     return {
@@ -159,12 +164,26 @@ async function renderOneBase(
     }
   }
 
+  const summaryPlan = resolveBaseSummaryPlan(
+    embed.definition,
+    embed.view,
+    summariesArg,
+  )
+  if (!summaryPlan.ok) {
+    return { kind: 'error', message: summaryPlan.message }
+  }
+
   if (ctx.basesEngine) {
     const result = await ctx.basesEngine.evaluate({
       definition: embed.definition,
       view: embed.view,
       sourcePath: embed.sourcePath,
       signal: ctx.signal,
+      ...(summaryPlan.explicitItems !== undefined
+        ? { summaries: summaryPlan.explicitItems }
+        : summaryPlan.viewSummaries !== undefined
+          ? { viewSummaries: summaryPlan.viewSummaries }
+          : {}),
     })
     if (result.kind === 'aborted') {
       return {
@@ -185,11 +204,10 @@ async function renderOneBase(
       }
     }
     if (result.kind === 'ok') {
-      const totalRows = result.views.reduce(
-        (sum, view) => sum + view.rows.length,
-        0,
+      const allTrulyEmpty = result.views.every(
+        (view) => view.rows.length === 0 && view.limitApplied === undefined,
       )
-      if (totalRows === 0) {
+      if (allTrulyEmpty) {
         const validation = validateBaseDefinition(embed.definition)
         if (validation.errors.length > 0) {
           return {
@@ -206,15 +224,31 @@ async function renderOneBase(
           }
         }
       }
+      const summaryIssues = collectSummaryIssues(result.views)
+      const factLines = [
+        ...summaryPlan.skippedFacts,
+        ...summaryIssues.factLines,
+      ]
       const header = text.engineEvaluationHeader(
         embed.thisContextUsed,
         embed.thisIsBaseItself,
       )
-      const body = `${header}\n\n${formatEvaluatedViewsMarkdown(result.views)}`
+      const renderedViews = formatEvaluatedViewsMarkdown(result.views, {
+        summariesHint: true,
+      })
+      const body =
+        factLines.length > 0
+          ? `${header}\n\n${renderedViews}\n\n${factLines.join('\n')}`
+          : `${header}\n\n${renderedViews}`
       return {
         kind: 'read',
         text: fileText.liveBaseResult(embed.label, viewLabel, body),
-        facts: { completeness: 'complete' },
+        facts: {
+          completeness:
+            summaryIssues.incomplete || summaryPlan.skippedFacts.length > 0
+              ? 'partial'
+              : 'complete',
+        },
       }
     }
   }
@@ -225,14 +259,25 @@ async function renderOneBase(
       view: embed.view,
     })
     const header = text.fallbackEvaluationHeader(embed.thisContextUsed)
+    const factLines = [...summaryPlan.skippedFacts]
+    if (summaryPlan.hasSummaries) {
+      factLines.push(text.fallbackSummariesUnavailable())
+    }
+    const renderedBody =
+      factLines.length > 0 ? `${rendered}\n\n${factLines.join('\n')}` : rendered
     return {
       kind: 'read',
       text: fileText.liveBaseResult(
         embed.label,
         viewLabel,
-        `${header}\n\n${rendered}`,
+        `${header}\n\n${renderedBody}`,
       ),
-      facts: { completeness: 'complete' },
+      facts: {
+        completeness:
+          summaryPlan.hasSummaries || summaryPlan.skippedFacts.length > 0
+            ? 'partial'
+            : 'complete',
+      },
     }
   } catch (error) {
     if (
@@ -313,6 +358,7 @@ export async function executeRenderBaseTool(
         thisIsBaseItself: !thisContextUsed && THIS_REF_RE.test(content),
       },
       ctx,
+      args.summaries,
     )
   }
 
@@ -320,7 +366,9 @@ export async function executeRenderBaseTool(
   if (baseEmbeds.length > 0) {
     const results: Extract<ToolResult, { kind: 'read' }>[] = []
     for (const embed of baseEmbeds) {
-      results.push(await renderOneBase(embed, ctx))
+      const rendered = await renderOneBase(embed, ctx, args.summaries)
+      if (rendered.kind === 'error') return rendered
+      results.push(rendered)
     }
     const failed = results.filter((r) => r.facts?.completeness !== 'complete')
     return {
