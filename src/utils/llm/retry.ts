@@ -55,6 +55,19 @@ export function isTimeoutError(error: unknown): boolean {
   return error instanceof RequestTimeoutError
 }
 
+export function isToolChoiceGrammarLimitError(error: unknown): boolean {
+  if (getErrorStatus(error) !== 400) return false
+  while (error instanceof Error && !(error instanceof HttpRequestError)) {
+    error = getRawError(error)
+  }
+  return (
+    error instanceof HttpRequestError &&
+    /produces a constraint that has too many states/i.test(
+      `${error.message} ${error.body ?? ''}`,
+    )
+  )
+}
+
 export function isAbortError(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -148,6 +161,7 @@ export type RetryOptions = {
   startingDelayMs?: number
   maxDelayMs?: number
   timeMultiple?: number
+  retryIf?: (error: unknown) => boolean
   /** Invoked before each retry (1-based attempt that just failed). */
   onRetry?: (error: unknown, attemptNumber: number) => void
 }
@@ -160,8 +174,7 @@ const DEFAULTS = {
 }
 
 /**
- * Run an LLM request with retry on transient failures. Non-retryable errors
- * (auth, context-length, user abort, other 4xx) are thrown immediately.
+ * Run an LLM request with retry on transient or explicitly selected failures.
  */
 export async function withRetry<T>(
   request: () => Promise<T>,
@@ -172,6 +185,7 @@ export async function withRetry<T>(
     startingDelayMs = DEFAULTS.startingDelayMs,
     maxDelayMs = DEFAULTS.maxDelayMs,
     timeMultiple = DEFAULTS.timeMultiple,
+    retryIf,
     onRetry,
   } = options
 
@@ -179,7 +193,10 @@ export async function withRetry<T>(
     try {
       return await request()
     } catch (error) {
-      if (!isRetryableError(error) || attemptNumber >= numOfAttempts) {
+      if (
+        attemptNumber >= numOfAttempts ||
+        !(isRetryableError(error) || retryIf?.(error) === true)
+      ) {
         throw error
       }
       onRetry?.(error, attemptNumber)

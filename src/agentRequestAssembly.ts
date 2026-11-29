@@ -15,6 +15,7 @@ import { collapseRedundantToolReads } from './context/toolTranscript'
 import { beginAgentTranscript } from './core/llm/agentProtocol'
 import { getChatModelClient } from './core/llm/manager'
 import { assertAgentModelApi } from './core/llm/openAIRequestPolicy'
+import { wrapsToolResultsForModel } from './core/llm/toolResultEnvelope'
 import { chatModelSupportsTools } from './core/llm/toolSupport'
 import { prepareAgentProviderTools } from './provider/prepareAgentProviderTools'
 import { beginTurnRecord } from './runstate/turnLedger'
@@ -176,7 +177,12 @@ export async function assembleAgentRequest(
     messages = result.messages
   }
   messages = (
-    await fitMessagesToTokenBudget(messages, planning.messageInputBudget)
+    await fitMessagesToTokenBudget(
+      messages,
+      planning.messageInputBudget,
+      undefined,
+      wrapsToolResultsForModel(model),
+    )
   ).messages
   const directive = initialAgentDirective({
     ...context,

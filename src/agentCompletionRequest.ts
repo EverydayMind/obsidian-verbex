@@ -2,6 +2,7 @@ import type { AgentRunInput } from './AgentRunExecution'
 import { fitMessagesToTokenBudget } from './context/requestPreflight'
 import type { AgentCompletionDirective } from './core/llm/agentLoop'
 import { chatMessageBudget } from './core/llm/budgetGate'
+import { wrapsToolResultsForModel } from './core/llm/toolResultEnvelope'
 import {
   agentToolRoutingText,
   selectAgentToolDefinitions,
@@ -69,7 +70,12 @@ export async function prepareAgentCompletion(input: {
     input.inputBudget,
     definitionTokens,
   )
-  const fitted = await fitMessagesToTokenBudget(messages, messageInputBudget)
+  const fitted = await fitMessagesToTokenBudget(
+    messages,
+    messageInputBudget,
+    undefined,
+    wrapsToolResultsForModel(model),
+  )
   messages.splice(0, messages.length, ...fitted.messages)
   const request: AssembledAgentRequest = {
     modelId: model.id,

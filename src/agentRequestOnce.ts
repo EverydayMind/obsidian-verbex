@@ -32,6 +32,7 @@ export async function sendAgentRequestOnce(
     settings,
     requiredBlocks: request.messages,
     tools: request.tools,
+    stepModel: request.modelId,
   })
   if (
     estimatedInput * limits.maxCalls > limits.maxInputTokens ||

@@ -58,6 +58,7 @@ import { assertNoResponsesReplay, responsesScope } from './responsesReplay'
 import { buildResponsesRequest } from './responsesRequest'
 import { normalizeResponsesResponse } from './responsesResponse'
 import { decodeResponsesStream } from './responsesStream'
+import { wireToolContent, wrapsToolResultsAsJson } from './toolResultEnvelope'
 
 // Provider types that speak the OpenAI Chat Completions wire format. Gemini is
 // included via Google's OpenAI-compatible endpoint
@@ -276,6 +277,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
 
   private parseRequestMessage(
     message: RequestMessage,
+    wrapToolResults = false,
   ): Record<string, unknown> {
     switch (message.role) {
       case 'user': {
@@ -318,7 +320,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
       case 'tool': {
         return {
           role: 'tool',
-          content: message.content,
+          content: wireToolContent(message.content, wrapToolResults),
           tool_call_id: message.tool_call.id,
         }
       }
@@ -378,11 +380,15 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
       model,
       request,
     )
+    const wrapToolResults = wrapsToolResultsAsJson(
+      this.provider.type,
+      model.model,
+    )
     return {
       model: request.model,
       user: verbexBuildRequestTag(),
       messages: formatMessages(request.messages).map((m) =>
-        this.parseRequestMessage(m),
+        this.parseRequestMessage(m, wrapToolResults),
       ),
       ...(request.tools ? { tools: request.tools } : {}),
       ...(request.tool_choice ? { tool_choice: request.tool_choice } : {}),

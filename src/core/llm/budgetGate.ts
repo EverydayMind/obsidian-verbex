@@ -11,6 +11,7 @@ import {
 import { getChatModelClient } from './manager'
 import { resolveChatModelId } from './modelSelection'
 import { TOOL_IMAGE_TOKEN_RESERVE, toolImageTokenInput } from './toolImages'
+import { wrapsToolResultsForModel } from './toolResultEnvelope'
 import { reportChatUsage } from './usageObserver'
 
 export type GatedChatBlock = {
@@ -57,15 +58,34 @@ export type GatedChatStepInput = Omit<RunChatStepInput, 'messages'> & {
   safetyMarginRatio?: number
 }
 
+/** Never throws: an unresolvable model simply means no wrapping. */
+function wrapsToolResultsForRequest(input: GatedChatStepInput): boolean {
+  try {
+    const resolved = resolveChatModelId({
+      settings: input.settings,
+      alias: input.alias,
+      stepModel: input.stepModel,
+    })
+    const model = input.settings.chatModels.find(
+      (candidate) => candidate.id === resolved.modelId,
+    )
+    return model ? wrapsToolResultsForModel(model) : false
+  } catch {
+    return false
+  }
+}
+
 export async function estimateRequestTokens(
   messages: RequestMessage[],
   input: GatedChatStepInput,
 ): Promise<number> {
+  const wrap = wrapsToolResultsForRequest(input)
   const messageTokens = await Promise.all(
     messages.map(async (message) => {
-      const input = toolImageTokenInput(message)
+      const tokenInput = toolImageTokenInput(message, wrap)
       return (
-        (await tokenCount(input.text)) + input.images * TOOL_IMAGE_TOKEN_RESERVE
+        (await tokenCount(tokenInput.text)) +
+        tokenInput.images * TOOL_IMAGE_TOKEN_RESERVE
       )
     }),
   )

@@ -2,6 +2,8 @@ import type { ProviderRegistrySnapshot } from '../../provider/providerTurnTypes'
 import type { ChatModel } from '../../types/chat-model.types'
 import type { RequestMessage } from '../../types/llm/request'
 
+import { wireToolContent } from './toolResultEnvelope'
+
 export function withBrowserImages(
   snapshot: ProviderRegistrySnapshot | undefined,
   model: ChatModel,
@@ -23,13 +25,20 @@ export type ToolImage = { url: string; width: number; height: number }
 export const TOOL_IMAGE_TOKEN_RESERVE = 8192
 
 /** Base64 is bytes, not prose tokens. Reserve a conservative image allowance separately. */
-export function toolImageTokenInput(message: RequestMessage): {
+export function toolImageTokenInput(
+  message: RequestMessage,
+  wrapToolResults = false,
+): {
   text: string
   images: number
 } {
-  if (message.role !== 'tool' || !message.images?.length)
+  if (message.role !== 'tool')
     return { text: JSON.stringify(message), images: 0 }
-  const { images, ...text } = message
+  const wired = wrapToolResults
+    ? { ...message, content: wireToolContent(message.content, true) }
+    : message
+  if (!wired.images?.length) return { text: JSON.stringify(wired), images: 0 }
+  const { images, ...text } = wired
   return { text: JSON.stringify(text), images: images.length }
 }
 

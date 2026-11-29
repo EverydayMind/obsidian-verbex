@@ -1,5 +1,7 @@
 import { LLMProvider } from '../../types/provider.types'
 
+import { HYDROGEN_HAIKU_LUNA_PROFILES } from './modelProfilesHydrogenHaikuLuna'
+
 export type LocalizedText = {
   readonly ko: string
   readonly en: string
@@ -269,6 +271,7 @@ export const MODEL_PROFILES: readonly ModelProfile[] = [
     },
     checkedAt: '2026-11-17',
   },
+  ...HYDROGEN_HAIKU_LUNA_PROFILES,
 ]
 
 export function normalizeModelNameForProfile(modelName: string): string {

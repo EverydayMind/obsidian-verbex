@@ -3,36 +3,11 @@ import { Locale, getCurrentLocale, t } from '../../../../i18n'
 import { VerbexSettings } from '../../../../settings/schema/setting.types'
 import { ChatModel } from '../../../../types/chat-model.types'
 
-import { isOpenAiCompatibleChatModel } from './chatModelSettingsForm'
+import { profileCaveatApplies } from './chatModelCaveats'
 
 export type ChatModelWarning = {
   readonly id: string
   readonly message: string
-}
-
-function caveatApplies(caveatId: string, draft: ChatModel): boolean {
-  if (caveatId === 'qwen-low-ignored') {
-    return (
-      isOpenAiCompatibleChatModel(draft) &&
-      (draft.toolTurnReasoningEffort === 'low' ||
-        draft.selectionReasoningEffort === 'low')
-    )
-  }
-  if (caveatId === 'qwen-reasoning-disabled') {
-    return (
-      isOpenAiCompatibleChatModel(draft) &&
-      (draft.toolTurnReasoningEffort === 'none' ||
-        (draft.providerType === 'openrouter' &&
-          draft.openRouterReasoning?.enabled === false))
-    )
-  }
-  if (caveatId === 'inkling-disallow-fallbacks') {
-    return (
-      draft.providerType === 'openrouter' &&
-      draft.openRouterProvider?.allowFallbacks === false
-    )
-  }
-  return false
 }
 
 export function evaluateChatModelWarnings(
@@ -98,7 +73,7 @@ export function evaluateChatModelWarnings(
   // Rule 4: profile-specific caveats.
   if (profile) {
     for (const caveat of profile.caveats) {
-      if (caveatApplies(caveat.id, draft)) {
+      if (profileCaveatApplies(caveat.id, draft)) {
         warnings.push({
           id: `caveat:${caveat.id}`,
           message: caveat.text[locale],

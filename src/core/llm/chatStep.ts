@@ -17,7 +17,11 @@ import {
 } from '../../types/llm/request'
 import { ResponseUsage, ToolCall } from '../../types/llm/response'
 import { ResponsesReplayState } from '../../types/llm/responses'
-import { RetryOptions, withRetry } from '../../utils/llm/retry'
+import {
+  RetryOptions,
+  isToolChoiceGrammarLimitError,
+  withRetry,
+} from '../../utils/llm/retry'
 import { tokenCount } from '../../utils/llm/token'
 import { toolArgsValid } from '../tools/parseToolArgs'
 
@@ -81,6 +85,8 @@ export type RunChatStepInput = {
   tools?: RequestTool[]
   /** Optionally require or select a native tool call for this completion. */
   toolChoice?: RequestToolChoice
+  /** Agent-loop only: on a tool-grammar 400 for `required`, resend once without tool_choice. */
+  onRequiredToolChoiceDropped?: (facts: { toolCount: number }) => void
   /**
    * Constrain output to a JSON schema on OpenAI-compatible servers. Used by
    * deterministic triage calls so a small model can only emit a valid shape.
@@ -210,9 +216,35 @@ export async function runChatStep(
   consumeAuthorizedProviderRequest(authorized)
 
   const onTextUpdate = input.onTextUpdate
-  const retryOptions = observedRetryOptions(retry, input.callObservation)
+  const onRequiredToolChoiceDropped = input.onRequiredToolChoiceDropped
+  let toolChoiceDropped = false
+  let lastRejectedRequired = false
+  const requestForAttempt = (): typeof requestBase => {
+    if (!toolChoiceDropped) return requestBase
+    const { tool_choice: _toolChoice, ...request } = requestBase
+    return request
+  }
+  const shouldDropToolChoice = (error: unknown) =>
+    onRequiredToolChoiceDropped !== undefined &&
+    lastRejectedRequired &&
+    isToolChoiceGrammarLimitError(error)
+  const observedRetry = observedRetryOptions(retry, input.callObservation)
+  const retryOptions: RetryOptions = {
+    ...observedRetry,
+    retryIf: (error) =>
+      retry?.retryIf?.(error) === true || shouldDropToolChoice(error),
+    onRetry: (error, attempt) => {
+      if (!toolChoiceDropped && shouldDropToolChoice(error)) {
+        toolChoiceDropped = true
+        onRequiredToolChoiceDropped?.({ toolCount: tools?.length ?? 0 })
+      }
+      observedRetry.onRetry?.(error, attempt)
+    },
+  }
   if (onTextUpdate) {
     const streamed = await withRetry(async () => {
+      options?.signal?.throwIfAborted()
+      lastRejectedRequired = false
       input.callObservation?.startAttempt()
       await assertAuthorizedProviderRequest(authorized, wireMessages)
       input.onWireMessages?.(materializeAuthorizedMessages(authorized))
@@ -222,11 +254,17 @@ export async function runChatStep(
       options?.signal?.addEventListener('abort', forwardAbort, { once: true })
       if (options?.signal?.aborted) forwardAbort()
       try {
-        const chunks = await providerClient.streamResponse(
-          model,
-          { ...requestBase, stream: true },
-          { ...options, signal: requestAbort.signal },
-        )
+        const request = { ...requestForAttempt(), stream: true as const }
+        let chunks: Awaited<ReturnType<typeof providerClient.streamResponse>>
+        try {
+          chunks = await providerClient.streamResponse(model, request, {
+            ...options,
+            signal: requestAbort.signal,
+          })
+        } catch (error) {
+          lastRejectedRequired = request.tool_choice === 'required'
+          throw error
+        }
         let text = ''
         let reasoning = ''
         let finishReason: string | null = null
@@ -330,18 +368,19 @@ export async function runChatStep(
   }
 
   const response = await withRetry(async () => {
+    options?.signal?.throwIfAborted()
+    lastRejectedRequired = false
     input.callObservation?.startAttempt()
     await assertAuthorizedProviderRequest(authorized, wireMessages)
     input.onWireMessages?.(materializeAuthorizedMessages(authorized))
     input.callObservation?.sent(tools?.map((tool) => tool.function.name))
-    return providerClient.generateResponse(
-      model,
-      {
-        ...requestBase,
-        stream: false,
-      },
-      options,
-    )
+    const request = { ...requestForAttempt(), stream: false as const }
+    try {
+      return await providerClient.generateResponse(model, request, options)
+    } catch (error) {
+      lastRejectedRequired = request.tool_choice === 'required'
+      throw error
+    }
   }, retryOptions)
   input.callObservation?.response()
 

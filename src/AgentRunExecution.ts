@@ -51,6 +51,7 @@ import {
 import { resolveChatModelId } from './core/llm/modelSelection'
 import { assertAgentModelApi } from './core/llm/openAIRequestPolicy'
 import { withBrowserImages } from './core/llm/toolImages'
+import { wrapsToolResultsForModel } from './core/llm/toolResultEnvelope'
 import { chatModelSupportsTools } from './core/llm/toolSupport'
 import { ToolSupportRequiredError } from './core/llm/ToolSupportRequiredError'
 import { emptyAggregateUsage } from './core/llm/usageObserver'
@@ -507,6 +508,21 @@ export class AgentRunExecution {
                 onWireMessages: currentSnapshot()?.observations?.sent,
                 disclosureContext: completionRequest.disclosureContext,
                 tools: completionRequest.tools,
+                onRequiredToolChoiceDropped: ({ toolCount }) => {
+                  if (runSettings.verbex.privacy.auditLogging)
+                    input.onAuditEvent?.({
+                      timestamp: Date.now(),
+                      actor: 'system',
+                      kind: 'retry',
+                      turnId: input.runId,
+                      summary:
+                        'Required tool choice dropped after provider tool-grammar limit',
+                      details: {
+                        reason: 'tool_choice_grammar_limit',
+                        toolCount,
+                      },
+                    })
+                },
                 inputBudget: completionRequest.inputBudget,
                 maxTokens: completionRequest.maxTokens,
                 temperature: completionRequest.temperature,
@@ -792,7 +808,12 @@ export class AgentRunExecution {
               }
             },
             preflightMessages: (messages) =>
-              fitMessagesToTokenBudget(messages, messageInputBudget),
+              fitMessagesToTokenBudget(
+                messages,
+                messageInputBudget,
+                undefined,
+                wrapsToolResultsForModel(model),
+              ),
             onToolOutcome: (outcome) => {
               if (
                 runSettings.verbex.privacy.auditLogging &&

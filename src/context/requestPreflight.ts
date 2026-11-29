@@ -41,10 +41,11 @@ type TokenCounter = (text: string) => Promise<number>
 async function countMessages(
   messages: readonly RequestMessage[],
   countTokens: TokenCounter,
+  wrapToolResults: boolean,
 ): Promise<number> {
   const counts = await Promise.all(
     messages.map(async (message) => {
-      const input = toolImageTokenInput(message)
+      const input = toolImageTokenInput(message, wrapToolResults)
       return (
         (await countTokens(input.text)) +
         input.images * TOOL_IMAGE_TOKEN_RESERVE
@@ -95,12 +96,17 @@ export async function fitMessagesToTokenBudget(
   messages: RequestMessage[],
   inputBudgetTokens: number,
   countTokens: TokenCounter = tokenCount,
+  wrapToolResults = false,
 ): Promise<RequestPreflightResult> {
   const budgetTokens = Math.max(
     1,
     Math.floor(inputBudgetTokens - SAFETY_MARGIN_TOKENS),
   )
-  let estimatedTokens = await countMessages(messages, countTokens)
+  let estimatedTokens = await countMessages(
+    messages,
+    countTokens,
+    wrapToolResults,
+  )
   if (estimatedTokens <= budgetTokens) {
     return {
       messages,
@@ -153,11 +159,11 @@ export async function fitMessagesToTokenBudget(
   }
 
   await trimToolResults(perToolBudget)
-  estimatedTokens = await countMessages(working, countTokens)
+  estimatedTokens = await countMessages(working, countTokens, wrapToolResults)
 
   if (estimatedTokens > budgetTokens) {
     await trimToolResults(MIN_TOOL_RESULT_TOKENS)
-    estimatedTokens = await countMessages(working, countTokens)
+    estimatedTokens = await countMessages(working, countTokens, wrapToolResults)
   }
 
   // If accumulated prose/history still crowds the request, reduce only older
@@ -194,7 +200,11 @@ export async function fitMessagesToTokenBudget(
       }
       reducedOlderMessages += 1
       working = next
-      estimatedTokens = await countMessages(working, countTokens)
+      estimatedTokens = await countMessages(
+        working,
+        countTokens,
+        wrapToolResults,
+      )
       if (estimatedTokens <= budgetTokens) break
     }
   }
@@ -231,7 +241,7 @@ export async function fitMessagesToTokenBudget(
     }
     working = next
     removedToolExchanges += 1
-    estimatedTokens = await countMessages(working, countTokens)
+    estimatedTokens = await countMessages(working, countTokens, wrapToolResults)
   }
 
   if (estimatedTokens > budgetTokens) {
