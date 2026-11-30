@@ -362,6 +362,12 @@ export const verbexSettingsSchema = z.object({
       debug: verbexDebugSchema.catch(verbexDebugSchema.parse({})),
       privacy: verbexPrivacySchema.catch({ auditLogging: false }),
       relatedNotes: relatedNotesSchema.catch(relatedNotesSchema.parse({})),
+      conventions: z
+        .object({
+          enabled: z.boolean().catch(true),
+          observed: z.boolean().catch(true),
+        })
+        .catch({ enabled: true, observed: true }),
     })
     .catch({
       search: verbexSearchSchema.parse({}),
@@ -370,6 +376,7 @@ export const verbexSettingsSchema = z.object({
       debug: verbexDebugSchema.parse({}),
       privacy: { auditLogging: false },
       relatedNotes: relatedNotesSchema.parse({}),
+      conventions: { enabled: true, observed: true },
     }),
 
   // RAG Options

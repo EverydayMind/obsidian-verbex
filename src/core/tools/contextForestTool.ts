@@ -99,6 +99,17 @@ export type ContextForestToolContext = {
   contextForestService?: ContextForestService
 }
 
+export function createContextForestTool(ctx: ContextForestToolContext) {
+  const contextForestService = new ContextForestService({
+    app: ctx.app,
+    getSettings: ctx.getSettings ?? (() => resolveLoadedSettings({})),
+    lexicalIndex: ctx.lexicalIndex ?? null,
+    getSemanticProvider: ctx.getSemanticProvider,
+  })
+  return (args: ToolArgs) =>
+    executeSearchContextTreeTool(args, { ...ctx, contextForestService })
+}
+
 function asOptionalString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0
     ? value.trim()

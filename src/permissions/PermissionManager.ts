@@ -252,7 +252,9 @@ export class PermissionManager {
 
     const dangerous = this.isDangerous(category)
     const requiresCheckpoint =
-      category !== 'external_api' && this.permissions.checkpointBeforeWrite
+      category !== 'external_api' &&
+      (TOOL_REGISTRY[toolName]?.alwaysCheckpoint === true ||
+        this.permissions.checkpointBeforeWrite)
 
     const level = this.permissions.defaultPermission
 

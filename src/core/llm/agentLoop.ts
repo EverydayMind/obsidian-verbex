@@ -765,6 +765,7 @@ async function runAgentLoopInternal(
           key: executionResult.mutationKey ?? mutationTargetKey(call),
           tool: call.name,
           target: mutationCallTarget(call),
+          retryFolder: executionResult.retryFolder,
           status: mutationStatus,
         })
       if (executionResult.mutationScope !== 'none')

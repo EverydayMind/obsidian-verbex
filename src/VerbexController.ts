@@ -53,6 +53,7 @@ import { NoteTidyApplier } from './core/tidy/tidyApply'
 import { AgentToolExecutor } from './core/tools/AgentToolExecutor'
 import { LocalToolRegistry } from './core/tools/localTools'
 import { CANONICAL_TOOL_MAP } from './core/tools/toolDefinitions'
+import { VaultConventionsService } from './core/vault-conventions/VaultConventionsService'
 import {
   changeProposalFailure,
   inventoryFolder,
@@ -165,6 +166,7 @@ export class VerbexController {
     return sendAgentRequestOnce(this.getSettings(), request, limits)
   }
   readonly catalogService: CatalogService
+  readonly vaultConventions: VaultConventionsService
   /** @deprecated compatibility facades; CatalogService owns the snapshots. */
   get skillLoader(): Pick<CatalogService, 'listSkills'> {
     return this.catalogService
@@ -237,6 +239,7 @@ export class VerbexController {
       basesEngine,
     )
     this.systemPromptBuilder = new SystemPromptBuilder(app, settings)
+    this.vaultConventions = new VaultConventionsService(app)
     this.permissionManager = new PermissionManager(
       settings.verbex.permissions,
       (path) => assertUserVaultPath(this.app, path),
@@ -311,6 +314,7 @@ export class VerbexController {
       this.lexicalIndex,
       () => this.getEffectiveSettings(),
       { semanticAvailability, requestSemanticPreparation, semanticRequested },
+      this.vaultConventions,
     )
     this.localTools.basesEngine = basesEngine
     this.localTools.restoreLastChange = (runId, signal) => {
@@ -331,9 +335,10 @@ export class VerbexController {
     this.stepExecutor = new StepExecutor({
       permissions: this.permissionManager,
       checkpoints: this.checkpointManager,
-      applier: new VaultChangeApplier(app, (...paths) =>
-        this.catalogService.invalidateForPath(...paths),
-      ),
+      applier: new VaultChangeApplier(app, (...paths) => {
+        this.catalogService.invalidateForPath(...paths)
+        this.vaultConventions.invalidateForPaths(...paths)
+      }),
       compositeApplier: new NoteTidyApplier(app),
     })
 

@@ -5,6 +5,10 @@ import {
   getCoreToolDefinitions,
 } from '../obsidian-core/coreTools'
 import { TIDY_TOOL_REGISTRY, getTidyToolDefinitions } from '../tidy/tidyTools'
+import {
+  CONVENTION_TOOL_REGISTRY,
+  getConventionToolDefinitions,
+} from '../vault-conventions/conventionTools'
 import * as vaultFacts from '../vault-facts/vaultFactTools'
 
 import type { ToolRegistryEntry } from './toolRegistryEntry'
@@ -15,6 +19,7 @@ export const FAMILY_TOOL_REGISTRY: Record<
 > = {
   ...TIDY_TOOL_REGISTRY,
   ...vaultFacts.VAULT_FACT_TOOL_REGISTRY,
+  ...CONVENTION_TOOL_REGISTRY,
   ...CORE_TOOL_REGISTRY,
 }
 
@@ -24,6 +29,7 @@ export function getFamilyToolDefinitions(
   return [
     ...getTidyToolDefinitions(locale),
     ...vaultFacts.getVaultFactToolDefinitions(locale),
+    ...getConventionToolDefinitions(locale),
     ...getCoreToolDefinitions(locale),
   ]
 }

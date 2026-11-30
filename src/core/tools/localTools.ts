@@ -1,27 +1,26 @@
 import { App } from 'obsidian'
 
 import { SemanticSearchProvider } from '../../context/ContextBuilder'
-import { ContextForestService } from '../../context/ContextForestService'
 import type { LexicalIndexRepository } from '../../context/LexicalIndex'
 import type { ProviderExecutionContext } from '../../provider/providerTurnTypes'
 import type { ProviderRuntime } from '../../provider/ToolProviderHub'
 import type { VerbexSettings } from '../../settings/schema/setting.types'
-import { resolveLoadedSettings } from '../../settings/schema/settings'
 import type { ChangeOutcome } from '../../workflow/StepExecutor'
 import type { AgentToolOutcome } from '../llm/toolOutcome'
 import {
   type ReportStylePorts,
   ReportStyleService,
 } from '../report-style/service'
-import { appendFileMentions } from '../vault-facts/fileMentions'
+import { VaultConventionsService } from '../vault-conventions/VaultConventionsService'
 
 import { aiPrivateErrorResult, guardLocalToolCall } from './aiPrivateLocalRead'
-import { executeSearchContextTreeTool } from './contextForestTool'
+import { createContextForestTool } from './contextForestTool'
 import { executeRestore } from './executeRestore'
 import { TidyLedger, executeFamilyTool } from './familyLocalTools'
-import { executeFileTool } from './fileLocalTools'
+import { executeFileToolWithMentions } from './fileLocalTools'
 import { executeIndexTool } from './indexLocalTools'
 import { createLocalCensus } from './localCensus'
+import { checkLocalChangeNames } from './localChangeNames'
 import { NOTE_LOCAL_NAMES, SEARCH_LOCAL_NAMES } from './localDispatchNames'
 import { createLocalQuerySessions } from './localQuerySessions'
 import {
@@ -50,7 +49,7 @@ export class LocalToolRegistry {
     signal?: AbortSignal,
   ) => Promise<AgentToolOutcome>
   private readonly reportStyles: ReportStyleService
-  private readonly contextForestService: ContextForestService
+  private readonly searchContextTree: ReturnType<typeof createContextForestTool>
   /** Memory-only: a plugin restart expires every exhaustive query cursor. */
   private readonly querySessions = createLocalQuerySessions()
   private readonly tidyLedger = new TidyLedger()
@@ -68,15 +67,17 @@ export class LocalToolRegistry {
       DEFAULT_TOOL_REQUEST_LOG,
     private getPriorityFolder: () => string = () => '',
     private providerRegistry?: ProviderRuntime,
-    private lexicalIndex?: LexicalIndexRepository | null,
+    lexicalIndex?: LexicalIndexRepository | null,
     private getSettings?: () => VerbexSettings,
     private semanticCallbacks?: import('./localToolCommon').SemanticCallbacks,
+    private readonly conventions = new VaultConventionsService(app),
   ) {
     this.reportStyles = new ReportStyleService(this.app)
-    this.contextForestService = new ContextForestService({
+    this.searchContextTree = createContextForestTool({
       app: this.app,
-      getSettings: this.getSettings ?? (() => resolveLoadedSettings({})),
-      lexicalIndex: this.lexicalIndex ?? null,
+      getContextBudget: this.getContextBudget,
+      getSettings: this.getSettings,
+      lexicalIndex,
       getSemanticProvider: this.getSemanticProvider,
     })
   }
@@ -101,6 +102,18 @@ export class LocalToolRegistry {
   ): Promise<ToolResult> {
     if (this.providerRegistry?.hasTool(tool))
       return this.providerRegistry.executeTool(tool, args, providerContext)
+    return checkLocalChangeNames(
+      this.app,
+      await this.executeLocal(tool, args, providerContext, workflow),
+    )
+  }
+
+  private async executeLocal(
+    tool: string,
+    args: ToolArgs,
+    providerContext: ProviderExecutionContext | undefined,
+    workflow: boolean,
+  ): Promise<ToolResult> {
     try {
       assertQueryWorkflow(tool, workflow)
       if (tool === 'restore_last_change')
@@ -114,11 +127,9 @@ export class LocalToolRegistry {
       return { kind: 'error', message: (error as Error).message }
     }
     const ctx: ToolExecutionContext = {
-      ...{
-        app: this.app,
-        configFolders: this.getSettings?.(),
-        basesEngine: this.basesEngine,
-      },
+      app: this.app,
+      configFolders: this.getSettings?.(),
+      basesEngine: this.basesEngine,
       ...this.semanticCallbacks,
       getContextBudget: this.getContextBudget,
       getSemanticProvider: this.getSemanticProvider,
@@ -154,24 +165,20 @@ export class LocalToolRegistry {
         )
       if (Object.hasOwn(queryExports, tool))
         return await queryExports[tool](args, ctx)
-      const familyResult = executeFamilyTool(tool, args, ctx, this.tidyLedger)
+      const familyResult = executeFamilyTool(
+        tool,
+        args,
+        ctx,
+        this.tidyLedger,
+        this.conventions,
+        this.getSettings,
+        workflow,
+      )
       if (familyResult) return await familyResult
       if (tool === 'search_context_tree')
-        return await executeSearchContextTreeTool(args, {
-          app: this.app,
-          getContextBudget: this.getContextBudget,
-          getSemanticProvider: this.getSemanticProvider,
-          lexicalIndex: this.lexicalIndex,
-          getSettings: this.getSettings,
-          contextForestService: this.contextForestService,
-        })
+        return await this.searchContextTree(args)
       if (FILE_LOCAL_TOOL_NAMES.includes(tool))
-        return await appendFileMentions(
-          tool,
-          args,
-          ctx,
-          await executeFileTool(tool, args, ctx),
-        )
+        return await executeFileToolWithMentions(tool, args, ctx)
       if (SEARCH_LOCAL_NAMES.includes(tool))
         return await executeSearchTool(tool, args, ctx)
       if (NOTE_LOCAL_NAMES.includes(tool))

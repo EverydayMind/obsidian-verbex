@@ -145,9 +145,8 @@ export function createAgentToolExecution(ctx: Context): Required<
         outcome.auditEvent.summary,
       )
     if (vaultMutated(outcome)) {
-      const args = ports.tools.parseToolArgs(call.arguments)
-      const targetPath = typeof args.path === 'string' ? args.path : ''
-      emitToolWriteAudit(input.onAuditEvent, runId, call.name, targetPath)
+      const { path } = ports.tools.parseToolArgs(call.arguments)
+      emitToolWriteAudit(input.onAuditEvent, runId, call.name, path)
     }
     return outcome
   }

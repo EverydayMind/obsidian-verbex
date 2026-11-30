@@ -44,6 +44,7 @@ export function readOnlyAgentPorts(
     ...ports,
     localEmbeddingUsed: () => localEmbeddingUsed,
     systemPromptBuilder: prompt,
+    conventions: ports.conventions,
     presenter: new AgentContextPresenter((query, file, budget) =>
       buildContext(query, file, [], budget),
     ),

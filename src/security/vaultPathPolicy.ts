@@ -1,13 +1,15 @@
 import { normalizePath } from 'obsidian'
 import type { App } from 'obsidian'
 
+import { VAULT_CONVENTIONS_PATH } from '../constants'
+
 export type ConfigFolders = {
   skillsFolder: string
   workflowsFolder: string
   promptsFolder: string
 }
 
-function vaultPathParts(path: string): string[] {
+export function vaultPathParts(path: string): string[] {
   return path
     .replace(/\\/g, '/')
     .split('/')
@@ -60,6 +62,17 @@ export function isAllowedHiddenConfigPath(
       return false
     }
   })
+}
+
+export function isAllowedHiddenRollbackPath(
+  app: App,
+  path: string,
+  folders?: ConfigFolders,
+): boolean {
+  return (
+    path === VAULT_CONVENTIONS_PATH ||
+    (!!folders && isAllowedHiddenConfigPath(app, path, folders))
+  )
 }
 
 export function assertUserVaultPath(app: App, path: string): string {

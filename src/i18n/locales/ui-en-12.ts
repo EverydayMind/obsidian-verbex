@@ -102,6 +102,8 @@ export const ui12 = {
     explicitApproval: 'Verbex asks before changing this file.',
     diffRequired: 'Look over the changes before they are applied.',
     tidyApproval: 'Verbex always asks before a note tidy change.',
+    vaultConventionsApproval:
+      'Vault convention file changes always require explicit approval.',
     starterSkillApproval:
       'Verbex always asks before replacing a default Skill copy.',
     autoApproval: 'Automatic mode: applied after a countdown you can cancel.',

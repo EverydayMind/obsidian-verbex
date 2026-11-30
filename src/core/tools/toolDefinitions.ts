@@ -57,6 +57,20 @@ export const FORMAT_REUSE_ROUTE = new RegExp(
 
 const SIMPLE_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
   ...ENGLISH_TOOL_ROUTES,
+  {
+    pattern:
+      /관행|폴더.{0,12}(?:역할|용도)|(?:속성|값|태그).{0,12}(?:뜻|의미)|어느\s*폴더|어디에\s*(?:저장|만들|넣|두)|속성\s*값/,
+    names: ['vault_conventions'],
+  },
+  {
+    pattern:
+      /(?=[\s\S]*(?:관행|폴더.{0,12}(?:역할|용도)|(?:속성|값|태그).{0,12}(?:뜻|의미)))(?=[\s\S]*(?:등록|기억|저장|추가|수정|변경|갱신|바꿔|고쳐|지워|삭제))/,
+    names: ['vault_conventions', 'register_vault_conventions'],
+  },
+  {
+    pattern: /(?:폴더|속성|태그|값).{0,40}(?:이?라고|으로)\s*(?:기억|등록)해/,
+    names: ['vault_conventions', 'register_vault_conventions'],
+  },
   { pattern: /\b(?:path|tag|file):\S/i, names: ['obsidian_query'] },
   {
     pattern: /일일\s*노트|데일리\s*노트|(?:오늘|어제)\s*노트/,

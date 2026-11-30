@@ -15,6 +15,7 @@ import { isDocumentPath } from '../rag/documentSources/indexableSources'
 import { SourceTextReader } from '../rag/sourceTextReader'
 import { linkUpdateNotes, linkerEntries } from '../tidy/tidyLocalTools'
 import { backlinkers, folderOf } from '../tidy/tidyVault'
+import { appendFileMentions } from '../vault-facts/fileMentions'
 
 import { appendFileContent, toCrlf } from './appendFileContent'
 import { readFiles } from './documentFileReads'
@@ -62,6 +63,19 @@ function hasBasenameExtension(normalizedPath: string): boolean {
   const dot = basename.lastIndexOf('.')
   if (dot <= 0 || dot === basename.length - 1) return false
   return !/\s/.test(basename.slice(dot + 1))
+}
+
+export async function executeFileToolWithMentions(
+  tool: string,
+  args: ToolArgs,
+  ctx: ToolExecutionContext,
+): Promise<ToolResult> {
+  return appendFileMentions(
+    tool,
+    args,
+    ctx,
+    await executeFileTool(tool, args, ctx),
+  )
 }
 
 export async function executeFileTool(

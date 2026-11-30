@@ -20,6 +20,7 @@ import {
 import { addContinuationSections } from './context/continuationFacts'
 import { effectiveContextBudget } from './context/effectiveContextBudget'
 import { mergeUniqueByPath } from './context/fileCollections'
+import { modelInputBudget } from './context/modelContextBudgets'
 import { measureStaticPromptOverhead } from './context/promptOverhead'
 import { snapshotExecutionPlan } from './core/batch/contextPacker'
 import { resolveExecutionRoute } from './core/batch/executionRouter'
@@ -31,6 +32,7 @@ import { TurnRecord } from './runstate/turnLedger'
 import type { VerbexSettings } from './settings/schema/setting.types'
 import type { ChatModel } from './types/chat-model.types'
 import { RequestMessage, RequestTool } from './types/llm/request'
+import { PromptLevel } from './types/prompt-level.types'
 import { withoutCensusReports } from './utils/chat/displayOnly'
 import { formatBytes } from './utils/formatBytes'
 import { estimateTokens } from './utils/llm/estimateTokens'
@@ -196,9 +198,26 @@ export async function assembleAgentContext({
     : attachmentResult.listOnlyFiles
 
   // System prompt 빌드
+  let conventions: string | null = null
+  try {
+    const layer = await ports.conventions.buildLayer({
+      settings: runSettings,
+      request: plan.intentRequest,
+      currentFile: plan.effectiveCurrentFile,
+      inputBudget: modelInputBudget(runSettings, model),
+      simple: model.promptLevel === PromptLevel.Simple,
+      contextOff:
+        (input.contextModeOverride ??
+          resolveConfiguredContextMode(runSettings.verbex.context)) === 'off',
+    })
+    conventions = layer.text
+  } catch {
+    console.warn('[Verbex] Could not build the vault conventions layer')
+  }
   const { prompt: systemPrompt, commonPrompt } =
     await ports.systemPromptBuilder.build({
       includeCommon: readOnly,
+      conventions,
       now: input.now,
       skillInstructions: largeDocumentGuidance,
       currentFilePath: plan.effectiveCurrentFile?.path ?? null,

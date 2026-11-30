@@ -1,3 +1,8 @@
+import {
+  OS_FILE_NAME_REPLACEMENTS,
+  RESERVED_FILE_NAME,
+} from '../../security/newFileName'
+
 import * as modelText from './noteTitleText'
 
 /**
@@ -10,16 +15,14 @@ export const MAX_TITLE_LENGTH = 100
 /** Windows MAX_PATH minus the terminating NUL. */
 export const MAX_FULL_PATH_LENGTH = 259
 
-const RESERVED_NAME = /^(?:CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(?:\..*)?$/i
-
 const replacements = (): [RegExp, string, string][] => [
-  [/:/g, ' - ', modelText.colon()],
-  [/[/\\]/g, '·', modelText.slashes()],
-  [/\|/g, '·', modelText.pipe()],
-  [/"/g, "'", modelText.quote()],
-  [/</g, '(', modelText.lessThan()],
-  [/>/g, ')', modelText.greaterThan()],
-  [/[?*]/g, '', modelText.wildcards()],
+  [...OS_FILE_NAME_REPLACEMENTS[0], modelText.colon()],
+  [...OS_FILE_NAME_REPLACEMENTS[1], modelText.slashes()],
+  [...OS_FILE_NAME_REPLACEMENTS[2], modelText.pipe()],
+  [...OS_FILE_NAME_REPLACEMENTS[3], modelText.quote()],
+  [...OS_FILE_NAME_REPLACEMENTS[4], modelText.lessThan()],
+  [...OS_FILE_NAME_REPLACEMENTS[5], modelText.greaterThan()],
+  [...OS_FILE_NAME_REPLACEMENTS[6], modelText.wildcards()],
   // eslint-disable-next-line no-control-regex -- Remove control characters from note titles
   [/[\u0000-\u001f\u007f]/g, '', modelText.controls()],
   [/[#^]/g, '', modelText.anchors()],
@@ -64,7 +67,7 @@ export function sanitizeNoteTitle(
   const trimmedStart = title.replace(/^[.\s]+/, '')
   if (trimmedStart !== title) reasons.push(modelText.trimStart())
   title = trimmedStart
-  if (RESERVED_NAME.test(title)) {
+  if (RESERVED_FILE_NAME.test(title)) {
     title = modelText.reservedTitle(title)
     reasons.push(modelText.reservedName())
   }

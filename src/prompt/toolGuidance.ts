@@ -211,6 +211,19 @@ export function toolGuidance(
     .flatMap(
       (entry) => (simple ? (entry.simple ?? entry.text) : entry.text) ?? [],
     )
+  if (
+    exposedToolNames?.has('vault_conventions') &&
+    exposedToolNames.has('register_vault_conventions')
+  )
+    lines.push(
+      L(
+        {
+          ko: '- 먼저 vault_conventions로 관찰 사실을 확인하고, 근거가 있는 뜻만 골라 여러 항목을 register_vault_conventions 한 번으로 등록합니다. 사용자가 Diff에서 변경을 확인합니다.',
+          en: '- Inspect observations with vault_conventions first, then pass multiple entries with evidence for their meanings in one register_vault_conventions call. The user reviews the change in the diff.',
+        },
+        locale,
+      ),
+    )
   return lines.length
     ? `${L({ ko: '# 도구 선택 안내', en: '# Tool selection guidance' }, locale)}\n${lines.join('\n')}`
     : ''

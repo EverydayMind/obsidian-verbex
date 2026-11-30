@@ -287,7 +287,8 @@ export class RunLifecycle {
       options.openAppliedNotes !== false &&
       outcome.change.op !== 'delete' &&
       outcome.change.tool !== 'build_treaty_wiki' &&
-      outcome.change.tool !== 'build_review_index'
+      outcome.change.tool !== 'build_review_index' &&
+      outcome.change.tool !== 'register_vault_conventions'
     ) {
       await (this.onOpenAppliedNote?.(outcome.change.path) ??
         this.openAppliedNote(outcome.change.path))

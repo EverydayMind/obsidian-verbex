@@ -9,6 +9,7 @@ export const RELATED_VIEW_TYPE = 'verbex-related-notes-view'
 // Internal, hidden agent directory: runs, index, checkpoints, backups,
 // system-prompt.md. Obsidian hides dot-folders, so users do not edit these.
 export const VERBEX_DIR = '.verbex'
+export const VAULT_CONVENTIONS_PATH = `${VERBEX_DIR}/vault-conventions.json`
 // Configuration is stored in the hidden agent directory.
 export const DEFAULT_SKILLS_FOLDER = `${VERBEX_DIR}/Skills`
 export const DEFAULT_WORKFLOWS_FOLDER = `${VERBEX_DIR}/Workflows`

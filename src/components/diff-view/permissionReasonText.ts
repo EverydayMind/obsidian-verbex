@@ -3,6 +3,8 @@ import type { PermissionDecision } from '../../permissions/PermissionManager'
 
 // Presentation only: retain the permission reason in approvals and audit records.
 const REASON_KEYS: Readonly<Record<string, string>> = {
+  'Vault convention file changes always require explicit approval.':
+    'ui.VerbexDiffReview.vaultConventionsApproval',
   'Explicit approval required before writing.':
     'ui.VerbexDiffReview.explicitApproval',
   'Diff review required before applying.': 'ui.VerbexDiffReview.diffRequired',

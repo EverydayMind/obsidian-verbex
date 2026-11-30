@@ -100,6 +100,7 @@ export const ui12 = {
     explicitApproval: '이 파일을 바꾸기 전에 확인합니다.',
     diffRequired: '적용하기 전에 변경 내용을 확인하세요.',
     tidyApproval: '노트 정리 변경은 항상 적용하기 전에 확인합니다.',
+    vaultConventionsApproval: '볼트 관행 파일 변경은 늘 직접 승인합니다.',
     starterSkillApproval:
       '기본 Skill 사본을 바꾸는 변경은 항상 적용하기 전에 확인합니다.',
     autoApproval: '자동 모드: 취소할 수 있는 카운트다운 뒤 적용합니다.',

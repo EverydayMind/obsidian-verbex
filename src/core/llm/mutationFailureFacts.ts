@@ -2,6 +2,7 @@ import { modelMarker, stripPluginResultBanner } from '../../i18n/modelMarkers'
 import { L } from '../../i18n/modelText'
 import { normalizeVaultPathKey } from '../../security/vaultPathPolicy'
 import type { ToolCallRequest } from '../../types/tool-call.types'
+import { TOOL_REGISTRY } from '../tools/toolCatalogRegistry'
 
 import type { MutationResultStatus } from './agentLoop'
 import type { AgentToolOutcome } from './toolOutcome'
@@ -36,6 +37,7 @@ export type MutationLogEntry = {
   key: string
   tool: string
   target?: string
+  retryFolder?: string
   status: string
 }
 
@@ -54,14 +56,22 @@ export function laterAppliedMutationCount(
         .filter(
           (item) =>
             item.tool === call.tool &&
-            item.target === call.target &&
+            (item.target === call.target ||
+              (call.retryFolder !== undefined &&
+                item.target !== undefined &&
+                normalizeVaultPathKey(item.target)
+                  .split('/')
+                  .slice(0, -1)
+                  .join('/') === call.retryFolder)) &&
             APPLIED_MUTATION_STATUSES.has(item.status),
         ).length
     : 0
 }
 
-/** The `path` argument of a call, when it has one. */
+/** The fixed target or the explicit path of a call. */
 export function mutationCallTarget(call: ToolCallRequest): string | undefined {
+  const fixedTarget = TOOL_REGISTRY[call.name]?.fixedTargetPath
+  if (fixedTarget) return fixedTarget
   try {
     const path = (JSON.parse(call.arguments ?? '{}') as { path?: unknown }).path
     return typeof path === 'string' && path.trim()
@@ -114,14 +124,20 @@ export function unreportedMutationFailureFacts(
       text: !group || at >= group.last ? entry.text : group.text,
     })
   }
-  if (!groups.size) return ''
+  const remaining = [...groups.values()].filter(
+    (group) =>
+      log[group.last]?.retryFolder === undefined ||
+      laterAppliedMutationCount(log, group.last) === 0,
+  )
+  if (!remaining.length) return ''
   let total = 0
-  const lines = [...groups.values()].map((group) => {
+  const lines = remaining.map((group) => {
     total += group.count
     const later = laterAppliedMutationCount(log, group.last)
+    const sameFolder = log[group.last]?.retryFolder !== undefined
     return L({
-      ko: `- ${group.label}: ${group.count}건. 마지막 결과: ${summary(group.text)}${later ? ` — 그 뒤 같은 도구·같은 대상에 적용된 호출 ${later}건.` : ''}`,
-      en: `- ${group.label}: ${group.count} calls. Last result: ${summary(group.text)}${later ? ` — ${later} later applied calls to the same tool and target.` : ''}`,
+      ko: `- ${group.label}: ${group.count}건. 마지막 결과: ${summary(group.text)}${later ? ` — ${sameFolder ? '그 뒤 같은 도구로 같은 폴더에' : '그 뒤 같은 도구·같은 대상에'} 적용된 호출 ${later}건.` : ''}`,
+      en: `- ${group.label}: ${group.count} calls. Last result: ${summary(group.text)}${later ? ` — ${later} later applied calls ${sameFolder ? 'of the same tool in the same folder' : 'to the same tool and target'}.` : ''}`,
     })
   })
   const applied = log.filter((item) =>

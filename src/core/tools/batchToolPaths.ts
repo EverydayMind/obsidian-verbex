@@ -74,7 +74,8 @@ export function hasBatchPathConflict(calls: ToolCallRequest[]): boolean {
       call.name === 'audit_index' ||
       call.name === 'compile_wiki_report' ||
       call.name === 'compile_report' ||
-      call.name === 'checklist_next'
+      call.name === 'checklist_next' ||
+      call.name === 'register_vault_conventions'
     )
       return true
     for (const path of affectedToolPaths(call)) {

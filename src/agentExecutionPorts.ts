@@ -76,6 +76,7 @@ export function createAgentExecutionPorts(host: VerbexController) {
       ) => host.largeDocumentCoordinator.formatResultBadge(...args),
     },
     systemPromptBuilder: host.systemPromptBuilder,
+    conventions: host.vaultConventions,
     localTools: host.localTools,
     stepExecutor: host.stepExecutor,
     settings: {

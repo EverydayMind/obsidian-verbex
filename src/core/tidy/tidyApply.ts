@@ -1,6 +1,7 @@
 import { type App, type TFile, normalizePath } from 'obsidian'
 
 import { L } from '../../i18n/modelText'
+import { assertNewFileNames, newChangePaths } from '../../security/newFileName'
 import {
   type AuthorizedExecution,
   assertApplyMatches,
@@ -56,6 +57,8 @@ export class NoteTidyApplier implements CompositeApplier {
     assertComposerTargets(composite)
     await assertApplyMatches(execution, change, change.after)
     consumeAuthorizedExecution(execution, context)
+    const lookup = (path: string) => this.app.vault.getAbstractFileByPath(path)
+    assertNewFileNames(newChangePaths(change, lookup), lookup)
     await assertCompositeCurrent(this.app, composite)
     const originalLinks = await captureLinks(this.app, composite)
     const touched = new Set<string>()

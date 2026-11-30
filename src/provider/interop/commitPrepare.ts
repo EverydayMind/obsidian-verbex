@@ -5,6 +5,7 @@ import {
   toolRejected,
   toolSucceeded,
 } from '../../core/llm/toolOutcome'
+import { assertNewFileNames } from '../../security/newFileName'
 import { canonicalDigest } from '../../security/promptInjectionBoundary'
 import { ownershipErrorText, ownershipRetryable } from '../ownershipTypes'
 
@@ -226,6 +227,12 @@ export async function prepareCommit(
       },
     })
     preparation = await parsePreparation(raw, target, call.vaultPath)
+    assertNewFileNames(
+      preparation.writeSet
+        .filter((entry) => entry.op === 'create')
+        .map((entry) => entry.path),
+      (path) => app.vault.getAbstractFileByPath(path),
+    )
     limitOutputAnchorLease(runtime, outputAnchors, preparation.expiresAt)
   } catch (error) {
     return notWritten(errorText(error, wording.prepareFailed()), false)

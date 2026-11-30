@@ -22,6 +22,7 @@ export type SystemPromptLayers = {
   base: string
   /** Compact vault map (folders, tags, hub notes) for baseline orientation. */
   orientation: string | null
+  conventions?: string | null
   /** Active skill body, when a skill is selected for the run. */
   skill: string | null
   /** Folder `.verbex-instructions.md`, nearest folder last (most specific). */
@@ -35,6 +36,7 @@ export type SystemPromptLayers = {
 export type SystemPromptBuildInput = {
   includeCommon?: boolean
   now?: string
+  conventions?: string | null
   /** Loaded skill body to inject as the Skill layer. */
   skillInstructions?: string | null
   /** Vault-relative path of the active note, used to locate folder rules. */
@@ -82,6 +84,9 @@ export class SystemPromptBuilder {
     const layers: SystemPromptLayers = {
       base: await this.resolveBase(),
       orientation: this.resolveOrientation(),
+      ...(input.conventions
+        ? { conventions: normalizeLayer(input.conventions) }
+        : {}),
       skill: normalizeLayer(input.skillInstructions),
       folder: await this.resolveFolderInstructions(input.currentFilePath),
       custom: normalizeLayer(
@@ -231,6 +236,11 @@ export class SystemPromptBuilder {
     if (layers.orientation && !simple) {
       sections.push(
         `${L({ ko: '# Vault 개요', en: '# Vault overview' }, this.locale)}\n${layers.orientation}`,
+      )
+    }
+    if (layers.conventions) {
+      sections.push(
+        `${L({ ko: '# 볼트 관행', en: '# Vault conventions' }, this.locale)}\n${layers.conventions}`,
       )
     }
     if (layers.skill) {

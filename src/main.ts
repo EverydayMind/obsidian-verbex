@@ -31,6 +31,7 @@ import { requestSessionEditApproval } from './components/modals/SessionEditAppro
 import { StarterAssetsModal } from './components/modals/StarterAssetsModal'
 import { requestTextRollbackApproval } from './components/modals/TextRollbackApprovalModal'
 import { EmbeddingDbManageModal } from './components/settings/modals/EmbeddingDbManageModal'
+import { registerVaultConventionsUi } from './components/vault-conventions/registerConventionsUi'
 import {
   APPLY_VIEW_TYPE,
   CHAT_VIEW_TYPE,
@@ -94,6 +95,7 @@ import {
   semanticAvailability,
 } from './core/rag/semanticPreparation'
 import { SourceTextReader } from './core/rag/sourceTextReader'
+import { registerVaultConventionsEvents } from './core/vault-conventions/VaultConventionsService'
 import { DatabaseManager } from './database/DatabaseManager'
 import { PGLiteAbortedException } from './database/exception'
 import { JsonStorageService } from './database/json/JsonStorageService'
@@ -483,6 +485,8 @@ export default class VerbexPlugin extends Plugin {
       () => this.settings.ragOptions.bm25Weight < 1,
       this.basesEngine,
     )
+    registerVaultConventionsEvents(this, this.verbexController.vaultConventions)
+    registerVaultConventionsUi(this)
     this.verbexController.systemPromptBuilder.setPendingPluginApprovalsSource(
       () =>
         projectPendingPluginApprovals(
@@ -521,8 +525,10 @@ export default class VerbexPlugin extends Plugin {
       (request) => requestTextRollbackApproval(this.app, request),
       {
         folders: () => this.settings,
-        restored: (...paths) =>
-          this.verbexController.catalogService.invalidateForPath(...paths),
+        restored: (...paths) => {
+          this.verbexController.catalogService.invalidateForPath(...paths)
+          this.verbexController.vaultConventions.invalidateForPaths(...paths)
+        },
       },
     )
     this.verbexController.lexicalIndex.setStartupDiagnostics(

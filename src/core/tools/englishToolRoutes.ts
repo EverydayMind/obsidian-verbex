@@ -90,7 +90,7 @@ export const ENGLISH_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
   },
   {
     pattern:
-      /\b(?:treaty|treaties|checklist|review[ ._-]index|agreements?|conventions?)\b/i,
+      /\b(?:treaty|treaties|checklist|review[ ._-]index|agreements?|(?<!\b(?:vault|notes?|folders?|tags?|propert(?:y|ies)|frontmatter|naming|markdown|files?|our|my)\s+)conventions?)\b/i,
     names: [
       'build_review_index',
       'checklist_next',
@@ -98,6 +98,16 @@ export const ENGLISH_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
       'audit_index',
       'compile_report',
     ],
+  },
+  {
+    pattern:
+      /\b(?:vault|notes?|folders?|tags?|propert(?:y|ies)|frontmatter|naming)\s+conventions?\b|\bconventions?\s+(?:of|for|in)\s+(?:my|our|the|this)\s+vault\b|\bfolder\s+roles?\b|\bwhich\s+folder\b|\bwhere\s+(?:should|do)\s+(?:i|we)\s+(?:save|put)\b|\b(?:property|tag|value)\s+meanings?\b/i,
+    names: ['vault_conventions'],
+  },
+  {
+    pattern:
+      /(?=[\s\S]*(?:\b(?:vault|notes?|folders?|tags?|propert(?:y|ies)|frontmatter)\s+conventions?\b|\bconventions?\s+(?:of|for|in)\s+(?:my|our|the|this)\s+vault\b|\bfolder\s+roles?\b|\b(?:property|tag|value)\s+meanings?\b))(?=[\s\S]*\b(?:register|record|save|remember|add|update|edit|change|remove|delete)\b)/i,
+    names: ['vault_conventions', 'register_vault_conventions'],
   },
   {
     pattern: /\b(?:frontmatter|property|properties|metadata)\b/i,

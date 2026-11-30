@@ -13,6 +13,8 @@ type EvidenceProgress = {
 }
 
 export function mutationTargetKey(call: ToolCallRequest): string {
+  const fixedTarget = TOOL_REGISTRY[call.name]?.fixedTargetPath
+  if (fixedTarget) return `${call.name}:${normalizeEvidencePath(fixedTarget)}`
   if (!call.arguments) return `${call.name}:${call.id}`
   try {
     const parsed = JSON.parse(call.arguments) as Record<string, unknown>

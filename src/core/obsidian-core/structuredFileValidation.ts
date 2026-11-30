@@ -1,3 +1,9 @@
+import { L } from '../../i18n/modelText'
+import {
+  VAULT_CONVENTIONS_PATH,
+  parseVaultConventions,
+} from '../vault-conventions/conventionsSchema'
+
 import { validateBaseDefinition } from './baseValidation'
 import { validateCanvasDocument } from './canvasValidation'
 
@@ -8,14 +14,36 @@ export type StructuredValidationResult = {
 
 export function isStructuredFilePath(path: string): boolean {
   const lower = path.toLowerCase()
-  return lower.endsWith('.base') || lower.endsWith('.canvas')
+  return (
+    path === VAULT_CONVENTIONS_PATH ||
+    lower.endsWith('.base') ||
+    lower.endsWith('.canvas')
+  )
 }
 
 export function validateStructuredFile(
   path: string,
-  after: string,
+  after: string | null,
   before?: string | null,
 ): StructuredValidationResult | null {
+  if (path === VAULT_CONVENTIONS_PATH) {
+    const parsed = parseVaultConventions(after ?? '')
+    return {
+      errors:
+        parsed.status === 'ok'
+          ? []
+          : [
+              L({
+                ko: '볼트 관행 파일을 검증하지 못했습니다. ' + parsed.reason,
+                en:
+                  'Could not validate the vault conventions file. ' +
+                  parsed.reason,
+              }),
+            ],
+      warnings: [],
+    }
+  }
+  if (after === null) return null
   const lower = path.toLowerCase()
   let validate: (text: string) => { errors: string[] }
   if (lower.endsWith('.base')) {
@@ -42,7 +70,7 @@ export function validateStructuredFile(
 
 export function structuredValidationError(
   path: string,
-  after: string,
+  after: string | null,
   before?: string | null,
 ): string | null {
   const result = validateStructuredFile(path, after, before)
@@ -57,7 +85,10 @@ export function prepareStructuredFields<
     approvalMode?: 'whole_change'
   },
 >(fields: T): { ok: true; fields: T } | { ok: false; message: string } {
-  if (typeof fields.after !== 'string' || !isStructuredFilePath(fields.path)) {
+  if (
+    !isStructuredFilePath(fields.path) ||
+    (fields.after === null && fields.path !== VAULT_CONVENTIONS_PATH)
+  ) {
     return { ok: true, fields }
   }
   const error = structuredValidationError(

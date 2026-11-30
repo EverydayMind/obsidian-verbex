@@ -3,7 +3,7 @@ import type { App } from 'obsidian'
 import { diskHash } from '../provider/interop/commitDisk'
 import {
   assertUserVaultPath,
-  isAllowedHiddenConfigPath,
+  isAllowedHiddenRollbackPath,
 } from '../security/vaultPathPolicy'
 import type { ConfigFolders } from '../security/vaultPathPolicy'
 import type { CheckpointRecord } from '../verbex/types'
@@ -60,7 +60,7 @@ export async function restoreTextWithApproval(
     if (
       (path.toLowerCase() === '.verbex' ||
         path.toLowerCase().startsWith('.verbex/')) &&
-      (!folders || !isAllowedHiddenConfigPath(app, path, folders))
+      !isAllowedHiddenRollbackPath(app, path, folders)
     )
       throw new Error('Internal checkpoint path denied.')
     targets.set(path, null)
@@ -70,7 +70,7 @@ export async function restoreTextWithApproval(
     if (
       (path.toLowerCase() === '.verbex' ||
         path.toLowerCase().startsWith('.verbex/')) &&
-      (!folders || !isAllowedHiddenConfigPath(app, path, folders))
+      !isAllowedHiddenRollbackPath(app, path, folders)
     )
       throw new Error('Internal checkpoint path denied.')
     if (entry.snapshotRef === null) continue

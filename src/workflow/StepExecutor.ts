@@ -465,10 +465,11 @@ export class StepExecutor {
         : approval.rejectedHunks.length === 0
           ? change.after
           : resolveApprovedContent(blocks, approval.rejectedHunks)
-    const validationError =
-      typeof content === 'string'
-        ? structuredValidationError(change.path, content, change.before)
-        : null
+    const validationError = structuredValidationError(
+      change.path,
+      content,
+      change.before,
+    )
     if (validationError)
       return { change, status: 'rejected', approval, reason: validationError }
 

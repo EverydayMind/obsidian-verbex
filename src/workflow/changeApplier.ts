@@ -1,5 +1,6 @@
 import { App, normalizePath } from 'obsidian'
 
+import { assertNewFileNames } from '../security/newFileName'
 import {
   AuthorizedExecution,
   assertApplyMatches,
@@ -89,6 +90,14 @@ export class VaultChangeApplier implements ChangeApplier {
     consumeAuthorizedExecution(execution, context)
     const dependencyConflict = await binaryDependencyConflict(change, this)
     if (dependencyConflict) throw new Error(dependencyConflict)
+    const lookup = (path: string) => this.app.vault.getAbstractFileByPath(path)
+    if (
+      change.op !== 'delete' &&
+      (change.op !== 'modify' ||
+        change.before === null ||
+        !(await this.app.vault.adapter.exists(normalizePath(change.path))))
+    )
+      assertNewFileNames([change.path], lookup)
     switch (change.op) {
       case 'delete': {
         await this.removeIfExists(change.path)

@@ -16,25 +16,18 @@ import { parseHeadings, splitLines } from '../tools/noteSlicing'
 import { corePluginDisabledError } from './corePluginMeta'
 import { assertSafeWritePath, exactMarkdownFile } from './exactVaultFile'
 import { insertUnderHeading } from './insertUnderHeading'
+import {
+  type TemplatesOptions,
+  cleanTemplatesFolder as cleanFolder,
+} from './templatesSettings'
 import { substituteTemplate } from './templateSubstitution'
 
 type MomentValue = ReturnType<typeof moment>
 
-export type TemplatesOptions = {
-  folder?: string
-  dateFormat?: string
-  timeFormat?: string
-}
+export type { TemplatesOptions } from './templatesSettings'
 
 type TemplatesPlugin = {
   options?: TemplatesOptions
-}
-
-function cleanFolder(folder?: string): string {
-  return (folder ?? '')
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/^\/+|\/+$/g, '')
 }
 
 function templateFilesIn(app: App, folder: string): TFile[] {

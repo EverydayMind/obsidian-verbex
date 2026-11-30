@@ -4012,3 +4012,158 @@ button.verbex-related-node[data-label-side='above'] {
   overflow: auto;
   user-select: text;
 }
+
+/* Vault conventions window */
+.modal.verbex-conventions-modal-shell {
+  width: min(880px, 94vw);
+  max-width: 94vw;
+}
+
+.verbex-conventions-hint {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.verbex-conventions-banner {
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+}
+
+.verbex-conventions-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.verbex-conventions-tabs button.is-active {
+  color: var(--text-accent);
+  font-weight: var(--font-semibold);
+}
+
+.verbex-conventions-body {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.verbex-conventions-search,
+.verbex-conventions-field input,
+.verbex-conventions-add-rule input {
+  width: 100%;
+}
+
+.verbex-conventions-add-rule {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.verbex-conventions-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.verbex-conventions-row-header,
+.verbex-conventions-value-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.verbex-conventions-item-name {
+  font-weight: var(--font-semibold);
+  overflow-wrap: anywhere;
+}
+
+.verbex-conventions-summary,
+.verbex-conventions-count,
+.verbex-conventions-limit-note {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.verbex-conventions-inputs {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.verbex-conventions-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--font-ui-smaller);
+}
+
+.verbex-conventions-inputs > .verbex-conventions-field,
+.verbex-conventions-inputs > input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+.verbex-conventions-inputs > :first-child {
+  flex-grow: 2;
+}
+
+.verbex-conventions-value-row > input {
+  width: 100%;
+}
+
+@media (max-width: 560px) {
+  .verbex-conventions-inputs {
+    flex-direction: column;
+  }
+
+  .verbex-conventions-inputs > .verbex-conventions-field,
+  .verbex-conventions-inputs > input {
+    flex: none;
+    width: 100%;
+  }
+}
+
+.verbex-conventions-badge {
+  font-size: var(--font-ui-smaller);
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+}
+
+.verbex-conventions-badge--delete,
+.verbex-conventions-field-error {
+  color: var(--text-error);
+}
+
+.verbex-conventions-field-error {
+  font-size: var(--font-ui-smaller);
+}
+
+.verbex-conventions-children {
+  margin: 6px 0 0 18px;
+}
+
+.verbex-conventions-subblock-title,
+.verbex-conventions-children-heading {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  margin-top: 4px;
+}
+
+.verbex-conventions-value-row {
+  margin: 4px 0;
+}
+
+.verbex-conventions-empty {
+  color: var(--text-muted);
+  padding: 8px 0;
+}
+
+.verbex-conventions-preview-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

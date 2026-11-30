@@ -78,7 +78,7 @@ function tokenizeCjkWord(word: string): string[] {
   return [...tokens]
 }
 
-function stripKoreanParticle(word: string): string {
+export function stripKoreanParticle(word: string): string {
   for (const suffix of KOREAN_PARTICLE_SUFFIXES) {
     if (word.length > suffix.length + 1 && word.endsWith(suffix)) {
       return word.slice(0, -suffix.length)

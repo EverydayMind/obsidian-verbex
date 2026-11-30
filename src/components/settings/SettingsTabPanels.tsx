@@ -24,6 +24,7 @@ import {
 } from './sections/RAGSection'
 import { TemplateSection } from './sections/TemplateSection'
 import { ToolManagementSection } from './sections/ToolManagementSection'
+import { VaultConventionsSection } from './sections/VaultConventionsSection'
 import {
   VerbexContextSection,
   VerbexPermissionsSection,
@@ -76,6 +77,7 @@ export function ChatPanel({ app, plugin }: PanelProps) {
   return (
     <>
       <ChatSection />
+      <VaultConventionsSection plugin={plugin} />
       <TemplateSection app={app} plugin={plugin} />
       <DocumentJobsSection />
       <SettingsAdvanced>

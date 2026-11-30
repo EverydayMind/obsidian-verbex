@@ -1,5 +1,8 @@
 import type { AgentToolOutcome } from '../core/llm/toolOutcome'
-import { canonicalToolName } from '../core/tools/toolCatalogRegistry'
+import {
+  TOOL_REGISTRY,
+  canonicalToolName,
+} from '../core/tools/toolCatalogRegistry'
 import type { ToolCallRequest } from '../types/tool-call.types'
 
 import { commitTurnFacts, commitWrites } from './commitTurnFacts'
@@ -35,6 +38,9 @@ export function recordTurnToolOutcome(
   } catch {
     /* no valid structured target */
   }
+  const fixedTarget = TOOL_REGISTRY[call.name]?.fixedTargetPath
+  if (fixedTarget && !outcome.privateTranscript)
+    path = destination = fixedTarget
   if (facts?.coverage?.mode === 'lines' || facts?.coverage?.mode === 'notes')
     path = `${facts.coverage.mode}:${facts.coverage.queryId}`
   // e.g. export_property_query picks its default path on the host.

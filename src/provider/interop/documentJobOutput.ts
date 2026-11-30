@@ -1,6 +1,7 @@
 import type { App } from 'obsidian'
 
 import type { ProviderCheckpointStore } from '../../checkpoint/ProviderCheckpointStore'
+import { RESERVED_FILE_NAME } from '../../security/newFileName'
 
 import { guardDocumentOutput } from './documentOutputGuard'
 import { probeOutputPath } from './documentOutputPath'
@@ -45,7 +46,7 @@ export function outputBaseName(
         character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
     ) ||
     /[. ]$/.test(name) ||
-    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)
+    RESERVED_FILE_NAME.test(name)
   )
     throw new Error('Invalid output name.')
   return name

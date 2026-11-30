@@ -33,6 +33,7 @@
     "meeting-minutes/SKILL.md": [
       "15775d405aecaf118e94648b346d9452aa302c8f0c63af0c21113b7960f7366e",
       "1e0c3a4dc60f1a1a6ef60de21b28d4cc357579d5f40b30b9bc2d5954b6635f08",
+      "512526c370df2c7821daa660d6b2f5614941ad8aba369ee40c492e8d1e579a32",
       "576659ddde67d9c871270ae1353b91d93d32ada7fd905c9d9c5cd72971a3c30a",
       "cdbbe1d072597d2b561393fe65d03085e865c156fd9f7c101587dd986cbd7eae"
     ],
@@ -74,6 +75,7 @@
       "563a79777ee98b9fb2541a5fd33c7001f2b9dfea76287d9b60cf567073793767",
       "70d88dbeb6e4aaa5790249ce5fcb59f01dc461c0a06d8b8db3598cce0c804b89",
       "a3ee25bbf55a3bdade4d31a6b481288f8d6c19ea962a00c14450568719a8d688",
+      "aa510bc243486df20139ebd17816d6a7539ad16f5d7a357a2c5d24c578e77af0",
       "b000f9c8d206e37a46461325d41431ace2614b86bdb810688ce435e58b2cd7f4"
     ],
     "skill-workflow-author/SKILL.md": [
@@ -110,7 +112,9 @@
     ],
     "file-merging/SKILL.md": [],
     "file-splitting/SKILL.md": [],
-    "meeting-minutes/SKILL.md": [],
+    "meeting-minutes/SKILL.md": [
+      "172402c27f38690c9b7b39bc18046f5600d922fa91d617ee35d047486623bc38"
+    ],
     "obsidian-bases/SKILL.md": [
       "4ab0e6b8f5067c318f6ad8c1232cee96c3bd9c9daad12369ac7ec30c63084473"
     ],
@@ -119,7 +123,9 @@
     ],
     "property-exhaustive-query/SKILL.md": [],
     "report-polishing/SKILL.md": [],
-    "report-writing/SKILL.md": [],
+    "report-writing/SKILL.md": [
+      "926228c7f8b5878c5aa81eebee01a93b3d19272942497f79bdcbf781d0caa7bf"
+    ],
     "skill-workflow-author/SKILL.md": [],
     "summary-writing/SKILL.md": [],
     "vault-tidy/SKILL.md": [],

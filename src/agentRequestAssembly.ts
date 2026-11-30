@@ -33,6 +33,7 @@ import type { VerbexController } from './VerbexController'
 export type AssembleAgentRequestInput = {
   messages: RequestMessage[]
   currentNotePath?: string | null
+  contextModeOverride?: AgentRunInput['contextModeOverride']
   modelId: string
   /** Skill ids (`vault:<folder>`). */
   activeSkills: string[]
@@ -100,6 +101,7 @@ export async function assembleAgentRequest(
     request: target.content,
     history: input.messages,
     currentFile,
+    contextModeOverride: input.contextModeOverride,
     activeSkills: SkillRouter.filterActiveSkills(skills, [], contextType),
     skillInstructions: buildGuideInstructions(skills, [], contextType),
   }
