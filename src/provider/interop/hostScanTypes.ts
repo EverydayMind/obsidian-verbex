@@ -1,6 +1,7 @@
 import type { RequestTool } from '../../types/llm/request'
 
 import type { ProviderHandle } from './discovery'
+import type { AnswerCheckFacts } from './hostCapabilities/answerCheckMember'
 import type {
   ExtractTextFacts,
   HostMembers,
@@ -57,6 +58,7 @@ export type Discovered = {
   generation: number
   assets?: AssetsDescriptorValue
   extractText?: ExtractTextFacts
+  answerCheck?: AnswerCheckFacts
   hostMembers?: HostMembers
 }
 

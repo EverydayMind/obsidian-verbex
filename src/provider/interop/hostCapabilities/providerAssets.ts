@@ -6,9 +6,11 @@ import {
   deepFreeze,
   readDataMember,
 } from '../descriptorReader'
+import type { InteropDiagnostics } from '../diagnostics'
 import { withTimeout } from '../discoveryWait'
 import type { JsonValue } from '../protocol'
 
+import { type AnswerCheckFacts, readAnswerCheck } from './answerCheckMember'
 import {
   type ExtractorVersionValue,
   MEMBER_LIMITS,
@@ -47,6 +49,7 @@ export type HostMembers = {
 export type HostMembersRead = {
   assets: AssetsOutcome
   extractText?: ExtractTextFacts
+  answerCheck?: AnswerCheckFacts
   hostMembers: HostMembers
 }
 
@@ -124,8 +127,10 @@ export function readHostMembers(
   provider: object,
   pluginId: string,
   timeoutMs: number,
+  diagnostics?: InteropDiagnostics,
 ): Promise<HostMembersRead> {
   const extract = readExtractText(provider)
+  const answerCheck = readAnswerCheck(provider, pluginId, diagnostics)
   const ownership = readSafely(provider, 'ownership')
   const hostMembers: HostMembers = {
     receiver: provider,
@@ -139,6 +144,7 @@ export function readHostMembers(
   const finish = (assets: AssetsOutcome): HostMembersRead => ({
     assets,
     ...(extract.facts ? { extractText: extract.facts } : {}),
+    ...(answerCheck.facts ? { answerCheck: answerCheck.facts } : {}),
     hostMembers:
       assets.state === 'absent' && assets.unsupportedVersion !== undefined
         ? {
@@ -200,6 +206,7 @@ export async function snapshotFields(
   digest: string
   assets?: AssetsDescriptorValue
   extractText?: ExtractTextFacts
+  answerCheck?: AnswerCheckFacts
   hostMembers: HostMembers
 }> {
   if (read.assets.state === 'rejected')
@@ -213,6 +220,7 @@ export async function snapshotFields(
     digest: snapshot.digest,
     ...(assets ? { assets: deepFreeze(assets) } : {}),
     ...(read.extractText ? { extractText: deepFreeze(read.extractText) } : {}),
+    ...(read.answerCheck ? { answerCheck: deepFreeze(read.answerCheck) } : {}),
     hostMembers: read.hostMembers,
   }
 }

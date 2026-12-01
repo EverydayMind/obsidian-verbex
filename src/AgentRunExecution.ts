@@ -65,6 +65,7 @@ import { hasModelMarker } from './i18n/modelMarkers'
 import type { HwpEditScope } from './provider/contract'
 import { BudgetNoticeTracker } from './provider/interop/budgetNotice'
 import { DOCUMENT_JOB_TOOL_NAMES } from './provider/interop/documentJobTurnPolicy'
+import { checkAnswerWithProviders } from './provider/interop/hostCapabilities/answerCheckCall'
 import { prepareAgentProviderTools } from './provider/prepareAgentProviderTools'
 import { createReexposeTool } from './provider/reexposeTool'
 import { documentReadSummaries } from './runstate/documentReadFacts'
@@ -417,6 +418,8 @@ export class AgentRunExecution {
             : prepared.documentJobPolicy.expose
               ? 'document_job'
               : 'chat'
+      const answerCheckHost =
+        this.ports.providerRegistry?.native?.hostContext?.()
 
       // Keep runSettings pinned for tool execution, too.
       assertWorkActive(input.signal)
@@ -426,6 +429,25 @@ export class AgentRunExecution {
           runAgentLoop(initialMessages, {
             coverageFinalNoticeRoute,
             assertActive: () => assertWorkActive(input.signal),
+            checkAnswerSyntax: answerCheckHost?.answerCheckProviderIds
+              ? (answer) =>
+                  checkAnswerWithProviders(
+                    answerCheckHost,
+                    answerCheckHost.answerCheckProviderIds?.() ?? [],
+                    answer,
+                  )
+              : undefined,
+            onAnswerSyntaxAudit: ({ counts, ...event }) =>
+              emitAgentAuditEvent(
+                input.onAuditEvent,
+                input.runId,
+                'answer_syntax_check',
+                event.sent
+                  ? 'Answer syntax correction sent'
+                  : `Answer syntax correction skipped (${event.skipped ?? 'unknown'})`,
+                undefined,
+                { ...event, ...counts },
+              ),
             onCoverageFinalNoticeAudit: (event) =>
               emitAgentAuditEvent(
                 input.onAuditEvent,

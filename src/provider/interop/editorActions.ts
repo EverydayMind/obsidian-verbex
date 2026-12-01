@@ -16,6 +16,7 @@ export type HostContext = {
   busy: Set<string>
   vaultPath: (path: string) => string
   diagnostics: InteropDiagnostics
+  answerCheckProviderIds?: () => Iterable<string>
   refresh: (signal?: AbortSignal) => Promise<void>
   getActiveDiscovered: (providerId: string) =>
     | {

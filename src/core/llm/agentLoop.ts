@@ -3,6 +3,7 @@ import {
   mutationFact,
 } from '../../context/repeatedToolCalls'
 import { L } from '../../i18n/modelText'
+import type { AnswerCheckAttempt } from '../../provider/interop/hostCapabilities/answerCheckCall'
 import { RequestMessage } from '../../types/llm/request'
 import { ResponseUsage, ToolCall } from '../../types/llm/response'
 import { ToolCallRequest } from '../../types/tool-call.types'
@@ -10,6 +11,12 @@ import type { ExecutionExecutor } from '../batch/contextPacker'
 import type { CoverageLedger } from '../routing/coverage'
 import { CANONICAL_TOOL_MAP, TOOL_REGISTRY } from '../tools/toolDefinitions'
 
+import {
+  INVALID_NO_TOOL_RESPONSE_MESSAGE,
+  ITERATION_BUDGET_MESSAGE,
+  NO_TOOL_EXECUTION_CLAIM_CORRECTION,
+  VERIFICATION_FAILED_MESSAGE,
+} from './agentLoopCompletionMessages'
 import {
   claimsMutationSuccess,
   emptyEvidenceProgress,
@@ -22,11 +29,7 @@ import {
   reportsMutationFailure,
 } from './agentLoopEvidence'
 import {
-  INVALID_NO_TOOL_RESPONSE_MESSAGE,
-  ITERATION_BUDGET_MESSAGE,
-  NO_TOOL_EXECUTION_CLAIM_CORRECTION,
   REQUIRED_TOOL_CALL_NOTICE,
-  VERIFICATION_FAILED_MESSAGE,
   invalidDirectedCallNotice,
 } from './agentLoopNotices'
 import {
@@ -39,12 +42,13 @@ import {
   withInvalidArgsFact,
 } from './agentProtocol'
 import { executeHumanSeedCalls, sequential } from './agentSeedCalls'
+import type { AnswerSyntaxAudit } from './answerSyntaxCheck'
 import { ChatStepResult } from './chatStep'
-import {
-  type CoverageFinalNoticeAudit,
-  type CoverageFinalNoticeRoute,
-  createCoverageNoticeSession,
+import type {
+  CoverageFinalNoticeAudit,
+  CoverageFinalNoticeRoute,
 } from './coverageFinalNotice'
+import { createFinalAnswerSession } from './finalAnswerSession'
 import {
   type MutationLogEntry,
   laterAppliedMutationCount,
@@ -216,6 +220,8 @@ export type AgentLoopDeps = {
   coverageFinalNoticeRoute?: CoverageFinalNoticeRoute
   assertActive?: () => void
   onCoverageFinalNoticeAudit?: (event: CoverageFinalNoticeAudit) => void
+  checkAnswerSyntax?: (answer: string) => Iterable<AnswerCheckAttempt>
+  onAnswerSyntaxAudit?: (event: AnswerSyntaxAudit) => void
 }
 
 export type AgentLoopResult = {
@@ -303,7 +309,7 @@ export async function runAgentLoop(
   let unknown = false
   let pathMissing = false
   const mutations: AgentLoopResult['mutations'] = []
-  const coverageNotice = createCoverageNoticeSession(deps)
+  const finalAnswer = createFinalAnswerSession(deps)
   let result: Omit<AgentLoopResult, 'mutations'>
   try {
     result = await runAgentLoopInternal(
@@ -325,10 +331,10 @@ export async function runAgentLoop(
         },
       },
       mutations,
-      coverageNotice,
+      finalAnswer,
     )
   } finally {
-    coverageNotice.flushAudit()
+    finalAnswer.flushAudit()
   }
   const repeatedTool = deps.repeatedToolSummary?.()
   return {
@@ -356,7 +362,7 @@ async function runAgentLoopInternal(
   initialMessages: RequestMessage[],
   deps: AgentLoopDeps,
   mutations: AgentLoopResult['mutations'],
-  coverageNotice: ReturnType<typeof createCoverageNoticeSession>,
+  finalAnswer: ReturnType<typeof createFinalAnswerSession>,
 ): Promise<Omit<AgentLoopResult, 'mutations'>> {
   const maxIterations = deps.maxIterations ?? DEFAULT_MAX_ITERATIONS
   const messages = beginAgentTranscript(initialMessages)
@@ -376,16 +382,20 @@ async function runAgentLoopInternal(
   let answerBeforeFailureCorrection: string | undefined
   const mutationLog: MutationLogEntry[] = []
   const notApplied = createNotAppliedTracker()
-  const coverageFallback = (iteration: number) =>
-    coverageNotice.fallbackResult({
-      messages,
-      executedCalls,
-      iteration,
-      evidence: evidenceLedger(evidenceProgress),
+  const finalContext = (iterations: number) => ({
+    messages,
+    toolCalls: executedCalls,
+    iterations,
+    evidence: evidenceLedger(evidenceProgress),
+    appendNotApplied: (text: string) =>
+      notApplied.appendFacts(text, mutationLog),
+  })
+  const correctionFallback = (iteration: number) =>
+    finalAnswer.fallbackResult(
+      finalContext(iteration),
       mutationProgress,
       mutationLog,
-      appendNotApplied: (text) => notApplied.appendFacts(text, mutationLog),
-    })
+    )
   let nextCompletionDirective: AgentCompletionDirective | undefined =
     deps.initialDirective
 
@@ -419,9 +429,9 @@ async function runAgentLoopInternal(
     let result: ChatStepResult
     if (seed?.length) result = seedChatStepResult(seed)
     else {
-      const completed = await coverageNotice.completeOrFallback(
+      const completed = await finalAnswer.completeOrFallback(
         () => deps.complete(messages, directive),
-        () => coverageFallback(iteration),
+        () => correctionFallback(iteration),
       )
       if (!completed.ok) return completed.result
       result = completed.value
@@ -481,8 +491,8 @@ async function runAgentLoopInternal(
       evidenceLedger(evidenceProgress),
     )
     if (incomplete)
-      return coverageNotice.hasFallback()
-        ? coverageFallback(iteration)
+      return finalAnswer.hasFallback()
+        ? correctionFallback(iteration)
         : incomplete
 
     if (directive?.requireToolCall && toolCalls.length === 0) {
@@ -531,7 +541,7 @@ async function runAgentLoopInternal(
         (entry) => entry.status === 'applied' || entry.status === 'partial',
       )
       if (failedMutations.length > 0) {
-        coverageNotice.noteA13(
+        finalAnswer.noteA13(
           iteration,
           maxIterations,
           hasDirective,
@@ -632,66 +642,22 @@ async function runAgentLoopInternal(
         })
         continue
       }
-      const coverageNoticeText = coverageNotice.maybeNotice(
+      const checked = finalAnswer.inspect(
         result.text,
         iteration,
         maxIterations,
         hasDirective,
         executedCalls,
       )
-      if (coverageNoticeText) {
-        messages.push({ role: 'user', content: coverageNoticeText })
+      if (checked.notice) {
+        messages.push({ role: 'user', content: checked.notice })
         continue
       }
-      const finalOutputFailure = deps.validateFinalOutput?.(result.text) ?? null
-      if (finalOutputFailure) {
-        const accepted = await deps.confirmValidationOverride?.({
-          failureMessage: finalOutputFailure,
-          attempt: 1,
-          reason: 'validation_failed',
-        })
-        if (accepted) {
-          return {
-            messages,
-            finalText: notApplied.appendFacts(
-              L({
-                ko: `[검증 예외 수용]\n${finalText}`,
-                en: `[Validation exception accepted]\n${finalText}`,
-              }),
-              mutationLog,
-            ),
-            iterations: iteration,
-            toolCalls: executedCalls,
-            stoppedReason: 'completed',
-            validationOverridden: true,
-            evidence: evidenceLedger(evidenceProgress),
-          }
-        }
-        return {
-          messages,
-          finalText: [
-            VERIFICATION_FAILED_MESSAGE(),
-            '',
-            finalOutputFailure,
-            '',
-            L({ ko: '[모델 출력]', en: `[Model output]` }),
-            finalText,
-          ].join('\n'),
-          iterations: iteration,
-          toolCalls: executedCalls,
-          stoppedReason: 'failed',
-          failureReason: 'verification_failed',
-          evidence: evidenceLedger(evidenceProgress),
-        }
-      }
-      return {
-        messages,
-        finalText: notApplied.appendFacts(finalText, mutationLog),
-        iterations: iteration,
-        toolCalls: executedCalls,
-        stoppedReason: 'completed',
-        evidence: evidenceLedger(evidenceProgress),
-      }
+      return finalAnswer.finish(
+        finalContext(iteration),
+        result.text,
+        checked.answer,
+      )
     }
 
     toolCalls.forEach((call) => {
@@ -718,7 +684,7 @@ async function runAgentLoopInternal(
       const executionResult = results[callIndex] ?? missingToolExecutionResult()
       if (deps.isPrivateTool?.(call.name))
         executionResult.privateTranscript = true
-      coverageNotice.recordOutcome(executionResult)
+      finalAnswer.recordOutcome(executionResult)
       deps.onToolOutcome?.(publicToolOutcome(executionResult))
       const toolResult = executionResult.displayText
       executedCalls.push(publicToolCall(call, executionResult))
@@ -828,7 +794,7 @@ async function runAgentLoopInternal(
     }
   }
 
-  if (coverageNotice.hasFallback()) return coverageFallback(maxIterations)
+  if (finalAnswer.hasFallback()) return correctionFallback(maxIterations)
 
   return {
     messages,

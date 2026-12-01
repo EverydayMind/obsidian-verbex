@@ -289,6 +289,7 @@ export type AuditEvent = {
     | 'tool_exposure'
     | 'turn_facts'
     | 'coverage_final_notice'
+    | 'answer_syntax_check'
   summary: string
   refId?: string
   /** Aggregate, non-content facts only. Never store prompts or tool payloads. */

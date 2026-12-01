@@ -169,7 +169,7 @@ export class NativeProviderHost {
     // describeAssets() starts beside describe(); each has its own time limit.
     const [raw, members] = await Promise.all([
       withTimeout(pending, timeout, t('nativeProviderR10.describeTimeout')),
-      readHostMembers(handle.provider, plugin.id, timeout),
+      readHostMembers(handle.provider, plugin.id, timeout, this.diagnostics),
     ])
     const copy = copyJson(raw, DESCRIPTOR_LIMITS)
     const descriptor = deepFreeze(
@@ -265,6 +265,7 @@ export class NativeProviderHost {
       busy: this.busy,
       vaultPath: this.options.vaultPath ?? ((path) => path),
       diagnostics: this.diagnostics,
+      answerCheckProviderIds: () => this.discovered.keys(),
       refresh: (signal) => this.refresh(signal),
       getActiveDiscovered: (id) => this.discovered.get(id),
       isCurrent: (id, toolName) => {

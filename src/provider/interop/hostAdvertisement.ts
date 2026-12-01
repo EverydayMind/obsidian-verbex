@@ -1,3 +1,4 @@
+import { ANSWER_CHECK_CONTRACT } from '../../../contracts/agentinterop/answer-check-v1/protocol'
 import type { HostAdvertisement } from '../../../contracts/agentinterop/host-capabilities-v1/protocol'
 
 import { deepFreeze } from './descriptorReader'
@@ -11,7 +12,7 @@ const CONTRACT = 'host-capabilities-v1'
 export function hostAdvertisement(hostVersion: string): HostAdvertisement {
   return deepFreeze({
     protocol: AGENTINTEROP_PROTOCOL,
-    contracts: [CONTRACT],
+    contracts: [CONTRACT, ANSWER_CHECK_CONTRACT],
     hostVersion,
   })
 }

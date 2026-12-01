@@ -41,6 +41,7 @@ export type DiagnosticOperation =
   | 'card'
   | 'binary.commit'
   | 'binary.restore'
+  | 'answer_check'
 export type DiagnosticStage =
   | 'start'
   | 'succeeded'
@@ -115,6 +116,10 @@ export const booleans = new Set([
   'truncated',
 ])
 export const errorCodes = new Set([
+  'ANSWER_CHECK_MEMBER',
+  'ANSWER_CHECK_RESULT',
+  'ANSWER_CHECK_THROW',
+  'ANSWER_CHECK_CHANGED',
   'READ_PROGRESS_INVALID',
   'STALE_HANDLE',
   'HANDLE_EXPIRED',
