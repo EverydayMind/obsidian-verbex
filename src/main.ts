@@ -43,6 +43,10 @@ import { LexicalIndexMutation } from './context/LexicalIndex'
 import { LexicalIndexUpdateQueue } from './context/LexicalIndexUpdateQueue'
 import { BackgroundWorkScheduler } from './core/background/backgroundScheduler'
 import {
+  INPUT_IDLE_GATES,
+  InputActivityTracker,
+} from './core/background/inputActivity'
+import {
   ModelDiscoveryCache,
   createModelDiscoveryCache,
 } from './core/llm/modelDiscovery'
@@ -280,7 +284,9 @@ export default class VerbexPlugin extends Plugin {
   private runtimeMissingNotified = false
   private readonly openErrorModals = new Set<string>()
   private documentIndexing: DocumentIndexingControl | null = null
+  private readonly inputActivity = new InputActivityTracker()
   private readonly backgroundScheduler = new BackgroundWorkScheduler({
+    inputActivity: this.inputActivity,
     onError: (key, error) => {
       console.error(`Verbex background task failed (${key}):`, error)
     },
@@ -310,6 +316,31 @@ export default class VerbexPlugin extends Plugin {
   })
 
   async onload() {
+    this.registerEvent(
+      this.app.workspace.on('editor-change', () =>
+        this.inputActivity.noteInput(),
+      ),
+    )
+    const registerInputEvents = (doc: Document) => {
+      this.registerDomEvent(
+        doc,
+        'keydown',
+        () => this.inputActivity.noteInput(),
+        { passive: true, capture: true },
+      )
+      this.registerDomEvent(
+        doc,
+        'pointerdown',
+        () => this.inputActivity.noteInput(),
+        { passive: true, capture: true },
+      )
+    }
+    registerInputEvents(document)
+    this.registerEvent(
+      this.app.workspace.on('window-open', (_win, window) =>
+        registerInputEvents(window.document),
+      ),
+    )
     initModelLocale()
     installAiPrivacy(this.app)
     installHostAdvertisement(this, this.manifest.version)
@@ -549,6 +580,7 @@ export default class VerbexPlugin extends Plugin {
             'lexical-index',
             () => this.lexicalIndexQueue?.flushNow() ?? Promise.resolve(),
             1500,
+            { requireInputIdle: INPUT_IDLE_GATES.lexical },
           )
         },
         onError: (error) => {
@@ -559,6 +591,15 @@ export default class VerbexPlugin extends Plugin {
         },
       },
     )
+    const lexicalRepository = this.verbexController.lexicalIndex
+    lexicalRepository.setPersistRequester(() => {
+      this.backgroundScheduler.schedule(
+        'lexical-persist',
+        () => lexicalRepository.persistIfDirty(),
+        30_000,
+        { requireInputIdle: INPUT_IDLE_GATES.lexicalPersist },
+      )
+    })
     registerTokenizerRanksLoader(
       createCl100kRanksLoader(this.app, this.manifest.dir),
     )
@@ -629,6 +670,7 @@ export default class VerbexPlugin extends Plugin {
         let failed = false
         try {
           await this.verbexController.refreshLexicalIndex()
+          await this.verbexController.lexicalIndex.persistIfDirty()
           // A pending model switch keeps the previous model active for
           // fallback retrieval. An explicit full rebuild must nevertheless
           // use the model selected in Settings, not that retained active
@@ -664,6 +706,7 @@ export default class VerbexPlugin extends Plugin {
         let failed = false
         try {
           await this.verbexController.refreshLexicalIndex()
+          await this.verbexController.lexicalIndex.persistIfDirty()
           if (this.shouldScheduleEmbeddingIndexUpdate()) {
             const ragEngine = await this.getRAGEngine(
               'explicit-index-update-modified',
@@ -1215,6 +1258,12 @@ export default class VerbexPlugin extends Plugin {
     // Index work is business work: drop queued tasks before the first await so
     // the scheduler timer cannot start them during cleanup.
     this.backgroundScheduler.cancel('lexical-index')
+    this.backgroundScheduler.cancel('lexical-persist')
+    const lexicalRepository = this.verbexController?.lexicalIndex
+    if (lexicalRepository) {
+      void lexicalRepository.persistIfDirty().catch(console.error)
+      lexicalRepository.setPersistRequester(null)
+    }
     this.backgroundScheduler.cancel('embedding-index')
     // Best-effort: mark the active run as paused so it is detected and
     // offered for resume on next load, before releasing document leases.
@@ -2467,6 +2516,7 @@ export default class VerbexPlugin extends Plugin {
       'embedding-index',
       () => this.updateDirtyVaultIndex(),
       10_000,
+      { requireInputIdle: INPUT_IDLE_GATES.embedding },
     )
   }
 

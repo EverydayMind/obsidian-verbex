@@ -6,11 +6,12 @@ import { App, normalizePath, requestUrl } from 'obsidian'
 
 import { PGLITE_DB_PATH } from '../constants'
 import type { BackgroundWorkScheduler } from '../core/background/backgroundScheduler'
-import { nodeBuffer } from '../platform/node/api'
+import { INPUT_IDLE_GATES } from '../core/background/inputActivity'
 import type { NodeBuffer } from '../platform/node/buffer'
 import { runtimeTimers } from '../platform/runtime'
 import { StartupDiagnostics } from '../utils/startupDiagnostics'
 
+import { dumpCompressedArchive } from './archiveCompression'
 import { DatabaseErrorReporter, logDatabaseError } from './errorReporter'
 import {
   DatabaseLoadRecoveredException,
@@ -480,8 +481,7 @@ export class DatabaseManager {
     let backupPath: string | null = null
     try {
       const buffer = await this.measureStartup('save-dump', async () => {
-        const blob: Blob = await pgClient.dumpDataDir('gzip')
-        return nodeBuffer().from(await blob.arrayBuffer())
+        return dumpCompressedArchive(pgClient)
       })
       this.startupDiagnostics?.mark('database:save-dump', {
         bytes: buffer.byteLength,
@@ -492,9 +492,8 @@ export class DatabaseManager {
     } catch (error) {
       console.error('Error saving database:', error)
       try {
-        const blob: Blob = await pgClient.dumpDataDir('gzip')
         backupPath = await this.writeDatabaseBackup(
-          nodeBuffer().from(await blob.arrayBuffer()),
+          await dumpCompressedArchive(pgClient),
           'save-failed',
         )
       } catch (backupError) {
@@ -517,6 +516,7 @@ export class DatabaseManager {
         'database-save',
         () => this.save(),
         DatabaseManager.SAVE_DEBOUNCE_MS,
+        { requireInputIdle: INPUT_IDLE_GATES.databaseSave },
       )
       return
     }

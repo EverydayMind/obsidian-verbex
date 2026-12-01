@@ -136,6 +136,10 @@ export class LexicalIndexRepository {
   private snapshot: LexicalIndexSnapshot | null = null
   private bm25: Bm25Index | null = null
   private generation = 0
+  private publicationQueue: Promise<void> = Promise.resolve()
+  private persistQueue: Promise<void> = Promise.resolve()
+  private persistDirty = false
+  private persistRequester: (() => void) | null = null
   private startupDiagnostics: StartupDiagnostics | null
   private lastReadStats = {
     filesConsidered: 0,
@@ -168,6 +172,19 @@ export class LexicalIndexRepository {
 
   setStartupDiagnostics(startupDiagnostics?: StartupDiagnostics): void {
     this.startupDiagnostics = startupDiagnostics ?? null
+  }
+
+  setPersistRequester(requester: (() => void) | null): void {
+    this.persistRequester = requester
+  }
+
+  private serializePublication<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.publicationQueue.then(work)
+    this.publicationQueue = result.then(
+      () => undefined,
+      () => undefined,
+    )
+    return result
   }
 
   setSettings(settings: VerbexSettings): void {
@@ -205,6 +222,10 @@ export class LexicalIndexRepository {
   }
 
   async refresh(): Promise<LexicalIndexStats> {
+    return this.serializePublication(() => this.refreshInternal())
+  }
+
+  private async refreshInternal(): Promise<LexicalIndexStats> {
     const refresh = async (): Promise<LexicalIndexStats> => {
       const documents = await this.readVaultDocuments()
       await this.persistDocuments(documents)
@@ -253,12 +274,28 @@ export class LexicalIndexRepository {
     refreshIfMissing = true,
   ): Promise<void> {
     if (mutations.length === 0) return
-    await this.ensureLoaded(refreshIfMissing)
+    return this.serializePublication(() =>
+      this.applyMutationsInternal(mutations, refreshIfMissing),
+    )
+  }
+
+  private async applyMutationsInternal(
+    mutations: readonly LexicalIndexMutation[],
+    refreshIfMissing: boolean,
+  ): Promise<void> {
+    await this.ensureLoaded(false)
+    if (!this.snapshot && refreshIfMissing) await this.refreshInternal()
     if (!this.snapshot) return
 
-    const documents = new Map(
-      this.snapshot.documents.map((document) => [document.path, document]),
-    )
+    const documents = new Map<string, LexicalDocument>()
+    let sliceStarted = Date.now()
+    for (const document of this.snapshot.documents) {
+      documents.set(document.path, document)
+      if (Date.now() - sliceStarted >= 8) {
+        await yieldToMainThread()
+        sliceStarted = Date.now()
+      }
+    }
     let changed = false
     for (const mutation of mutations) {
       if (mutation.type === 'remove') {
@@ -313,34 +350,63 @@ export class LexicalIndexRepository {
   }
 
   private async persistDocuments(documents: LexicalDocument[]): Promise<void> {
+    const sourcePaths = new Set<string>()
+    let sliceStarted = Date.now()
+    for (const document of documents) {
+      sourcePaths.add(document.sourcePath ?? document.path)
+      if (Date.now() - sliceStarted >= 8) {
+        await yieldToMainThread()
+        sliceStarted = Date.now()
+      }
+    }
     const snapshot: LexicalIndexSnapshot = {
       schemaVersion: LEXICAL_SCHEMA_VERSION,
       updatedAt: nowIso(),
-      documentCount: new Set(documents.map((d) => d.sourcePath ?? d.path)).size,
+      documentCount: sourcePaths.size,
       documents,
     }
-    if (this.readOnly) {
-      this.snapshot = snapshot
-      this.bm25 = Bm25Index.fromTermFreqs(documents)
-      this.generation += 1
-      return
-    }
-    await ensureVaultDir(this.app, `${VERBEX_DIR}/index`)
-    // JSON serialization and BM25 reconstruction are renderer-thread work.
-    // Yield before each large phase so a background flush does not monopolize
-    // the same event-loop turn as editor input or scrolling.
-    await yieldToMainThread()
-    const serialized = JSON.stringify(snapshot, null, 2)
-    this.startupDiagnostics?.mark('lexical:persist', {
-      documentCount: documents.length,
-      serializedCharacters: serialized.length,
-    })
-    await yieldToMainThread()
-    await this.app.vault.adapter.write(LEXICAL_INDEX_PATH, serialized)
-    await yieldToMainThread()
+    const bm25 = await Bm25Index.fromTermFreqsSliced(documents)
     this.snapshot = snapshot
-    this.bm25 = Bm25Index.fromTermFreqs(documents)
+    this.bm25 = bm25
     this.generation += 1
+    if (this.readOnly) return
+    this.persistDirty = true
+    if (this.persistRequester) this.persistRequester()
+    else await this.persistIfDirty()
+  }
+
+  async persistIfDirty(): Promise<void> {
+    const work = this.persistQueue.then(async () => {
+      if (!this.persistDirty || !this.snapshot || this.readOnly) return
+      const snapshot = this.snapshot
+      const generation = this.generation
+      await ensureVaultDir(this.app, `${VERBEX_DIR}/index`)
+      const parts = [
+        `{"schemaVersion":${JSON.stringify(snapshot.schemaVersion)},"updatedAt":${JSON.stringify(snapshot.updatedAt)},"documentCount":${JSON.stringify(snapshot.documentCount)},"documents":[`,
+      ]
+      let started = Date.now()
+      for (let i = 0; i < snapshot.documents.length; i++) {
+        if (i) parts.push(',')
+        parts.push(JSON.stringify(snapshot.documents[i]))
+        if (Date.now() - started >= 8) {
+          await yieldToMainThread()
+          started = Date.now()
+        }
+      }
+      parts.push(']}')
+      const serialized = parts.join('')
+      this.startupDiagnostics?.mark('lexical:persist', {
+        documentCount: snapshot.documents.length,
+        serializedCharacters: serialized.length,
+      })
+      await this.app.vault.adapter.write(LEXICAL_INDEX_PATH, serialized)
+      this.persistDirty = this.generation !== generation
+    })
+    this.persistQueue = work.then(
+      () => undefined,
+      () => undefined,
+    )
+    return work
   }
 
   /**
@@ -699,14 +765,17 @@ export class LexicalIndexRepository {
       // (e.g. full bodies, no term frequencies); rebuild from the vault rather
       // than mis-reading it.
       if (parsed && parsed.schemaVersion === LEXICAL_SCHEMA_VERSION) {
-        this.snapshot = {
+        const snapshot = {
           ...parsed,
           documents: Array.isArray(parsed.documents) ? parsed.documents : [],
           documentCount: Array.isArray(parsed.documents)
             ? new Set(parsed.documents.map((d) => d.sourcePath ?? d.path)).size
             : parsed.documentCount,
         }
-        this.bm25 = Bm25Index.fromTermFreqs(this.snapshot.documents)
+        const bm25 = await Bm25Index.fromTermFreqsSliced(snapshot.documents)
+        if (this.snapshot && this.bm25) return
+        this.snapshot = snapshot
+        this.bm25 = bm25
         this.generation += 1
         this.startupDiagnostics?.mark('lexical:snapshot-loaded', {
           documentCount: this.snapshot.documents.length,

@@ -155,7 +155,13 @@ export class LexicalIndexUpdateQueue {
 
   private async flushPending(): Promise<void> {
     this.lastFlushError = null
+    let first = true
     while (this.needsRefresh || this.mutations.size > 0) {
+      if (!first)
+        await new Promise<void>((resolve) =>
+          runtimeTimers.setTimeout(resolve, 0),
+        )
+      first = false
       const refresh = this.needsRefresh
       this.needsRefresh = false
       const mutations = [...this.mutations.values()].map(

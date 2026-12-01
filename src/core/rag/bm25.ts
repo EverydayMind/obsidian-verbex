@@ -5,6 +5,8 @@
  * so suffix changes do not hide otherwise relevant notes.
  */
 
+import { runtimeTimers } from '../../platform/runtime'
+
 // Hangul, Han (CJK ideographs), Hiragana/Katakana ranges.
 // Unicode escapes keep this stable even when a terminal renders Korean poorly.
 const CJK_CHAR_REGEX =
@@ -153,6 +155,40 @@ export class Bm25Index {
         length: doc.length,
       })),
     )
+    return index
+  }
+
+  static async fromTermFreqsSliced(
+    docs: TermFreqDoc[],
+    options: { budgetMs?: number; yieldFn?: () => Promise<void> } = {},
+  ): Promise<Bm25Index> {
+    const index = new Bm25Index()
+    index.docLengths = new Array<number>(docs.length)
+    const budget = options.budgetMs ?? 8
+    const yieldFn =
+      options.yieldFn ??
+      (() =>
+        new Promise<void>((resolve) => runtimeTimers.setTimeout(resolve, 0)))
+    let started = Date.now()
+    let totalLength = 0
+    for (let i = 0; i < docs.length; i++) {
+      const doc = docs[i]
+      index.docLengths[i] = doc.length
+      totalLength += doc.length
+      for (const [term, tf] of Object.entries(doc.termFreq)) {
+        let list = index.postings.get(term)
+        if (!list) {
+          list = []
+          index.postings.set(term, list)
+        }
+        list.push({ doc: i, tf })
+      }
+      if (Date.now() - started >= budget) {
+        await yieldFn()
+        started = Date.now()
+      }
+    }
+    index.avgDocLength = docs.length > 0 ? totalLength / docs.length : 0
     return index
   }
 

@@ -74,6 +74,13 @@ type NodeProcess = {
   env: Record<string, string | undefined>
   versions: { node: string }
 }
+type NodeZlib = {
+  gzip(
+    data: Uint8Array,
+    options: { level: number },
+    callback: (error: Error | null, result: NodeBuffer) => void,
+  ): void
+}
 type Modules = {
   crypto: NodeCrypto
   buffer: { Buffer: NodeBufferConstructor }
@@ -84,6 +91,7 @@ type Modules = {
   tls: { rootCertificates: readonly string[] }
   child_process: NodeChildProcess
   process: NodeProcess
+  zlib: NodeZlib
 }
 
 function load<K extends keyof Modules>(name: K): Modules[K] {
@@ -113,3 +121,11 @@ export const fork: NodeChildProcess['fork'] = (...args) =>
   load('child_process').fork(...args)
 export const existsSync = (path: string) => load('fs').existsSync(path)
 export const join = (...parts: string[]) => load('path').join(...parts)
+export function gzipAsync(data: Uint8Array, level = 6): Promise<NodeBuffer> {
+  return new Promise((resolve, reject) => {
+    load('zlib').gzip(data, { level }, (error, result) => {
+      if (error) reject(error)
+      else resolve(result)
+    })
+  })
+}
