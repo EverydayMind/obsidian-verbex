@@ -12,6 +12,7 @@ import {
   inArray,
   like,
   max,
+  min,
   or,
   sql,
   sum,
@@ -68,22 +69,23 @@ export class VectorRepository {
 
   async getIndexedFileMtimes(
     embeddingModel: EmbeddingModelClient,
-  ): Promise<Map<string, number>> {
+  ): Promise<Map<string, { min: number; max: number }>> {
     if (!this.db) {
       throw new DatabaseNotInitializedException()
     }
     const rows = await this.db
       .select({
         path: embeddingTable.path,
-        mtime: max(embeddingTable.mtime),
+        minMtime: min(embeddingTable.mtime),
+        maxMtime: max(embeddingTable.mtime),
       })
       .from(embeddingTable)
       .where(eq(embeddingTable.model, embeddingModel.id))
       .groupBy(embeddingTable.path)
-    const map = new Map<string, number>()
+    const map = new Map<string, { min: number; max: number }>()
     for (const row of rows) {
-      if (row.mtime !== null) {
-        map.set(row.path, row.mtime)
+      if (row.minMtime !== null && row.maxMtime !== null) {
+        map.set(row.path, { min: row.minMtime, max: row.maxMtime })
       }
     }
     return map

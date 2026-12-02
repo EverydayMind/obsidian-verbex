@@ -331,6 +331,10 @@ export class RAGEngine {
     return this.embeddingModel
   }
 
+  getEmbeddingModelId(): string | null {
+    return this.embeddingModel?.id ?? null
+  }
+
   isSemanticSearchReady(): boolean {
     return (
       (this.semanticSearchReady ?? true) &&
@@ -398,6 +402,27 @@ export class RAGEngine {
   markVaultIndexDirty() {
     this.vaultIndexDirty = true
     this.vaultIndexDirtyVersion += 1
+  }
+
+  setOpenStaleListener(listener: (paths: string[]) => void): void {
+    this.vectorManager?.setOpenStaleListener(listener)
+  }
+
+  /**
+   * Starts the one-time startup staleness check. Search also re-checks a
+   * dirty index; related notes must not, because the pane reloads on every
+   * autosave while typing and the dirty check bypasses the input-idle gate.
+   */
+  private scheduleStartupIndexCheck(includeDirty = true): void {
+    if (
+      !this.readOnlyAssembly &&
+      ((includeDirty && this.vaultIndexDirty) ||
+        !this.hasCheckedVaultIndexOnStartup) &&
+      this.isSemanticSearchReady()
+    ) {
+      this.hasCheckedVaultIndexOnStartup = true
+      this.startBackgroundIndexUpdate()
+    }
   }
 
   markEmbeddingIndexReady() {
@@ -636,17 +661,7 @@ export class RAGEngine {
     }
     // Do one startup staleness check, then rely on vault/settings dirty events.
     // This avoids a full vault mtime scan before every query in large vaults.
-    if (
-      !this.readOnlyAssembly &&
-      (this.vaultIndexDirty || !this.hasCheckedVaultIndexOnStartup)
-    ) {
-      this.hasCheckedVaultIndexOnStartup = true
-      if (this.isSemanticSearchReady()) {
-        // Index freshness is best-effort for retrieval. Do not make a chat
-        // turn wait for a vault-wide embedding update or a failed endpoint.
-        this.startBackgroundIndexUpdate()
-      }
-    }
+    this.scheduleStartupIndexCheck()
     // Weight of BM25 (lexical) scores in the hybrid search.
     // 0 = embedding only, 1 = BM25 only.
     const configuredBm25Weight = Math.min(
@@ -889,6 +904,7 @@ export class RAGEngine {
       graphCandidates: RelatedCandidate[]
     }
   }): Promise<RelatedNote[]> {
+    this.scheduleStartupIndexCheck(false)
     try {
       throwIfRelatedNotesAborted(input.signal)
       const file = this.app.vault.getFileByPath(input.activePath)

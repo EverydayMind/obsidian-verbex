@@ -721,6 +721,9 @@ export default class VerbexPlugin extends Plugin {
                 }
               },
             )
+            await (
+              await this.getDbManager('explicit-index-update-modified-save')
+            ).save()
           }
           notice.setMessage(t('notices.index.updated'))
         } catch (error) {
@@ -2178,6 +2181,17 @@ export default class VerbexPlugin extends Plugin {
                 ),
               (late) => late.cleanup(),
             )
+            this.ragEngine.setOpenStaleListener((paths) => {
+              let queued = false
+              for (const path of paths) {
+                const file = this.app.vault.getAbstractFileByPath(path)
+                if (file && this.shouldIndexMarkdownFile(file)) {
+                  this.embeddingIndexQueue.enqueueUpsert(path, file.stat.mtime)
+                  queued = true
+                }
+              }
+              if (queued) this.scheduleVaultIndexUpdateTimer()
+            })
             if (this.pendingVaultIndexUpdate) {
               this.ragEngine.markVaultIndexDirty()
             }
@@ -2565,7 +2579,11 @@ export default class VerbexPlugin extends Plugin {
       this.pendingVaultIndexUpdate = false
       this.embeddingIndexActivity.setPending(false)
       const state = this.settings.embeddingIndexState
-      if (state?.phase === 'rebuilding') {
+      if (
+        state?.phase === 'rebuilding' &&
+        ragEngine.getEmbeddingModelId() === state.targetModelId
+      ) {
+        await (await this.getDbManager('embedding-rebuild-complete')).save()
         await this.persistEmbeddingIndexState(
           completeEmbeddingIndexRebuild(state),
         )

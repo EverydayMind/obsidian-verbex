@@ -274,6 +274,7 @@ export class VectorManager {
   private repository: VectorRepository
   private readonly startupDiagnostics: StartupDiagnostics | null
   private saveCallback: (() => Promise<void>) | null = null
+  private flushSaveCallback: (() => Promise<void>) | null = null
   private vacuumCallback: (() => Promise<void>) | null = null
   // Notified whenever the embedding table is mutated (indexing, deletion,
   // clearing), so derived caches such as the BM25 index can be invalidated
@@ -281,9 +282,17 @@ export class VectorManager {
   private indexMutationListeners: (() => void)[] = []
 
   private async requestSave() {
+    return this.runSaveCallback(this.saveCallback)
+  }
+
+  async flushSave(): Promise<boolean> {
+    return this.runSaveCallback(this.flushSaveCallback)
+  }
+
+  private async runSaveCallback(callback: (() => Promise<void>) | null) {
     try {
-      if (this.saveCallback) {
-        await this.saveCallback()
+      if (callback) {
+        await callback()
         return true
       } else {
         throw new Error('No save callback set')
@@ -320,6 +329,16 @@ export class VectorManager {
 
   setSaveCallback(callback: () => Promise<void>) {
     this.saveCallback = callback
+  }
+
+  private openStaleListener: ((paths: string[]) => void) | null = null
+
+  setOpenStaleListener(listener: ((paths: string[]) => void) | null): void {
+    this.openStaleListener = listener
+  }
+
+  setFlushSaveCallback(callback: () => Promise<void>) {
+    this.flushSaveCallback = callback
   }
 
   setVacuumCallback(callback: () => Promise<void>) {
@@ -940,7 +959,7 @@ export class VectorManager {
     await this.repository.clearAllVectors(embeddingModel)
     this.notifyIndexMutated()
     await this.requestVacuum()
-    await this.requestSave()
+    await this.flushSave()
   }
 
   private async deleteVectorsForDeletedFiles(
@@ -1070,17 +1089,12 @@ export class VectorManager {
       this.shouldIndexFileForOptions(file, excludePatterns, includePatterns),
     )
 
-    if (excludeOpenFiles) {
-      const openFilePaths = this.getOpenFilePaths()
-      if (openFilePaths.size > 0) {
-        filesToIndex = filesToIndex.filter(
-          (file) => !openFilePaths.has(file.path),
-        )
-      }
-    }
+    const openFilePaths = excludeOpenFiles
+      ? this.getOpenFilePaths()
+      : new Set<string>()
 
     if (reindexAll) {
-      return filesToIndex
+      return filesToIndex.filter((file) => !openFilePaths.has(file.path))
     }
 
     // Single query for all indexed mtimes instead of one query per file
@@ -1108,17 +1122,25 @@ export class VectorManager {
         if (isDocumentPath(file.path)) {
           const source = await new SourceTextReader(this.app).read(file.path)
           if (!source?.document) return null
-          return file.stat.mtime !== indexedMtime ||
+          return file.stat.mtime !== indexedMtime.max ||
             documentVersions.get(file.path) !==
               `${extractorKey(source.document)}:${source.revision}`
             ? file
             : null
         }
-        return file.stat.mtime > indexedMtime ? file : null
+        return file.stat.mtime !== indexedMtime.max ||
+          indexedMtime.min !== indexedMtime.max
+          ? file
+          : null
       },
     ).then((files) => files.filter(Boolean) as TFile[])
 
-    return filesToIndex
+    const openStale = filesToIndex.filter((file) =>
+      openFilePaths.has(file.path),
+    )
+    if (openStale.length)
+      this.openStaleListener?.(openStale.map((file) => file.path))
+    return filesToIndex.filter((file) => !openFilePaths.has(file.path))
   }
 
   private shouldIndexFileForOptions(

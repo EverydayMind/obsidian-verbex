@@ -12,6 +12,7 @@ import { runtimeTimers } from '../platform/runtime'
 import { StartupDiagnostics } from '../utils/startupDiagnostics'
 
 import { dumpCompressedArchive } from './archiveCompression'
+import { writeArchiveAtomically } from './atomicArchiveWrite'
 import { DatabaseErrorReporter, logDatabaseError } from './errorReporter'
 import {
   DatabaseLoadRecoveredException,
@@ -69,6 +70,9 @@ export class DatabaseManager {
   private backgroundScheduler: BackgroundWorkScheduler | null = null
   private savePromise: Promise<void> | null = null
   private saveFollowUpRequested = false
+  private backgroundSaveFollowUpRequested = false
+  private lastSaveCompletedAt: number | null = null
+  private static readonly SAVE_MIN_INTERVAL_MS = 5 * 60_000
   // Minimum interval between filesystem saves to avoid dumping the full
   // PGlite database on every incremental index update
   private static readonly SAVE_DEBOUNCE_MS = 30_000
@@ -109,6 +113,13 @@ export class DatabaseManager {
       startupDiagnostics,
       options,
     )
+    try {
+      const tmp = `${dbManager.dbPath}.tmp`
+      if (await app.vault.adapter.exists(tmp))
+        await app.vault.adapter.remove(tmp)
+    } catch {
+      // A stale temporary archive must not prevent startup.
+    }
     dbManager.db = await dbManager.measureStartup('load-existing', () =>
       dbManager.loadExistingDatabase(),
     )
@@ -161,6 +172,7 @@ export class DatabaseManager {
     ) as () => Promise<void>
 
     managers.vectorManager.setSaveCallback(saveCallback)
+    managers.vectorManager.setFlushSaveCallback(() => dbManager.save())
     managers.vectorManager.setVacuumCallback(vacuumCallback)
     managers.templateManager.setSaveCallback(saveCallback)
     managers.templateManager.setVacuumCallback(vacuumCallback)
@@ -458,14 +470,20 @@ export class DatabaseManager {
     const completion = run.then(
       async () => {
         this.savePromise = null
+        this.lastSaveCompletedAt = Date.now()
         if (this.saveFollowUpRequested) {
           this.saveFollowUpRequested = false
+          this.backgroundSaveFollowUpRequested = false
           await this.save()
+        } else if (this.backgroundSaveFollowUpRequested) {
+          this.backgroundSaveFollowUpRequested = false
+          this.debouncedSave()
         }
       },
       (error) => {
         this.savePromise = null
         this.saveFollowUpRequested = false
+        this.backgroundSaveFollowUpRequested = false
         throw error
       },
     )
@@ -474,6 +492,11 @@ export class DatabaseManager {
   }
 
   private async performSave(): Promise<void> {
+    this.backgroundScheduler?.cancel('database-save')
+    if (this.saveDebounceId) {
+      runtimeTimers.clearTimeout(this.saveDebounceId)
+      this.saveDebounceId = null
+    }
     const pgClient = this.pgClient
     if (!pgClient) {
       return
@@ -487,7 +510,7 @@ export class DatabaseManager {
         bytes: buffer.byteLength,
       })
       await this.measureStartup('save-write', () =>
-        this.app.vault.adapter.writeBinary(this.dbPath, buffer),
+        writeArchiveAtomically(this.app.vault.adapter, this.dbPath, buffer),
       )
     } catch (error) {
       console.error('Error saving database:', error)
@@ -508,14 +531,22 @@ export class DatabaseManager {
 
   debouncedSave(): void {
     if (this.savePromise) {
-      this.saveFollowUpRequested = true
+      this.backgroundSaveFollowUpRequested = true
       return
     }
+    const delay = Math.max(
+      DatabaseManager.SAVE_DEBOUNCE_MS,
+      this.lastSaveCompletedAt == null
+        ? 0
+        : this.lastSaveCompletedAt +
+            DatabaseManager.SAVE_MIN_INTERVAL_MS -
+            Date.now(),
+    )
     if (this.backgroundScheduler) {
       this.backgroundScheduler.schedule(
         'database-save',
         () => this.save(),
-        DatabaseManager.SAVE_DEBOUNCE_MS,
+        delay,
         { requireInputIdle: INPUT_IDLE_GATES.databaseSave },
       )
       return
@@ -526,7 +557,7 @@ export class DatabaseManager {
     this.saveDebounceId = runtimeTimers.setTimeout(() => {
       this.saveDebounceId = null
       void this.save()
-    }, DatabaseManager.SAVE_DEBOUNCE_MS)
+    }, delay)
   }
 
   async cleanup() {
