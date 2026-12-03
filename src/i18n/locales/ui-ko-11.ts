@@ -1,4 +1,11 @@
 export const ui11 = {
+  cliSearch: {
+    name: 'Obsidian CLI 키워드 검색 허용',
+    description:
+      'Obsidian CLI가 켜져 있으면 이 컴퓨터의 다른 프로그램(예: Claude Code·Codex·Antigravity의 Obsidian connector)이 obsidian verbex:search로 Verbex 키워드 검색 결과의 볼트 경로·제목·발췌를 받을 수 있습니다. 읽기 전용이며 Obsidian 1.12.2 이상 데스크톱에서만 동작합니다.',
+    unavailable:
+      '현재 Obsidian에서는 이 명령을 쓸 수 없습니다. 설정은 저장할 수 있습니다.',
+  },
   diagnosticRecording: {
     copyCoeditingDiagnosticLog: '공동 편집 진단 로그 복사',
     coeditingDiagnosticLogCopied: '공동 편집 진단 로그를 복사했습니다.',

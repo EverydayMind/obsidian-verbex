@@ -100,8 +100,14 @@ function useSearchSettings() {
   return { search, relatedNotes, update, updateRelatedNotes }
 }
 
-export function VerbexSearchSection() {
+export function VerbexSearchSection({
+  cliAvailable,
+}: {
+  cliAvailable: boolean
+}) {
   const { search, update } = useSearchSettings()
+  const { settings, setSettings } = useSettings()
+  const cliDescription = t('ui.cliSearch.description')
 
   return (
     <div className="verbex-settings-section">
@@ -120,6 +126,24 @@ export function VerbexSearchSection() {
               mode: value as VerbexRuntimeSettings['search']['mode'],
             })
           }}
+        />
+      </ObsidianSetting>
+      <ObsidianSetting
+        name={t('ui.cliSearch.name')}
+        desc={
+          cliAvailable
+            ? cliDescription
+            : `${cliDescription} ${t('ui.cliSearch.unavailable')}`
+        }
+      >
+        <ObsidianToggle
+          value={settings.verbex.cli.searchEnabled}
+          onChange={(searchEnabled) =>
+            void setSettings({
+              ...settings,
+              verbex: { ...settings.verbex, cli: { searchEnabled } },
+            })
+          }
         />
       </ObsidianSetting>
     </div>

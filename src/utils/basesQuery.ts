@@ -365,6 +365,23 @@ function defaultDisplayName(ref: string): string {
   return ref
 }
 
+function resolveDisplayName(
+  column: string,
+  properties: Record<string, { displayName?: string }>,
+): string {
+  const direct = properties[column]?.displayName
+  if (direct) return direct
+  if (
+    !column.startsWith('note.') &&
+    !column.startsWith('formula.') &&
+    !column.startsWith('file.')
+  ) {
+    const prefixed = properties[`note.${column}`]?.displayName
+    if (prefixed) return prefixed
+  }
+  return defaultDisplayName(column)
+}
+
 function displayValue(ref: string, ctx: EvalContext): string {
   let value: unknown
   try {
@@ -489,9 +506,7 @@ function renderView(
   const groupKey = group?.replace(/^note\./, '')
   if (group && !columns.some((c) => c.replace(/^note\./, '') === groupKey))
     columns.push(group)
-  const headers = columns.map(
-    (c) => properties[c]?.displayName ?? defaultDisplayName(c),
-  )
+  const headers = columns.map((c) => resolveDisplayName(c, properties))
 
   const lines: string[] = []
   const viewName = view.name ?? view.type ?? 'view'

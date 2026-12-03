@@ -15,7 +15,7 @@ Verbex는 볼트를 작업 공간으로 쓰는 문서 업무용 AI 에이전트�
 - **자료로 만드는 차트.** Chart Hands와 함께 쓰면 CSV 파일, 노트 속 표, 노트를 센 수로 검사를 거친 Plotly 차트를 만들고, 차트를 원자료와 대조하며, 자료가 바뀌면 다시 그립니다. [Chart Hands와 함께 차트·자료 다루기](#chart-hands와-함께-차트자료-다루기)를 보십시오.
 - **볼트 관행.** 노트의 메타데이터를 세어 볼트가 어떻게 정리돼 있는지 압니다. 어느 폴더에 어떤 노트를 두는지, 폴더 노트들이 쓰는 속성과 폴더마다 쓰는 값, 파일 이름 형식과 템플릿입니다. 폴더의 역할, 속성·태그의 뜻, 규칙은 **설정 → 채팅 → 볼트 관행**이나 채팅으로 등록할 수 있습니다. 그러면 새 노트가 맞는 폴더에 그 폴더의 속성을 갖고 만들어집니다.
 - **채팅에 보인 플러그인 문법 검사.** 답에 플러그인 문법이 보이면, 검사를 제공하는 Bridge(Meta Bind는 Verbex Meta Bind Bridge 0.2.0)가 그 플러그인의 파서로 검사합니다. 작동하지 않는 선언은 모델에게 한 번 고치게 하고, 그래도 남으면 답 끝에 알립니다.
-- **Skill과 Workflow.** 재사용 지침(`.verbex/Skills/<이름>/SKILL.md`)과 여러 단계 작업(`.verbex/Workflows/*.workflow.yaml`)을 볼트 안의 일반 파일로 둡니다. Skill 구조는 Claude Code skill과 호환됩니다.
+- **Skill과 Workflow.** 재사용 지침(`.verbex/Skills/<이름>/SKILL.md`)과 여러 단계 작업(`.verbex/Workflows/*.workflow.yaml`)을 볼트 안의 일반 파일로 둡니다. Skill 구조는 Claude Code skill과 호환되고, Obsidian 공식 에이전트 skill을 복사해 쓸 수 있습니다. [Obsidian Connectors와 함께 쓰기](#obsidian-connectors와-함께-쓰기) 참고.
 - **검색.** 키워드(BM25) 검색은 설치 직후부터 동작합니다. 임베딩 검색은 선택 사항이며 설정한 공급자를 씁니다.
 - **다른 플러그인의 도구.** 자매 플러그인이 내놓는 도구를 승인하면 에이전트가 쓸 수 있습니다(아래 참고). MCP 서버도 지원합니다.
 - **본문 안 글쓰기.** 명령 팔레트에서 커서 위치에 이어 쓰기, 선택 영역 다시 쓰기를 실행합니다.
@@ -62,6 +62,20 @@ Verbex는 볼트를 작업 공간으로 쓰는 문서 업무용 AI 에이전트�
 - 한글(HWPX)로 내보낼 노트라면 그렇게 말하십시오. 에이전트가 HWPX Exporter가 그릴 수 있는 정적 차트를 넣습니다.
 - Chart Hands 0.12.0 이상을 권장합니다. 이전 판이 설치돼 있으면 Verbex가 안내를 보입니다.
 
+## Obsidian Connectors와 함께 쓰기
+
+[Obsidian Connectors](https://obsidian.md/help/connectors)는 Claude Code·Codex·Antigravity 같은 AI 에이전트를 위한 Obsidian 공식 skill입니다([obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills)). Verbex는 양쪽 방향으로 함께 쓸 수 있습니다.
+
+**공식 skill을 Verbex에서.** 형식 skill(`obsidian-markdown`·`json-canvas`·`obsidian-bases`)의 폴더를 `.verbex/Skills/`에 복사하면 다른 Verbex Skill처럼 쓸 수 있습니다. Skill이 쓰이면 Verbex가 그 폴더의 다른 파일(`references/*.md` 등)을 볼트 경로와 함께 알려 주므로, 모델이 필요한 참고 문서를 열어 봅니다. `obsidian-bases`는 Verbex 기본 Bases Skill과 폴더 이름이 같으니 다른 폴더 이름으로 복사하십시오. 셸 명령을 실행하는 skill(`obsidian-cli`·`obsidian-headless`·`defuddle`·`knap`)은 Verbex 안에서 동작하지 않습니다.
+
+**그 에이전트에게 Verbex 검색을.** **설정 → 검색 → Obsidian CLI 키워드 검색 허용**을 켭니다(기본은 꺼짐). 그러면 Obsidian CLI를 쓰는 에이전트가 Verbex 키워드 색인을 검색할 수 있습니다.
+
+```
+obsidian verbex:search query="희토류 비축" limit=5 folder="Projects" format=json
+```
+
+볼트 경로·제목·발췌를 돌려줍니다. Obsidian 1.12.2 이상 데스크톱에서 [명령줄 인터페이스](https://help.obsidian.md/cli)를 켜 두어야 합니다. 읽기만 하고, 키워드 색인만 쓰며(임베딩 공급자를 부르지 않음), AI 비공개 노트·숨김 폴더·색인에서 제외한 폴더는 결과에서 뺍니다.
+
 ## 시작하기
 
 커뮤니티 플러그인으로 설치하면 키워드(BM25) 검색을 쓸 수 있습니다. 의미 검색은 릴리스 페이지의 오프라인 팩이나 임베딩 공급자가 있어야 합니다.
@@ -106,6 +120,7 @@ Verbex는 주로 도구 호출을 지원하는 공개 가중치 모델(Gemma 4 3
 - **필요할 때 내려받는 파일.** 플러그인 폴더에 없으면 PGlite 데이터베이스 런타임을 `unpkg.com`에서(임베딩 데이터베이스를 처음 열 때), 토크나이저 표를 `tiktoken.pages.dev`에서(토큰 수를 처음 셀 때) 내려받습니다. 오프라인 묶음에는 둘 다 들어 있습니다.
 - **YouTube.** 메시지에 YouTube 링크를 넣으면 자막을 `youtube.com`에서 가져옵니다.
 - **MCP 서버.** MCP 서버를 설정하면 입력한 명령을 실행하고 그 서버와 데이터를 주고받습니다.
+- **Obsidian CLI(기본은 꺼짐).** Obsidian CLI 키워드 검색을 허용하면 이 PC에서 `obsidian verbex:search`를 실행하는 프로그램이 키워드 색인의 볼트 경로·제목·발췌를 받습니다.
 - **로컬 임베딩(오프라인 묶음만).** 함께 든 Node.js 런타임을 이 PC에서 자식 프로세스로 실행합니다. 데이터는 PC 밖으로 나가지 않습니다.
 - **볼트 밖 파일.** 없습니다. 데이터는 볼트 안 `.verbex/`(Skill, Workflow, 체크포인트, 실행 기록, 색인)와 `.verbex_json_db/`(대화 기록)에 둡니다.
 - **계정·결제.** Verbex 자체에는 없습니다. 모델 공급자는 계정과 이용 요금이 필요할 수 있습니다.

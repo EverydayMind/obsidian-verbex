@@ -17,7 +17,9 @@ type NodeCrypto = {
 type NodePath = {
   join(...parts: string[]): string
   resolve(...parts: string[]): string
+  relative(from: string, to: string): string
   isAbsolute(path: string): boolean
+  sep: string
 }
 type FileHandle = {
   writeFile(data: string, encoding: 'utf8'): Promise<void>
@@ -30,6 +32,7 @@ type NodeFsPromises = {
   rename(from: string, to: string): Promise<void>
   unlink(path: string): Promise<void>
   stat(path: string): Promise<{ isDirectory(): boolean }>
+  realpath(path: string): Promise<string>
   mkdtemp(prefix: string): Promise<string>
   writeFile(
     path: string,

@@ -91,7 +91,9 @@ export function ChatPanel({ app, plugin }: PanelProps) {
 export function SearchPanel({ app, plugin }: PanelProps) {
   return (
     <>
-      <VerbexSearchSection />
+      <VerbexSearchSection
+        cliAvailable={typeof plugin.registerCliHandler === 'function'}
+      />
       <div className="verbex-settings-section">
         <h2 className="verbex-settings-header">
           {t('settings.documentSearch.title')}

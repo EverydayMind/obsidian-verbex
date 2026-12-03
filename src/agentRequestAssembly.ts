@@ -19,6 +19,7 @@ import { wrapsToolResultsForModel } from './core/llm/toolResultEnvelope'
 import { chatModelSupportsTools } from './core/llm/toolSupport'
 import { prepareAgentProviderTools } from './provider/prepareAgentProviderTools'
 import { beginTurnRecord } from './runstate/turnLedger'
+import { hydrateSkillResourceFiles } from './skills/skillResourceFiles'
 import { SkillRouter } from './skills/SkillRouter'
 import { contextTypeFromExtension } from './skills/skillScope'
 import type { RequestMessage } from './types/llm/request'
@@ -87,7 +88,8 @@ export async function assembleAgentRequest(
     input.skillOverrides,
   )
   // Same step as a real submission: plugin Skill bodies are read and verified.
-  const { items: skills } = await generator.hydratePluginSkills(built)
+  const { items } = await generator.hydratePluginSkills(built)
+  const skills = await hydrateSkillResourceFiles(items, host.getApp(), settings)
   for (const id of input.activeSkills)
     if (!skills.some((skill) => skill.id === id))
       throw new Error(`Unknown active Skill: ${id}`)

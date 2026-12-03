@@ -25,10 +25,12 @@ export function reconcileSelectedSkills(
   const catalog = new Map(currentSkills.map((skill) => [skill.id, skill]))
   return markManualSkills(skills, manualIds).map((skill) => {
     const current = catalog.get(skill.id)
-    if (!current) return { ...skill, included: false, missing: true }
-    const { missing: _missing, unusable: _unusable, ...rest } = skill
+    const { resourceFiles: _resourceFiles, ...freshSkill } = skill
+    if (!current) return { ...freshSkill, included: false, missing: true }
+    const { missing: _missing, unusable: _unusable, ...rest } = freshSkill
     return {
       ...rest,
+      path: current.path,
       disableModelInvocation: current.disableModelInvocation,
       requiredPlugins: current.requiredPlugins,
       ...(current.unusable ? { unusable: current.unusable } : {}),

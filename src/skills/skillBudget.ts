@@ -7,6 +7,7 @@ import { tokenCount } from '../utils/llm/token'
 import { normalizeWorkflowRef } from '../workflow/workflowRef'
 
 import { filterAvailableSkills } from './skillAvailability'
+import { skillTextForBudget } from './skillResourceFiles'
 import { SkillRouter } from './SkillRouter'
 
 export type SkillBudgetEntry = {
@@ -36,10 +37,10 @@ const bodyTokens = new Map<string, number>()
 export async function skillBodyTokens(
   skill: Pick<
     ChatSkillContextItem,
-    'instructions' | 'origin' | 'declaredBodyTokens'
+    'instructions' | 'origin' | 'declaredBodyTokens' | 'resourceFiles'
   >,
 ): Promise<number> {
-  const text = skill.instructions ?? ''
+  const text = skillTextForBudget(skill)
   if (!text) return skill.origin ? (skill.declaredBodyTokens ?? 0) : 0
   const known = bodyTokens.get(text)
   if (known !== undefined) return known

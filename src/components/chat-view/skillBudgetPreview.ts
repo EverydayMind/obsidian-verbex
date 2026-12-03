@@ -1,10 +1,10 @@
+import type { App } from 'obsidian'
+
 import { contextBudgetsForAlias } from '../../context/modelContextBudgets'
 import { t } from '../../i18n'
 import type { VerbexSettings } from '../../settings/schema/setting.types'
-import {
-  type SkillBudgetResult,
-  applySkillBudget,
-} from '../../skills/skillBudget'
+import { applySkillBudget } from '../../skills/skillBudget'
+import { hydrateSkillResourceFiles } from '../../skills/skillResourceFiles'
 import { stampSkillSources } from '../../skills/skillSelectionSource'
 import type {
   ChatMessage,
@@ -22,9 +22,7 @@ export type SkillBudgetInput = {
   isPluginEnabled?: (id: string) => boolean
 }
 
-export const runSkillBudget = (
-  input: SkillBudgetInput,
-): Promise<SkillBudgetResult> =>
+export const runSkillBudget = (input: SkillBudgetInput) =>
   applySkillBudget({
     skills: input.skills,
     workflows: input.workflows,
@@ -50,13 +48,20 @@ export async function previewSkillBudget(
     rawInputMessage: ChatMessage
   },
   input: Omit<SkillBudgetInput, 'skills' | 'workflows' | 'turnId'>,
+  app: App,
 ): Promise<{ droppedIds: ReadonlySet<string>; summary: string | null }> {
-  const turnId = pending.rawInputMessage.id
+  const { skillContext, workflowContext, rawInputMessage } = pending
+  const turnId = rawInputMessage.id
+  const items = await hydrateSkillResourceFiles(
+    skillContext,
+    app,
+    input.settings,
+  )
   const result = await runSkillBudget({
     ...input,
     turnId,
-    workflows: pending.workflowContext,
-    skills: stampSkillSources(pending.skillContext, {
+    workflows: workflowContext,
+    skills: stampSkillSources(items, {
       turnId,
       viaPanel: true,
       keywordIds: new Set(pending.keywordSkills),

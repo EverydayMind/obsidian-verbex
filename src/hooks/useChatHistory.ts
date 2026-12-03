@@ -14,6 +14,7 @@ import {
   readLegacySelectedSkillNames,
 } from '../skills/legacySkillSelection'
 import { withoutPluginSkillBody } from '../skills/pluginSkillPersistence'
+import { withoutSkillResourceFiles } from '../skills/skillResourceFiles'
 import { readStoredSkillContext } from '../skills/skillSelectionSource'
 import {
   migrateStoredSkillTools,
@@ -362,6 +363,7 @@ export const serializeChatMessage = (
         mentionables: message.mentionables.map(serializeMentionable),
         skillContext: message.skillContext
           ?.map(withoutPluginSkillBody)
+          .map(withoutSkillResourceFiles)
           .map(migrateStoredSkillTools),
         workflowContext: message.workflowContext,
         excludedSimilaritySearchResultIds:

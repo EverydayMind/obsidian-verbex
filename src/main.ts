@@ -14,6 +14,7 @@ import { ChatView } from './ChatView'
 import { BinaryCheckpointManager } from './checkpoint/BinaryCheckpointManager'
 import { ProviderCheckpointStore } from './checkpoint/ProviderCheckpointStore'
 import { RunCheckpointDispatcher } from './checkpoint/RunCheckpointDispatcher'
+import { VerbexCli } from './cli/verbexCli'
 import { ChatProps } from './components/chat-view/Chat'
 import { neutralizeChatCode } from './components/chat-view/chatCodeNeutralizer'
 import type { IndexProgress } from './components/chat-view/QueryProgress'
@@ -304,6 +305,12 @@ export default class VerbexPlugin extends Plugin {
   private deferredInitStarted = false
   // Closed first thing in onunload; see PluginRuntimeLifecycle.
   private readonly lifecycle = new PluginRuntimeLifecycle()
+  private readonly cli = new VerbexCli(
+    this,
+    () => this.settings,
+    () => this.lifecycle.isActive,
+    () => this.verbexController?.lexicalIndex,
+  )
   private embeddingRebuildController: AbortController | null = null
   private embeddingRebuildPromise: Promise<void> | null = null
   private embeddingRebuildGeneration = 0
@@ -988,6 +995,7 @@ export default class VerbexPlugin extends Plugin {
     this.addSettingTab(new VerbexSettingTab(this.app, this))
     this.setReadinessStage('ui', 'ready')
     this.lifecycle.markRunning()
+    this.cli.registerIfEnabled()
     this.app.workspace.onLayoutReady(() => {
       if (!this.lifecycle.isActive) return
       this.startupDiagnostics.mark('workspace:layout-ready')
@@ -1439,6 +1447,7 @@ export default class VerbexPlugin extends Plugin {
       }
     }
     this.verbexController?.setSettings(settingsToSave)
+    this.cli.registerIfEnabled()
     this.settingsChangeListeners.forEach((listener) => listener(settingsToSave))
     if (shouldReindex) {
       if (settingsToSave.verbex.search.mode !== 'bm25') {

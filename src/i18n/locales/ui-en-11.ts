@@ -1,4 +1,11 @@
 export const ui11 = {
+  cliSearch: {
+    name: 'Allow keyword search through Obsidian CLI',
+    description:
+      'When Obsidian CLI is enabled, other programs on this computer (such as the Obsidian connector for Claude Code, Codex, or Antigravity) can use obsidian verbex:search to get Verbex keyword results with vault paths, titles, and snippets. Access is read-only and requires Obsidian desktop 1.12.2 or later.',
+    unavailable:
+      'This version of Obsidian does not support this command. The setting can still be saved.',
+  },
   diagnosticRecording: {
     copyCoeditingDiagnosticLog: 'Copy coediting diagnostic log',
     coeditingDiagnosticLogCopied: 'Coediting diagnostic log copied.',

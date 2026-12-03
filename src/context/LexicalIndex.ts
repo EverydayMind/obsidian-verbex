@@ -1,4 +1,3 @@
-import { minimatch } from 'minimatch'
 import {
   App,
   CachedMetadata,
@@ -21,6 +20,7 @@ import { documentQueue } from '../core/rag/documentSources/extractionQueue'
 import {
   hasExcludedType,
   listIndexableSources,
+  matchesSourcePattern as matchesVaultPattern,
   shouldIndexSource,
 } from '../core/rag/documentSources/indexableSources'
 import {
@@ -33,6 +33,8 @@ import { isAiPrivatePath } from '../security/aiPrivatePaths'
 import { VerbexSettings } from '../settings/schema/setting.types'
 import { StartupDiagnostics } from '../utils/startupDiagnostics'
 import { ensureVaultDir, nowIso } from '../verbex/vault'
+
+export { matchesVaultPattern }
 
 const LEXICAL_INDEX_PATH = `${VERBEX_DIR}/index/bm25.json`
 // Bumped when the persisted shape changes so stale snapshots are rebuilt rather
@@ -219,6 +221,26 @@ export class LexicalIndexRepository {
       await this.ensureLoaded(false)
     }
     return this.peekReadySnapshot()
+  }
+
+  rankReadySnapshot(
+    query: string,
+    limit: number,
+    pathPrefix?: string,
+  ): { document: LexicalDocument; score: number }[] | null {
+    const ready = this.peekReadySnapshot()
+    if (!ready || !this.bm25) return null
+    const candidates: { document: LexicalDocument; score: number }[] = []
+    const seen = new Set<string>()
+    for (const { index, score } of this.bm25.search(query)) {
+      const document = ready.snapshot.documents[index]
+      const path = document.sourcePath ?? document.path
+      if (!matchesPathPrefix(path, pathPrefix) || seen.has(path)) continue
+      seen.add(path)
+      candidates.push({ document, score })
+      if (candidates.length === limit) break
+    }
+    return candidates
   }
 
   async refresh(): Promise<LexicalIndexStats> {
@@ -537,12 +559,7 @@ export class LexicalIndexRepository {
       .filter(({ index }) => {
         const d = this.snapshot?.documents[index]
         const path = d?.sourcePath ?? d?.path ?? ''
-        if (
-          options?.pathPrefix &&
-          path !== options.pathPrefix &&
-          !path.startsWith(`${options.pathPrefix}/`)
-        )
-          return false
+        if (!matchesPathPrefix(path, options?.pathPrefix)) return false
         if (isAiPrivatePath(path)) return false
         const file = this.app.vault.getFileByPath?.(path)
         if (file && hasExcludedType(this.app, file, this.settings)) return false
@@ -875,17 +892,8 @@ function throwIfAborted(signal?: AbortSignal): void {
   }
 }
 
-export function matchesVaultPattern(path: string, pattern: string): boolean {
-  const normalizedPattern = normalizePath(pattern).trim()
-  if (!normalizedPattern) {
-    return false
-  }
-  const folderPrefix = normalizedPattern.replace(/\/?$/, '/')
-  return (
-    path === normalizedPattern.replace(/\/$/, '') ||
-    path.startsWith(folderPrefix) ||
-    minimatch(path, normalizedPattern)
-  )
+function matchesPathPrefix(path: string, prefix?: string): boolean {
+  return !prefix || path === prefix || path.startsWith(`${prefix}/`)
 }
 
 async function mapWithConcurrency<T, R>(

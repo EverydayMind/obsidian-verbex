@@ -23,6 +23,7 @@ import {
   serializeCanvasJson,
   singleLinePreview,
 } from './canvasCommon'
+import { textNodeSize } from './canvasTextSize'
 import { validateCanvasDocument } from './canvasValidation'
 import { exactVaultFile } from './exactVaultFile'
 
@@ -36,8 +37,6 @@ const ALLOWED_OPS = [
 ] as const
 
 const COLOR_RE = /^(?:[1-6]|#[\da-fA-F]{3}|#[\da-fA-F]{6})$/
-const TEXT_WIDTH = 250
-const TEXT_HEIGHT = 60
 const DEFAULT_FILE_WIDTH = 400
 const DEFAULT_FILE_HEIGHT = 400
 const PLACE_GAP_X = 80
@@ -364,12 +363,8 @@ export async function executeEditCanvasTool(
           nearNode = resolved.node
         }
 
-        const { x, y } = computePlacement(
-          nodes,
-          TEXT_WIDTH,
-          TEXT_HEIGHT,
-          nearNode,
-        )
+        const { width, height } = textNodeSize(rawOp.text)
+        const { x, y } = computePlacement(nodes, width, height, nearNode)
         const id = generateUniqueCanvasId(existingIds, random)
         existingIds.add(id)
         const newNode: CanvasObject = {
@@ -378,8 +373,8 @@ export async function executeEditCanvasTool(
           text: rawOp.text,
           x,
           y,
-          width: TEXT_WIDTH,
-          height: TEXT_HEIGHT,
+          width,
+          height,
           ...(colorCheck.color !== undefined
             ? { color: colorCheck.color }
             : {}),
@@ -389,8 +384,8 @@ export async function executeEditCanvasTool(
         const preview = singleLinePreview(rawOp.text, 60)
         summaryLines.push(
           L({
-            ko: `텍스트 노드 추가: ${id} (${x}, ${y}, ${TEXT_WIDTH}×${TEXT_HEIGHT}) "${preview}"`,
-            en: `Added text node: ${id} (${x}, ${y}, ${TEXT_WIDTH}×${TEXT_HEIGHT}) "${preview}"`,
+            ko: `텍스트 노드 추가: ${id} (${x}, ${y}, ${width}×${height}) "${preview}"`,
+            en: `Added text node: ${id} (${x}, ${y}, ${width}×${height}) "${preview}"`,
           }),
         )
         break

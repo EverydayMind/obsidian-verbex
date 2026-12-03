@@ -15,7 +15,7 @@ Desktop only. The interface and the agent follow the app language: Korean when O
 - **Charts from your data.** With Chart Hands, the agent builds checked Plotly charts from CSV files, tables in notes and counts of your notes, compares charts with their data and redraws them when the data changes. See [Charts and data with Chart Hands](#charts-and-data-with-chart-hands).
 - **Vault conventions.** The agent learns how your vault is organized — which folder holds which kind of note, which properties notes in a folder use, the values each folder uses, file-name patterns and templates — by counting your notes' metadata, and you can add what things mean (folder roles, property and tag meanings, rules) in **Settings → Chat → Vault conventions** or by asking in chat. New notes then go to the right folder with the folder's properties.
 - **Checked plugin syntax in chat.** When an answer shows syntax for a plugin whose Bridge offers a check (Meta Bind with Verbex Meta Bind Bridge 0.2.0), the plugin's own parser checks it; Verbex asks the model once to fix declarations that would not work and otherwise notes them at the end of the answer.
-- **Skills and Workflows.** Reusable instructions (`.verbex/Skills/<name>/SKILL.md`) and multi-step workflows (`.verbex/Workflows/*.workflow.yaml`) live in your vault as plain files. The Skill layout is compatible with Claude Code skills.
+- **Skills and Workflows.** Reusable instructions (`.verbex/Skills/<name>/SKILL.md`) and multi-step workflows (`.verbex/Workflows/*.workflow.yaml`) live in your vault as plain files. The Skill layout is compatible with Claude Code skills, and Obsidian's official agent skills can be copied in. See [Working with Obsidian Connectors](#working-with-obsidian-connectors).
 - **Search.** Keyword (BM25) search works out of the box. Embedding search is optional and can use a provider you configure.
 - **Tools from other plugins.** Companion plugins expose their tools to the agent after you approve them (see below). MCP servers are supported too.
 - **Inline writing.** Continue writing at the cursor or rewrite the selection from the command palette.
@@ -62,6 +62,20 @@ Notes:
 - For a note you will export to HWPX, say so. The agent inserts the static version of the chart that HWPX Exporter can render.
 - Chart Hands 0.12.0 or later is recommended; Verbex shows a notice when an older version is installed.
 
+## Working with Obsidian Connectors
+
+[Obsidian Connectors](https://obsidian.md/help/connectors) are Obsidian's official skills for AI agents such as Claude Code, Codex and Antigravity ([obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills)). Verbex works with them in two directions.
+
+**Their skills in Verbex.** Copy the folder of a format skill (`obsidian-markdown`, `json-canvas` or `obsidian-bases`) into `.verbex/Skills/` and use it like any Verbex Skill. When a Skill is active, Verbex lists the other files in its folder, such as `references/*.md`, with their vault paths, so the model can open the reference it needs. Give the `obsidian-bases` copy another folder name, because Verbex's default Bases Skill already uses that folder. The skills that run shell commands (`obsidian-cli`, `obsidian-headless`, `defuddle`, `knap`) do not work inside Verbex.
+
+**Verbex search for those agents.** Turn on **Settings → Search → Allow keyword search through Obsidian CLI** (off by default). An agent that uses the Obsidian CLI can then search Verbex's keyword index:
+
+```
+obsidian verbex:search query="rare earth stockpile" limit=5 folder="Projects" format=json
+```
+
+It returns vault paths, titles and snippets. It needs Obsidian 1.12.2 or later on desktop with the [command line interface](https://help.obsidian.md/cli) turned on. It only reads, uses only the keyword index (no embedding provider is called), and leaves out AI-private notes, hidden folders and folders excluded from the index.
+
 ## Getting started
 
 Installing from Community plugins gives you keyword (BM25) search. Semantic search needs the offline pack from the release page or an embedding provider.
@@ -106,6 +120,7 @@ A tool from another plugin is not visible to the model until you approve that pl
 - **On-demand downloads.** If the files are not present in the plugin folder, Verbex downloads the PGlite database runtime from `unpkg.com` (the first time the embedding database is opened) and a tokenizer table from `tiktoken.pages.dev` (when it first counts tokens). The offline pack includes both.
 - **YouTube.** If you put a YouTube link in a message, the transcript is fetched from `youtube.com`.
 - **MCP servers.** If you configure MCP servers, Verbex starts the commands you entered and exchanges data with them.
+- **Obsidian CLI (off by default).** If you turn on keyword search through Obsidian CLI, programs on this computer that run `obsidian verbex:search` receive vault paths, titles and snippets from the keyword index.
 - **Local embedding (offline pack only).** Starts the bundled Node.js runtime as a child process on your computer. No data leaves the machine.
 - **Files outside the vault.** None. Verbex stores its data in the vault: `.verbex/` (Skills, Workflows, checkpoints, run records, indexes) and `.verbex_json_db/` (chat history).
 - **Account or payment.** None for Verbex itself. Model providers may require an account and charge for usage.

@@ -26,20 +26,21 @@ export function usePendingBudgetPreview(
       return undefined
     }
     let live = true
-    void previewSkillBudget(pending, {
-      settings,
-      messages,
-      contextType: contextTypeFromExtension(
-        app.workspace.getActiveFile()?.extension,
-      ),
-      isPluginEnabled: (id) => pluginIsEnabled(app, id),
-    })
-      .then((next) => {
-        if (live) setPreview(next)
-      })
-      .catch(() => {
-        if (live) setPreview(null)
-      })
+    const updatePreview = (next: Preview | null) => {
+      if (live) setPreview(next)
+    }
+    void previewSkillBudget(
+      pending,
+      {
+        settings,
+        messages,
+        contextType: contextTypeFromExtension(
+          app.workspace.getActiveFile()?.extension,
+        ),
+        isPluginEnabled: (id) => pluginIsEnabled(app, id),
+      },
+      app,
+    ).then(updatePreview, () => updatePreview(null))
     return () => {
       live = false
     }

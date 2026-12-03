@@ -1,5 +1,5 @@
 import { minimatch } from 'minimatch'
-import { App, CachedMetadata, TFile } from 'obsidian'
+import { App, CachedMetadata, TFile, normalizePath } from 'obsidian'
 
 import { isAiPrivatePath } from '../../../security/aiPrivatePaths'
 import { VerbexSettings } from '../../../settings/schema/setting.types'
@@ -15,10 +15,15 @@ export function isDocumentPath(path: string): boolean {
 }
 
 export function matchesSourcePattern(path: string, pattern: string): boolean {
-  const clean = pattern.trim().replace(/\\/g, '/').replace(/\/$/, '')
+  const normalizedPattern = normalizePath(pattern).trim()
+  if (!normalizedPattern) {
+    return false
+  }
+  const folderPrefix = normalizedPattern.replace(/\/?$/, '/')
   return (
-    !!clean &&
-    (path === clean || path.startsWith(`${clean}/`) || minimatch(path, clean))
+    path === normalizedPattern.replace(/\/$/, '') ||
+    path.startsWith(folderPrefix) ||
+    minimatch(path, normalizedPattern)
   )
 }
 

@@ -36,6 +36,7 @@ import type {
 import { pluginIsEnabled } from '../../provider/interop/discovery'
 import { isWebHandsEnabled } from '../../provider/interop/webHands'
 import { restoreConversationSkillSelection } from '../../skills/legacySkillSelection'
+import { hydrateSkillResourceFiles } from '../../skills/skillResourceFiles'
 import { contextTypeFromExtension } from '../../skills/skillScope'
 import {
   previousSkillContext,
@@ -895,14 +896,15 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
         manuallySelectedSkills.current,
       )
       // Plugin Skill bodies are read and verified only now, for this request.
-      const hydrated = await promptGenerator.hydratePluginSkills(skillContext)
-      skillContext = hydrated.items
-      for (const failure of hydrated.failures)
+      const { items, failures } =
+        await promptGenerator.hydratePluginSkills(skillContext)
+      skillContext = await hydrateSkillResourceFiles(items, app, settings)
+      for (const failure of failures)
         new Notice(pluginSkillFailureNotice(failure))
       skillFacts.push(
         ...pluginSkillFailureFacts(
           plugin.verbexController.catalogService,
-          hydrated.failures,
+          failures,
         ),
       )
       skillContext = stampSkillSources(skillContext, {

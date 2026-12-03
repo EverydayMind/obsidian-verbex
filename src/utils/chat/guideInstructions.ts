@@ -1,5 +1,6 @@
 import { type ModelLocale, getModelLocale } from '../../i18n/modelLocale'
 import { L } from '../../i18n/modelText'
+import { formatSkillResourceBlock } from '../../skills/skillResourceFiles'
 import { type RoutableSkill, SkillRouter } from '../../skills/SkillRouter'
 import { allowedToolsDirective } from '../../skills/skillScope'
 import { ChatWorkflowContextItem } from '../../types/chat'
@@ -31,7 +32,14 @@ export function buildGuideInstructions(
         'Follow each skill below as the operating instructions for this conversation.',
         ...included.map((skill) => {
           const instructions = skill.instructions?.trim()
-          const body = instructions ? instructions : skill.overview
+          const body = [
+            instructions ? instructions : skill.overview,
+            !skill.origin && skill.resourceFiles
+              ? formatSkillResourceBlock(skill.resourceFiles, locale)
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n\n')
           const toolScope = allowedToolsDirective(skill.allowedTools, locale)
           const origin = skill.origin
             ? `${L({ ko: '출처', en: 'Source' }, locale)}: ${L(

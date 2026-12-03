@@ -59,6 +59,7 @@ export type ChatSkillContextItem = {
   workflow?: string
   /** Full SKILL.md body, injected into the prompt when the skill is included. */
   instructions?: string
+  resourceFiles?: import('../skills/skillResourceFiles').SkillResourceFiles
   /** Frontmatter `applies_to`: editor contexts (markdown/canvas/base) the skill
    *  targets. Enforced at injection so a context-mismatched skill is dropped. */
   appliesTo?: string[]
