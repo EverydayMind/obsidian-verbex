@@ -1,5 +1,6 @@
 import { App } from 'obsidian'
 
+import { isCliApiAvailable } from '../../cli/verbexCli'
 import { t } from '../../i18n'
 import VerbexPlugin from '../../main'
 
@@ -91,9 +92,7 @@ export function ChatPanel({ app, plugin }: PanelProps) {
 export function SearchPanel({ app, plugin }: PanelProps) {
   return (
     <>
-      <VerbexSearchSection
-        cliAvailable={typeof plugin.registerCliHandler === 'function'}
-      />
+      <VerbexSearchSection cliAvailable={isCliApiAvailable()} />
       <div className="verbex-settings-section">
         <h2 className="verbex-settings-header">
           {t('settings.documentSearch.title')}

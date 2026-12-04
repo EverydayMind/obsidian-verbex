@@ -1,3 +1,4 @@
+import { requireApiVersion } from 'obsidian'
 import type { CliFlags, Plugin } from 'obsidian'
 
 import type { LexicalIndexRepository } from '../context/LexicalIndex'
@@ -12,41 +13,44 @@ const searchFlags: CliFlags = {
   format: { value: '<text|json>', description: 'Output format (default text)' },
 }
 
+// Plugin.registerCliHandler arrived in Obsidian 1.12.2, above minAppVersion.
+// The community review's no-unsupported-api rule accepts a literal
+// requireApiVersion check around the call, not a typeof check.
+export function isCliApiAvailable(): boolean {
+  return requireApiVersion('1.12.2')
+}
+
 export class VerbexCli {
   private registered = false
 
   constructor(
-    private readonly plugin: Pick<Plugin, 'app'> &
-      Partial<Pick<Plugin, 'registerCliHandler'>>,
+    private readonly plugin: Pick<Plugin, 'app' | 'registerCliHandler'>,
     private readonly getSettings: () => VerbexSettings,
     private readonly isActive: () => boolean,
     private readonly getIndex: () => LexicalIndexRepository | undefined,
   ) {}
 
   registerIfEnabled(): void {
-    if (
-      this.registered ||
-      !this.enabled() ||
-      typeof this.plugin.registerCliHandler !== 'function'
-    )
-      return
-    try {
-      this.plugin.registerCliHandler(
-        'verbex:search',
-        'Search the vault using the Verbex keyword index.',
-        searchFlags,
-        (params) =>
-          executeCliSearch(
-            params,
-            this.plugin.app,
-            this.getIndex,
-            this.getSettings,
-            () => this.enabled(),
-          ),
-      )
-      this.registered = true
-    } catch (error) {
-      console.warn('[Verbex] Could not register verbex:search.', error)
+    if (this.registered || !this.enabled()) return
+    if (requireApiVersion('1.12.2')) {
+      try {
+        this.plugin.registerCliHandler(
+          'verbex:search',
+          'Search the vault using the Verbex keyword index.',
+          searchFlags,
+          (params) =>
+            executeCliSearch(
+              params,
+              this.plugin.app,
+              this.getIndex,
+              this.getSettings,
+              () => this.enabled(),
+            ),
+        )
+        this.registered = true
+      } catch (error) {
+        console.warn('[Verbex] Could not register verbex:search.', error)
+      }
     }
   }
 
