@@ -11,6 +11,8 @@ const nodeBuiltins = [...new Set([...builtins, ...builtins.map((mod) => `node:${
 
 import { pgliteShimPlugin } from './scripts/pglite-shim.mjs'
 import { checkPgliteWasm } from './scripts/check-pglite-wasm.mjs'
+import { zodIsolationPlugin, checkBundleIsolation } from './scripts/zod-isolation.mjs'
+import { reactNestedRootPlugin, checkReactNestedRootPatch } from './scripts/react-nested-root.mjs'
 
 await checkPgliteWasm()
 
@@ -91,6 +93,8 @@ const sharpDir = path.join(localEmbeddingDir, 'node_modules/sharp')
 fs.mkdirSync(sharpDir, { recursive: true })
 fs.writeFileSync(path.join(sharpDir, 'index.js'), "module.exports = () => { throw new Error('Image processing is unavailable') }\n")
 
+const reactNestedRoot = reactNestedRootPlugin()
+
 const context = await esbuild.context({
   banner: {
     js: banner,
@@ -137,7 +141,11 @@ const context = await esbuild.context({
   minifyWhitespace: prod,
   minifySyntax: prod,
   metafile: true,
-  plugins: [pgliteShimPlugin({ mainThread: true })],
+  plugins: [
+    pgliteShimPlugin({ mainThread: true }),
+    zodIsolationPlugin(),
+    reactNestedRoot,
+  ],
 })
 
 const workerContext = await esbuild.context({
@@ -192,6 +200,22 @@ if (prod) {
     ),
   )
   fs.writeFileSync('meta.json', JSON.stringify(result.metafile))
+  const isolationProblems = checkBundleIsolation({
+    metafile: result.metafile,
+    mainJs: stampedBundle,
+  })
+  isolationProblems.push(
+    ...checkReactNestedRootPatch({
+      metafile: result.metafile,
+      patchedFiles: reactNestedRoot.patchedFiles,
+    }),
+  )
+  if (isolationProblems.length > 0) {
+    console.error(
+      `Bundle isolation check failed:\n- ${isolationProblems.join('\n- ')}`,
+    )
+    process.exit(1)
+  }
   process.exit(0)
 } else {
   await Promise.all([context.watch(), workerContext.watch()])

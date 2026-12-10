@@ -1,11 +1,12 @@
 import { ItemView, WorkspaceLeaf } from 'obsidian'
 import React from 'react'
-import { Root, createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
 
 import { PaneErrorBoundary } from './components/common/PaneErrorBoundary'
 import { StatusViewRoot } from './components/status-view/StatusViewRoot'
 import { STATUS_VIEW_TYPE } from './constants'
 import VerbexPlugin from './main'
+import { createPluginRoot } from './utils/react/pluginReactRoots'
 
 export class VerbexStatusView extends ItemView {
   private root: Root | null = null
@@ -31,7 +32,7 @@ export class VerbexStatusView extends ItemView {
 
   onOpen(): Promise<void> {
     if (!this.root) {
-      this.root = createRoot(this.containerEl.children[1])
+      this.root = createPluginRoot(this.containerEl.children[1])
     }
     this.root.render(
       <React.StrictMode>

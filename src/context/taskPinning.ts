@@ -57,6 +57,17 @@ export function isSubstantiveUserText(text: string): boolean {
   )
 }
 
+export function isGratitudeOrRefusal(text: string): boolean {
+  const normalized = extractUserRequest(text)
+    .toLowerCase()
+    .replace(/[,.!?！？。~/·]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return /^(?:고마워|고마워요|고맙습니다|감사합니다|감사해요|thanks|thank you|(?:ok|okay) (?:thanks|thank you)|no|nope|n|no thanks|no thank you|nope thanks)$/.test(
+    normalized,
+  )
+}
+
 export function findPinnedTaskIndex(messages: readonly TaskMessage[]): number {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]

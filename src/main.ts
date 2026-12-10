@@ -114,6 +114,7 @@ import {
   classifyEmbeddingError,
   isEmbeddingIndexAbortError,
 } from './database/modules/vector/VectorManager'
+import { registerLinkSuggestions } from './editor/link-suggest/registerLinkSuggestions'
 import { t } from './i18n'
 import { initModelLocale } from './i18n/modelLocale'
 import { L } from './i18n/modelText'
@@ -194,6 +195,10 @@ import { collectProviderSecrets } from './utils/llm/redact'
 import { createCl100kRanksLoader } from './utils/llm/tiktokenRanks'
 import { registerTokenizerRanksLoader } from './utils/llm/token'
 import { getMentionableBlockData } from './utils/obsidian'
+import {
+  installPluginReactDocuments,
+  releaseAllPluginReactDocuments,
+} from './utils/react/pluginReactRoots'
 import { StartupDiagnostics } from './utils/startupDiagnostics'
 import { bootstrapVerbexWorkspace } from './verbex/bootstrap'
 import { ChangeApproval } from './verbex/types'
@@ -323,6 +328,7 @@ export default class VerbexPlugin extends Plugin {
   })
 
   async onload() {
+    installPluginReactDocuments(this)
     this.registerEvent(
       this.app.workspace.on('editor-change', () =>
         this.inputActivity.noteInput(),
@@ -525,6 +531,15 @@ export default class VerbexPlugin extends Plugin {
     )
     registerVaultConventionsEvents(this, this.verbexController.vaultConventions)
     registerVaultConventionsUi(this)
+    registerLinkSuggestions({
+      plugin: this,
+      getSettings: () => this.settings,
+      getLexicalIndex: () => this.verbexController?.lexicalIndex,
+      getRAGEngineIfReady: () => this.getRAGEngineIfReady(),
+      getRAGEngineIfCreated: () => this.ragEngine,
+      openRAGEngine: (reason) => this.getRAGEngine(reason),
+      isActive: () => this.lifecycle.isActive,
+    })
     this.verbexController.systemPromptBuilder.setPendingPluginApprovalsSource(
       () =>
         projectPendingPluginApprovals(
@@ -1260,6 +1275,14 @@ export default class VerbexPlugin extends Plugin {
 
   onunload(): void
   async onunload() {
+    try {
+      releaseAllPluginReactDocuments()
+    } catch (error) {
+      console.error(
+        '[Verbex] Failed to release React document listeners',
+        error,
+      )
+    }
     uninstallAiPrivacy()
     removeHostAdvertisement(this)
     disposeLocalE5()
@@ -2187,6 +2210,7 @@ export default class VerbexPlugin extends Plugin {
                       }
                     }
                   },
+                  { inputActivity: this.inputActivity },
                 ),
               (late) => late.cleanup(),
             )
@@ -2244,6 +2268,11 @@ export default class VerbexPlugin extends Plugin {
   getRAGEngineIfReady(): RAGEngine | null {
     const ragEngine = this.ragEngine
     return ragEngine?.isSemanticSearchReady() ? ragEngine : null
+  }
+
+  /** When the user last typed or edited, or null when nothing was seen yet. */
+  lastInputAt(): number | null {
+    return this.inputActivity.lastInputAt()
   }
 
   async getMcpManager(reason = 'unspecified'): Promise<McpManager> {

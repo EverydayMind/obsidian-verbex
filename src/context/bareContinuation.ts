@@ -1,4 +1,4 @@
-import { isSubstantiveUserText } from './taskPinning'
+import { isGratitudeOrRefusal, isSubstantiveUserText } from './taskPinning'
 
 /** Submission intent, shared by planning and pre-model provider preparation. */
 export function isBareContinuation(input: {
@@ -9,6 +9,7 @@ export function isBareContinuation(input: {
   return (
     !input.isFirstTurn &&
     (input.isContinuationSignal === true ||
-      !isSubstantiveUserText(input.request))
+      (!isGratitudeOrRefusal(input.request) &&
+        !isSubstantiveUserText(input.request)))
   )
 }

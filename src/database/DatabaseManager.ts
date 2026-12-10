@@ -65,6 +65,8 @@ export class DatabaseManager {
   private pgClient: PGliteClient | null = null
   private db: PgliteDatabase | null = null
   private recoveredDatabaseBackupPath: string | null = null
+  // Object URLs made for the bundled vector extension; released in cleanup().
+  private vectorBlobUrls: string[] = []
   private saveDebounceId: ReturnType<typeof runtimeTimers.setTimeout> | null =
     null
   private backgroundScheduler: BackgroundWorkScheduler | null = null
@@ -179,7 +181,9 @@ export class DatabaseManager {
 
     DatabaseManager.managers.set(dbManager, managers)
 
-    console.debug('Verbex database initialized.', dbManager)
+    // Log text only: the console keeps the arguments of recent messages for
+    // DevTools, so a logged manager kept this plugin load alive after a reload.
+    console.debug('Verbex database initialized.')
 
     return dbManager
   }
@@ -577,6 +581,8 @@ export class DatabaseManager {
     await this.pgClient?.close()
     this.pgClient = null
     this.db = null
+    for (const url of this.vectorBlobUrls) URL.revokeObjectURL(url)
+    this.vectorBlobUrls = []
   }
 
   /**
@@ -643,11 +649,13 @@ export class DatabaseManager {
       const wasmModule = await WebAssembly.compile(wasmBuffer)
       // PGlite downloads the extension bundle with fetch(), so expose the
       // local file through an object URL
-      const vectorExtensionBundlePath = new URL(
-        URL.createObjectURL(
-          new Blob([vectorBuffer], { type: 'application/gzip' }),
-        ),
+      const vectorBlobUrl = URL.createObjectURL(
+        new Blob([vectorBuffer], { type: 'application/gzip' }),
       )
+      // Remembered so cleanup() can release it; the worker downloads it
+      // during initialisation, so it must stay valid until then.
+      this.vectorBlobUrls.push(vectorBlobUrl)
+      const vectorExtensionBundlePath = new URL(vectorBlobUrl)
       return { fsBundle, wasmModule, vectorExtensionBundlePath }
     } catch (error) {
       console.warn(

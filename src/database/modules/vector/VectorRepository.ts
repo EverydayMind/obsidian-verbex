@@ -58,6 +58,19 @@ export type EmbeddingIndexSummary = {
   indexBytes: number
 }
 
+export type EmbeddingRowMeta = {
+  id: number
+  path: string
+  mtime: number
+  model: string
+  dimension: number
+}
+
+export type EmbeddingTextRow = {
+  id: number
+  text: string | null
+}
+
 export class VectorRepository {
   private app: App
   private db: PgliteDatabase | null
@@ -595,6 +608,61 @@ export class VectorRepository {
         ),
       )
       .orderBy(asc(embeddingTable.id))
+  }
+
+  /**
+   * Single-predicate metadata lookup by path for the in-memory note vector cache.
+   * Model, dimension, and mtime filtering are performed in JS so PGlite's
+   * stats-free planner uses the path index without BitmapAnd or full scans.
+   */
+  async getEmbeddingRowMetaByPaths(
+    paths: readonly string[],
+  ): Promise<EmbeddingRowMeta[]> {
+    if (!this.db) {
+      throw new DatabaseNotInitializedException()
+    }
+    if (paths.length === 0) {
+      return []
+    }
+    const rows = await this.db
+      .select({
+        id: embeddingTable.id,
+        path: embeddingTable.path,
+        mtime: embeddingTable.mtime,
+        model: embeddingTable.model,
+        dimension: embeddingTable.dimension,
+      })
+      .from(embeddingTable)
+      .where(inArray(embeddingTable.path, [...paths]))
+    return rows.map((row) => ({
+      id: row.id,
+      path: row.path,
+      mtime: typeof row.mtime === 'number' ? row.mtime : Number(row.mtime),
+      model: row.model,
+      dimension: row.dimension,
+    }))
+  }
+
+  /**
+   * Single-predicate raw vector text lookup by primary key for the in-memory
+   * note vector cache. Avoids customVector's zod JSON parsing overhead.
+   */
+  async getEmbeddingTextsByIds(
+    ids: readonly number[],
+  ): Promise<EmbeddingTextRow[]> {
+    if (!this.db) {
+      throw new DatabaseNotInitializedException()
+    }
+    if (ids.length === 0) {
+      return []
+    }
+    return await this.db
+      .select({
+        id: embeddingTable.id,
+        text: sql<string | null>`${embeddingTable.embedding}::text`,
+      })
+      .from(embeddingTable)
+      .where(inArray(embeddingTable.id, [...ids]))
   }
 
   private getScopeCondition(scope?: EmbeddingSearchScope): SQL | undefined {

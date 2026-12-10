@@ -13,6 +13,7 @@ import {
 import { DocumentIndexSettings } from './sections/DocumentIndexSettings'
 import { DocumentJobsSection } from './sections/DocumentJobsSection'
 import { EtcSection } from './sections/EtcSection'
+import { LinkSuggestionsSection } from './sections/LinkSuggestionsSection'
 import { ChatModelsSubSection } from './sections/models/ChatModelsSubSection'
 import { EmbeddingModelsSubSection } from './sections/models/EmbeddingModelsSubSection'
 import { OpenSourceLicensesSection } from './sections/OpenSourceLicensesSection'
@@ -111,6 +112,7 @@ export function SearchPanel({ app, plugin }: PanelProps) {
         <h2 className="verbex-settings-header">{t('views.related.title')}</h2>
         <VerbexRelatedNotesSetting />
       </div>
+      <LinkSuggestionsSection />
       <SettingsAdvanced>
         <DocumentIndexSettings app={app} part="advanced" />
         <RAGAdvancedSettings app={app} plugin={plugin} />

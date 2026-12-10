@@ -22,6 +22,10 @@ export function configureLocalE5Gpu(value: App, directory?: string) {
   pluginDir = directory
 }
 
+export function isLocalE5GpuWorkerAlive(): boolean {
+  return worker !== undefined
+}
+
 export function disposeLocalE5Gpu() {
   generation++
   worker?.terminate()

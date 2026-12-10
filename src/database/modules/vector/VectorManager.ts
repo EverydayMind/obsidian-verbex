@@ -43,11 +43,22 @@ import { DatabaseErrorReporter, logDatabaseError } from '../../errorReporter'
 
 import {
   EmbeddingIndexSummary,
+  EmbeddingRowMeta,
   EmbeddingSearchMetadata,
   EmbeddingSearchScope,
+  EmbeddingTextRow,
   IndexedChunkMetadata,
   VectorRepository,
 } from './VectorRepository'
+
+export type IndexMutationEvent =
+  | { kind: 'all'; modelId: string }
+  | {
+      kind: 'paths'
+      modelId: string
+      phase: 'deleted' | 'inserted'
+      paths: readonly string[]
+    }
 
 const FILE_READ_CONCURRENCY = 8
 const COOPERATIVE_YIELD_EVERY = 8
@@ -279,7 +290,7 @@ export class VectorManager {
   // Notified whenever the embedding table is mutated (indexing, deletion,
   // clearing), so derived caches such as the BM25 index can be invalidated
   // regardless of which code path triggered the mutation
-  private indexMutationListeners: (() => void)[] = []
+  private indexMutationListeners: ((event: IndexMutationEvent) => void)[] = []
 
   private async requestSave() {
     return this.runSaveCallback(this.saveCallback)
@@ -345,7 +356,9 @@ export class VectorManager {
     this.vacuumCallback = callback
   }
 
-  subscribeToIndexMutations(listener: () => void): () => void {
+  subscribeToIndexMutations(
+    listener: (event: IndexMutationEvent) => void,
+  ): () => void {
     this.indexMutationListeners.push(listener)
     return () => {
       this.indexMutationListeners = this.indexMutationListeners.filter(
@@ -354,9 +367,9 @@ export class VectorManager {
     }
   }
 
-  private notifyIndexMutated() {
+  private notifyIndexMutated(event: IndexMutationEvent) {
     for (const listener of this.indexMutationListeners) {
-      listener()
+      listener(event)
     }
   }
 
@@ -457,6 +470,18 @@ export class VectorManager {
     return await this.repository.getVectorEmbeddingsByIds(ids, embeddingModel)
   }
 
+  async getEmbeddingRowMetaByPaths(
+    paths: readonly string[],
+  ): Promise<EmbeddingRowMeta[]> {
+    return await this.repository.getEmbeddingRowMetaByPaths(paths)
+  }
+
+  async getEmbeddingTextsByIds(
+    ids: readonly number[],
+  ): Promise<EmbeddingTextRow[]> {
+    return await this.repository.getEmbeddingTextsByIds(ids)
+  }
+
   /**
    * Updates the vault index. Returns true if the index changed
    * (files were re-indexed or stale vectors were deleted), so callers
@@ -549,6 +574,7 @@ export class VectorManager {
     })
     let filesToIndex: TFile[]
     let deletedStaleVectors = false
+    let deletedPaths: string[] = []
     if (options.reindexAll) {
       filesToIndex = await this.getFilesToIndex({
         embeddingModel: embeddingModel,
@@ -561,7 +587,7 @@ export class VectorManager {
       })
       throwIfIndexAborted(options.signal, isTimedOut())
       await this.repository.clearAllVectors(embeddingModel)
-      this.notifyIndexMutated()
+      this.notifyIndexMutated({ kind: 'all', modelId: embeddingModel.id })
       deletedStaleVectors = true
     } else if (options.dirtyMutations) {
       const dirtyPlan = await this.getFilesToIndexForMutations({
@@ -574,17 +600,23 @@ export class VectorManager {
       })
       throwIfIndexAborted(options.signal, isTimedOut())
       filesToIndex = dirtyPlan.filesToIndex
-      deletedStaleVectors = dirtyPlan.pathsToDelete.length > 0
+      deletedPaths = [...dirtyPlan.pathsToDelete]
+      deletedStaleVectors = deletedPaths.length > 0
       await this.repository.deleteVectorsForMultipleFiles(
-        dirtyPlan.pathsToDelete,
+        deletedPaths,
         embeddingModel,
       )
       if (filesToIndex.length > 0 || deletedStaleVectors) {
-        this.notifyIndexMutated()
+        this.notifyIndexMutated({
+          kind: 'paths',
+          modelId: embeddingModel.id,
+          phase: 'deleted',
+          paths: deletedPaths,
+        })
       }
     } else {
-      deletedStaleVectors =
-        await this.deleteVectorsForDeletedFiles(embeddingModel)
+      deletedPaths = await this.deleteVectorsForDeletedFiles(embeddingModel)
+      deletedStaleVectors = deletedPaths.length > 0
       throwIfIndexAborted(options.signal, isTimedOut())
       filesToIndex = await this.getFilesToIndex({
         embeddingModel: embeddingModel,
@@ -595,17 +627,34 @@ export class VectorManager {
         isTimedOut,
       })
       throwIfIndexAborted(options.signal, isTimedOut())
+      const pathsToReplace = filesToIndex.map((file) => file.path)
       await this.repository.deleteVectorsForMultipleFiles(
-        filesToIndex.map((file) => file.path),
+        pathsToReplace,
         embeddingModel,
       )
-      if (filesToIndex.length > 0) this.notifyIndexMutated()
+      if (pathsToReplace.length > 0) {
+        this.notifyIndexMutated({
+          kind: 'paths',
+          modelId: embeddingModel.id,
+          phase: 'deleted',
+          paths: pathsToReplace,
+        })
+      }
     }
 
     if (filesToIndex.length === 0) {
       let saved = true
       if (deletedStaleVectors) {
-        this.notifyIndexMutated()
+        this.notifyIndexMutated(
+          options.reindexAll
+            ? { kind: 'all', modelId: embeddingModel.id }
+            : {
+                kind: 'paths',
+                modelId: embeddingModel.id,
+                phase: 'deleted',
+                paths: deletedPaths,
+              },
+        )
         saved = await this.requestSave()
       }
       this.startupDiagnostics?.mark('embedding:index:plan', {
@@ -707,7 +756,12 @@ export class VectorManager {
       throw new Error('All files failed to process. Stopping indexing process.')
     }
     if (contentChunks.length === 0) {
-      this.notifyIndexMutated()
+      this.notifyIndexMutated({
+        kind: 'paths',
+        modelId: embeddingModel.id,
+        phase: 'inserted',
+        paths: [],
+      })
       const saved = await this.requestSave()
       onSummary?.({
         totalFiles: filesToIndex.length,
@@ -732,6 +786,7 @@ export class VectorManager {
       error: string
     }[] = []
     let indexingError: unknown = null
+    const insertedPaths = new Set<string>()
 
     // Batch chunks per embedding API call to reduce request overhead.
     const EMBEDDING_BATCH_SIZE = 32
@@ -899,6 +954,9 @@ export class VectorManager {
         } else {
           await this.repository.insertVectors(embeddingChunks)
         }
+        for (const chunk of embeddingChunks) {
+          insertedPaths.add(chunk.path)
+        }
         await yieldToMainThread()
       }
     } catch (error) {
@@ -925,7 +983,12 @@ export class VectorManager {
     } finally {
       // Vectors were deleted and/or inserted by this point, even when the
       // embedding loop was interrupted by an error
-      this.notifyIndexMutated()
+      this.notifyIndexMutated({
+        kind: 'paths',
+        modelId: embeddingModel.id,
+        phase: 'inserted',
+        paths: [...insertedPaths],
+      })
       const saved = await this.requestSave()
       onSummary?.({
         totalFiles: filesToIndex.length,
@@ -957,14 +1020,14 @@ export class VectorManager {
 
   async clearAllVectors(embeddingModel: EmbeddingModelClient) {
     await this.repository.clearAllVectors(embeddingModel)
-    this.notifyIndexMutated()
+    this.notifyIndexMutated({ kind: 'all', modelId: embeddingModel.id })
     await this.requestVacuum()
     await this.flushSave()
   }
 
   private async deleteVectorsForDeletedFiles(
     embeddingModel: EmbeddingModelClient,
-  ): Promise<boolean> {
+  ): Promise<string[]> {
     const indexedFilePaths =
       await this.repository.getIndexedFilePaths(embeddingModel)
     const eligibility = await Promise.all(
@@ -1000,13 +1063,19 @@ export class VectorManager {
       (path): path is string => path !== null,
     )
     if (deletedPaths.length === 0) {
-      return false
+      return []
     }
     await this.repository.deleteVectorsForMultipleFiles(
       deletedPaths,
       embeddingModel,
     )
-    return true
+    this.notifyIndexMutated({
+      kind: 'paths',
+      modelId: embeddingModel.id,
+      phase: 'deleted',
+      paths: [...deletedPaths],
+    })
+    return deletedPaths
   }
 
   private async getFilesToIndexForMutations({

@@ -17,19 +17,6 @@ export function all() {
   return L({ ko: `전체`, en: `all` })
 }
 
-export function unresolved(
-  p0: string | number,
-  p1: string | number,
-  p2: string | number,
-  p3: string | number,
-  p4: string | number,
-) {
-  return L({
-    ko: `범위: ${p0} — 없는 대상 ${p1}개, 링크 ${p2}개, 출발 노트 ${p3}개. 링크 색인이 없는 노트 ${p4}개.`,
-    en: `Scope: ${p0} — ${p1} missing targets, ${p2} links, ${p3} source notes. ${p4} notes have no link index.`,
-  })
-}
-
 export function row(
   p0: string | number,
   p1: string | number,

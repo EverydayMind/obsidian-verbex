@@ -230,6 +230,30 @@ export const ko = {
     ...ui12,
     ...ui14,
   },
+  linkSuggestions: {
+    commandName: '입력 중인 글과 비슷한 노트 링크 제안',
+    header: '“{text}” → 링크',
+    listboxLabel: '노트 링크 제안',
+    footerHint: 'Tab 링크로 바꾸기 · Alt+↑↓ 고르기 · Esc 닫기',
+    signals: {
+      title: '제목',
+      keyword: '키워드',
+      meaning: '의미',
+    },
+    notices: {
+      semanticPreparing: '의미 검색 준비 중 — 잠시 뒤 다시 부르면 포함',
+      remoteSent: '의미 검색은 {provider} 임베딩으로 보냅니다',
+      remoteBlockedPrivate:
+        'AI 비공개 노트여서 {provider} 임베딩으로 보내지 않았습니다',
+    },
+    errors: {
+      cannotLinkHere: '여기서는 링크를 만들 수 없음',
+      selectionInvalid: '한 줄 200자 이하로 선택하세요',
+      noQuery: '비슷한 노트를 찾을 글을 입력하거나 선택하세요',
+      noMatches: '비슷한 노트를 찾지 못했습니다',
+      forbiddenChars: '링크에 쓸 수 없는 문자가 있어 링크를 만들 수 없습니다',
+    },
+  },
   restoreActiveRunCommand: 'Verbex: 활성 실행 전체 복원',
   toolBudgetNotice:
     '도구 예산 때문에 {provider} 도구가 이번 요청에 실리지 않았습니다. 필요하면 채팅의 "도구"에서 고정하세요.',
@@ -1163,6 +1187,33 @@ export const ko = {
       title: '오픈소스 라이선스',
       desc: 'Verbex는 아래 오픈소스 프로젝트의 일부 또는 수정된 코드를 포함합니다. 저작권 및 MIT 라이선스 고지는 이 화면과 배포되는 플러그인 패키지에 함께 포함되어 있습니다.',
       source: '소스:',
+    },
+    linkSuggestions: {
+      title: '입력 중 노트 링크 제안',
+      commandHint: {
+        name: '의미가 비슷한 노트 찾기',
+        desc: "명령 '{command}'은(는) 제목이 맞지 않아도 키워드나 의미가 비슷한 노트를 보여 줍니다. 의미 검색은 검색 방식이 BM25 전용이 아닐 때 쓰며, 의미 색인이 준비되기 전에는 제목·키워드 결과만 나옵니다. 설정 › 단축키에서 이 명령에 단축키를 지정해 쓰세요.",
+      },
+      auto: {
+        name: '입력 중 자동 제안',
+        desc: '입력을 멈췄을 때 쓴 글이 노트 제목·별칭과 분명히 맞으면 링크 제안을 엽니다. 의미 검색은 로컬 임베딩일 때만 씁니다.',
+      },
+      delayMs: {
+        name: '멈춤 시간 (ms)',
+        desc: '입력이 멈춘 뒤 자동 제안을 확인할 때까지 기다리는 시간입니다 (300~3000ms).',
+      },
+      limit: {
+        name: '후보 수',
+        desc: '제안 창에 표시할 최대 노트 수입니다 (1~8).',
+      },
+      linkText: {
+        name: '링크 글',
+        desc: '링크를 넣을 때 방금 쓴 글을 별칭으로 유지할지, 대상 노트 이름을 쓸지 정합니다.',
+        options: {
+          typed: '쓴 글 유지',
+          title: '노트 이름',
+        },
+      },
     },
   },
   notices: {

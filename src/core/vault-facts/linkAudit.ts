@@ -6,6 +6,7 @@ import type {
 } from '../tools/localToolCommon'
 
 import { validateLinkAuditArgs } from './linkAuditArgs'
+import { unresolvedSummary } from './linkAuditSummaryText'
 import * as modelText from './linkAuditText'
 
 export function auditLinks(
@@ -20,9 +21,12 @@ export function auditLinks(
   const files = listedFiles(ctx, folder, 'md')
   const resolved = ctx.app.metadataCache.resolvedLinks ?? {}
   const unresolved = ctx.app.metadataCache.unresolvedLinks ?? {}
-  const unindexed = files.filter(
-    (f) => !Object.prototype.hasOwnProperty.call(resolved, f.path),
-  ).length
+  const indexed = files.filter(
+    (f) =>
+      Object.prototype.hasOwnProperty.call(resolved, f.path) ||
+      Object.prototype.hasOwnProperty.call(unresolved, f.path),
+  )
+  const unindexed = files.length - indexed.length
   const offset = (args.offset as number | undefined) ?? 0
   const limit = (args.limit as number | undefined) ?? 100
   let rows: string[]
@@ -54,8 +58,22 @@ export function auditLinks(
         .map(([target, n]) => ({ source: f.path, target, n })),
     )
     rows = entries.map((e) => modelText.row(e.source, e.target, e.n))
-    header = modelText.unresolved(
+    const cachedLinks = indexed.reduce(
+      (sum, f) =>
+        sum +
+        [
+          ...Object.values(resolved[f.path] ?? {}),
+          ...Object.values(unresolved[f.path] ?? {}),
+        ]
+          .filter((n) => n > 0)
+          .reduce((a, n) => a + n, 0),
+      0,
+    )
+    header = unresolvedSummary(
       folder ?? modelText.all(),
+      files.length,
+      indexed.length,
+      cachedLinks,
       new Set(entries.map((e) => e.target)).size,
       entries.reduce((n, e) => n + e.n, 0),
       new Set(entries.map((e) => e.source)).size,

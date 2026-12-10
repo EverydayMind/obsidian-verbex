@@ -235,6 +235,13 @@ const relatedNotesSchema = z.object({
   limit: z.number().int().min(1).max(50).catch(8),
 })
 
+const linkSuggestionsSchema = z.object({
+  auto: z.boolean().catch(false),
+  delayMs: z.number().int().min(300).max(3000).catch(700),
+  limit: z.number().int().min(1).max(8).catch(5),
+  linkText: z.enum(['typed', 'title']).catch('typed'),
+})
+
 const embeddingIndexStateSchema = z.discriminatedUnion('phase', [
   z.object({
     phase: z.literal('ready'),
@@ -362,6 +369,9 @@ export const verbexSettingsSchema = z.object({
       debug: verbexDebugSchema.catch(verbexDebugSchema.parse({})),
       privacy: verbexPrivacySchema.catch({ auditLogging: false }),
       relatedNotes: relatedNotesSchema.catch(relatedNotesSchema.parse({})),
+      linkSuggestions: linkSuggestionsSchema.catch(
+        linkSuggestionsSchema.parse({}),
+      ),
       cli: z
         .object({ searchEnabled: z.boolean().catch(false) })
         .catch({ searchEnabled: false }),
@@ -379,6 +389,7 @@ export const verbexSettingsSchema = z.object({
       debug: verbexDebugSchema.parse({}),
       privacy: { auditLogging: false },
       relatedNotes: relatedNotesSchema.parse({}),
+      linkSuggestions: linkSuggestionsSchema.parse({}),
       cli: { searchEnabled: false },
       conventions: { enabled: true, observed: true },
     }),

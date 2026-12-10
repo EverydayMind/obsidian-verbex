@@ -127,23 +127,23 @@ export function compatibilityOwnershipSource(
 /** A privacy entry that is unmet for this plugin and extension, with its fact. */
 export function privacyCompatibilityBlock(
   app: App,
-  plugin: { id: string },
+  plugin: { id: string; version: string },
   extension: string,
 ): { updateNote: string } | undefined {
-  const hit = compatibilityFindings(app).find(
-    (finding) =>
-      finding.pluginId === plugin.id &&
-      finding.feature === 'privacy' &&
-      finding.severity === 'required' &&
-      finding.extensions?.includes(extension),
+  const entries = activeCompatibilityTable().entries.filter(
+    (entry) =>
+      entry.pluginId === plugin.id &&
+      entry.feature === 'privacy' &&
+      entry.severity === 'required' &&
+      entry.extensions?.includes(extension),
   )
-  return hit
-    ? {
-        updateNote: updateRequiredFact(
-          compatibilityPluginName(app, plugin.id),
-          hit.required,
-          hit.installed,
-        ),
-      }
-    : undefined
+  return evaluateCompatibility({ entries }, [plugin])
+    .slice(0, 1)
+    .map((hit) => ({
+      updateNote: updateRequiredFact(
+        compatibilityPluginName(app, plugin.id),
+        hit.required,
+        hit.installed,
+      ),
+    }))[0]
 }

@@ -3,6 +3,7 @@ import { App, TFile } from 'obsidian'
 import { LexicalIndexRepository } from '../../context/LexicalIndex'
 import {
   EMBEDDING_FAILURE_NOTICE_DURATION_MS,
+  type IndexMutationEvent,
   VectorManager,
   classifyEmbeddingError,
   embeddingErrorUi,
@@ -54,6 +55,7 @@ import {
   extractMarkdownLinkReferences,
   resolveLinkedMarkdownFile,
 } from './linkedMarkdown'
+import { NoteVectorCache, type NoteVectorCacheStats } from './noteVectorCache'
 import {
   RELATED_VECTOR_QUERY_LIMIT,
   type RelatedCandidate,
@@ -168,6 +170,28 @@ function frontmatterReferenceValues(value: unknown, field: string): string[] {
   return []
 }
 
+export type VectorNoteScore = {
+  path: string
+  similarity: number
+}
+
+export type VectorNoteSearchSource =
+  | 'sql'
+  | 'cache'
+  | 'cache_loading'
+  | 'cache_retry_wait'
+  | 'cache_unavailable'
+
+export type VectorNoteSearchResult = {
+  notes: VectorNoteScore[]
+  elapsedMs: number
+  sqlMs: number
+  maxStepMs: number
+  failed: boolean
+  aborted: boolean
+  vectorSource: VectorNoteSearchSource
+}
+
 export type SemanticQueryOutcome =
   | 'vector'
   | 'no_vector_hits'
@@ -262,6 +286,8 @@ export class RAGEngine {
     modelId: string
     byPath: Map<string, Omit<SelectEmbedding, 'embedding'>[]>
   } | null = null
+  private noteVectorCache: NoteVectorCache | null = null
+  private readonly inputActivity?: { lastInputAt(): number | null }
   private unsubscribeFromIndexMutations: (() => void) | null = null
 
   constructor(
@@ -281,11 +307,13 @@ export class RAGEngine {
         ok: boolean
       }
     }) => void = () => {},
+    options?: { inputActivity?: { lastInputAt(): number | null } },
   ) {
     this.app = app
     this.settings = settings
     this.vectorManager = vectorManager
     this.lexicalIndex = lexicalIndex ?? null
+    this.inputActivity = options?.inputActivity
     this.embeddingModel = getEmbeddingModelClient({
       settings,
       embeddingModelId: getActiveEmbeddingModelId(settings),
@@ -295,8 +323,9 @@ export class RAGEngine {
     // paths that bypass this engine (e.g. settings UI calling
     // VectorManager.clearAllVectors or updateVaultIndex directly)
     this.unsubscribeFromIndexMutations =
-      vectorManager.subscribeToIndexMutations(() => {
+      vectorManager.subscribeToIndexMutations((event: IndexMutationEvent) => {
         this.invalidateIndexCaches()
+        this.noteVectorCache?.onIndexMutation(event)
       })
   }
 
@@ -305,6 +334,8 @@ export class RAGEngine {
     this.indexAbortController = null
     this.unsubscribeFromIndexMutations?.()
     this.unsubscribeFromIndexMutations = null
+    this.noteVectorCache?.invalidate()
+    this.noteVectorCache = null
     this.embeddingModel = null
     this.vectorManager = null
     this.queryEmbeddingCache.clear()
@@ -316,6 +347,10 @@ export class RAGEngine {
     this.semanticSearchReady = false
     this.semanticFailureUntil = 0
     this.lastSemanticFailureNoticeAt = 0
+  }
+
+  getNoteVectorCacheStats(): NoteVectorCacheStats | null {
+    return this.noteVectorCache?.getStats() ?? null
   }
 
   async cancelIndexing(): Promise<void> {
@@ -355,6 +390,8 @@ export class RAGEngine {
   }
 
   setSettings(settings: VerbexSettings) {
+    const prevModelId = this.embeddingModel?.id ?? null
+    const prevModelDim = this.embeddingModel?.dimension ?? null
     const resetFailure = embeddingSettingsChanged(this.settings, settings)
     const embeddingModelChanged =
       getActiveEmbeddingModelId(this.settings) !==
@@ -371,6 +408,9 @@ export class RAGEngine {
         settings.ragOptions.excludePatterns.join('\n') ||
       this.settings.ragOptions.includePatterns.join('\n') !==
         settings.ragOptions.includePatterns.join('\n')
+    const excludePathsChanged =
+      this.settings.verbex.search.excludePaths.join('\n') !==
+      settings.verbex.search.excludePaths.join('\n')
     this.settings = settings
     this.lexicalIndex?.setSettings(settings)
     if (resetFailure || this.semanticFailureUntil !== Infinity) {
@@ -381,6 +421,9 @@ export class RAGEngine {
       settings,
       embeddingModelId: getActiveEmbeddingModelId(settings),
     })
+    const activeModelOrDimChanged =
+      prevModelId !== (this.embeddingModel?.id ?? null) ||
+      prevModelDim !== (this.embeddingModel?.dimension ?? null)
     this.semanticSearchReady = isEmbeddingIndexReady(settings)
     if (embeddingModelChanged) {
       this.queryEmbeddingCache.clear()
@@ -390,6 +433,16 @@ export class RAGEngine {
     } else if (ragIndexOptionsChanged) {
       this.invalidateIndexCaches()
       this.markVaultIndexDirty()
+    }
+    if (
+      embeddingModelChanged ||
+      activeModelOrDimChanged ||
+      ragIndexOptionsChanged ||
+      excludePathsChanged ||
+      !settings.verbex.linkSuggestions.auto ||
+      settings.verbex.search.mode === 'bm25'
+    ) {
+      this.noteVectorCache?.invalidate()
     }
   }
 
@@ -1199,6 +1252,190 @@ export class RAGEngine {
     } catch (error) {
       if (isRelatedNotesAbort(error, input.signal)) return []
       throw error
+    }
+  }
+
+  private getOrCreateNoteVectorCache(): NoteVectorCache | null {
+    if (this.noteVectorCache) return this.noteVectorCache
+    if (!this.vectorManager) return null
+    const manager = this.vectorManager
+    this.noteVectorCache = new NoteVectorCache({
+      getEmbeddingRowMetaByPaths: (paths) =>
+        manager.getEmbeddingRowMetaByPaths(paths),
+      getEmbeddingTextsByIds: (ids) => manager.getEmbeddingTextsByIds(ids),
+      getMarkdownFilePaths: () =>
+        this.app.vault.getMarkdownFiles().map((file) => file.path),
+      getFileInfo: (path) => {
+        const file = this.app.vault.getFileByPath(path)
+        if (!file) return null
+        return { extension: file.extension, mtime: file.stat.mtime }
+      },
+      isEligible: (path) => {
+        const file = this.app.vault.getFileByPath(path)
+        if (!file) return false
+        return shouldIndexSource(file, this.settings, false, this.app)
+      },
+      getActiveModel: () =>
+        this.embeddingModel
+          ? {
+              id: this.embeddingModel.id,
+              dimension: this.embeddingModel.dimension,
+            }
+          : null,
+      getQueryEmbedding: (text, signal) => this.getQueryEmbedding(text, signal),
+      lastInputAt: this.inputActivity
+        ? () => this.inputActivity?.lastInputAt() ?? null
+        : undefined,
+    })
+    return this.noteVectorCache
+  }
+
+  /**
+   * Note-level vector similarity for inline link suggestions. In `auto` mode
+   * uses the in-memory quantized NoteVectorCache without vector SQL; in
+   * `command` mode queries vector metadata for Markdown notes only — never
+   * reads document source projections or hydrates chunk bodies. In `auto` mode
+   * failures stay local and never mutate shared semantic cooldowns or Notices.
+   */
+  async findVectorNotesForText(input: {
+    text: string
+    limit: number
+    signal?: AbortSignal
+    mode: 'auto' | 'command'
+  }): Promise<VectorNoteSearchResult> {
+    const startedAt = Date.now()
+    const text = input.text.trim()
+    const limit = Math.max(0, Math.floor(input.limit))
+    if (input.signal?.aborted) {
+      return {
+        notes: [],
+        elapsedMs: Date.now() - startedAt,
+        sqlMs: 0,
+        maxStepMs: 0,
+        failed: false,
+        aborted: true,
+        vectorSource:
+          input.mode === 'auto'
+            ? (this.noteVectorCache?.currentVectorSource() ?? 'cache_loading')
+            : 'sql',
+      }
+    }
+    if (!text || limit === 0 || !this.vectorManager || !this.embeddingModel) {
+      return {
+        notes: [],
+        elapsedMs: Date.now() - startedAt,
+        sqlMs: 0,
+        maxStepMs: 0,
+        failed: false,
+        aborted: false,
+        vectorSource: input.mode === 'auto' ? 'cache_unavailable' : 'sql',
+      }
+    }
+
+    if (input.mode === 'auto') {
+      const cache = this.getOrCreateNoteVectorCache()
+      if (!cache) {
+        return {
+          notes: [],
+          elapsedMs: Date.now() - startedAt,
+          sqlMs: 0,
+          maxStepMs: 0,
+          failed: false,
+          aborted: false,
+          vectorSource: 'cache_unavailable',
+        }
+      }
+      return await cache.query({
+        text,
+        limit,
+        minSimilarity: this.settings.ragOptions.minSimilarity,
+        signal: input.signal,
+      })
+    }
+
+    let sqlMs = 0
+    try {
+      const queryVector = await this.getQueryEmbedding(
+        text.slice(0, 12000),
+        input.signal,
+      )
+      throwIfRelatedNotesAborted(input.signal)
+      const sqlStartedAt = Date.now()
+      let rows: Awaited<
+        ReturnType<VectorManager['performSimilaritySearchMetadata']>
+      >
+      try {
+        rows = await this.vectorManager.performSimilaritySearchMetadata(
+          queryVector,
+          this.embeddingModel,
+          {
+            minSimilarity: this.settings.ragOptions.minSimilarity,
+            limit: Math.max(limit * 8, 400),
+          },
+        )
+      } finally {
+        sqlMs = Date.now() - sqlStartedAt
+      }
+      throwIfRelatedNotesAborted(input.signal)
+
+      const bestByPath = new Map<string, number>()
+      for (const row of rows) {
+        if (!row.path.toLowerCase().endsWith('.md')) continue
+        const file = this.app.vault.getFileByPath(row.path)
+        if (
+          !file ||
+          file.extension !== 'md' ||
+          !shouldIndexSource(file, this.settings, false, this.app) ||
+          file.stat.mtime !== row.mtime ||
+          row.model !== this.embeddingModel.id ||
+          row.dimension !== this.embeddingModel.dimension
+        ) {
+          continue
+        }
+        const prev = bestByPath.get(row.path)
+        if (prev === undefined || row.similarity > prev) {
+          bestByPath.set(row.path, row.similarity)
+        }
+      }
+
+      const notes = [...bestByPath.entries()]
+        .map(([path, similarity]) => ({ path, similarity }))
+        .sort(
+          (a, b) => b.similarity - a.similarity || a.path.localeCompare(b.path),
+        )
+        .slice(0, limit)
+
+      return {
+        notes,
+        elapsedMs: Date.now() - startedAt,
+        sqlMs,
+        maxStepMs: sqlMs,
+        failed: false,
+        aborted: false,
+        vectorSource: 'sql',
+      }
+    } catch (error) {
+      if (isRelatedNotesAbort(error, input.signal)) {
+        return {
+          notes: [],
+          elapsedMs: Date.now() - startedAt,
+          sqlMs,
+          maxStepMs: sqlMs,
+          failed: false,
+          aborted: true,
+          vectorSource: 'sql',
+        }
+      }
+      this.handleOptionalEmbeddingFailure(error)
+      return {
+        notes: [],
+        elapsedMs: Date.now() - startedAt,
+        sqlMs,
+        maxStepMs: sqlMs,
+        failed: true,
+        aborted: false,
+        vectorSource: 'sql',
+      }
     }
   }
 

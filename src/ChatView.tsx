@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ItemView, WorkspaceLeaf } from 'obsidian'
 import React from 'react'
-import { Root, createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
 
 import Chat, { ChatProps, ChatRef } from './components/chat-view/Chat'
 import { CHAT_VIEW_TYPE } from './constants'
@@ -23,6 +23,7 @@ import type {
   VerbexChatSubmissionOptions,
 } from './provider/contract'
 import { MentionableBlockData } from './types/mentionable'
+import { createPluginRoot } from './utils/react/pluginReactRoots'
 
 export class ChatView extends ItemView {
   private root: Root | null = null
@@ -62,7 +63,7 @@ export class ChatView extends ItemView {
 
   async render() {
     if (!this.root) {
-      this.root = createRoot(this.containerEl.children[1])
+      this.root = createPluginRoot(this.containerEl.children[1])
     }
 
     const warmUpProviders = shouldWarmUpProviders()

@@ -1,8 +1,9 @@
 import { App, Modal } from 'obsidian'
-import { Root, createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
 
 import { AppProvider } from '../../contexts/app-context'
 import { t } from '../../i18n'
+import { createPluginRoot } from '../../utils/react/pluginReactRoots'
 import { ChangeApproval } from '../../verbex/types'
 
 import { BatchRequest, VerbexBatchDiffReview } from './VerbexBatchDiffReview'
@@ -27,7 +28,7 @@ export class VerbexBatchDiffModal extends Modal {
     this.titleEl.setText(
       t('ui.VerbexBatchDiffModal.title', { p0: this.requests.length }),
     )
-    this.root = createRoot(this.contentEl)
+    this.root = createPluginRoot(this.contentEl)
     this.root.render(
       <AppProvider app={this.app}>
         <VerbexBatchDiffReview

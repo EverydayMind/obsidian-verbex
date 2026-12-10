@@ -236,6 +236,32 @@ export const en = {
     ...ui12,
     ...ui14,
   },
+  linkSuggestions: {
+    commandName: 'Suggest note link for typed text',
+    header: '“{text}” → link',
+    listboxLabel: 'Note link suggestions',
+    footerHint: 'Tab link · Alt+↑↓ choose · Esc close',
+    signals: {
+      title: 'Title',
+      keyword: 'Keyword',
+      meaning: 'Meaning',
+    },
+    notices: {
+      semanticPreparing:
+        'Preparing semantic search — run again shortly to include meaning matches.',
+      remoteSent: 'Semantic search sends text to {provider} embeddings.',
+      remoteBlockedPrivate:
+        'This note is AI-private; text was not sent to {provider} embeddings.',
+    },
+    errors: {
+      cannotLinkHere: 'Cannot create a link here.',
+      selectionInvalid: 'Select a single line of up to 200 characters.',
+      noQuery: 'Type a few words or select text to find matching notes.',
+      noMatches: 'No matching notes found.',
+      forbiddenChars:
+        'Cannot create a link because the text contains unsupported link characters.',
+    },
+  },
   restoreActiveRunCommand: 'Verbex: Restore all active run checkpoints',
   toolBudgetNotice:
     'Tools from {provider} were omitted due to the tool budget. Pin them in the chat Tools menu if needed.',
@@ -1170,6 +1196,33 @@ export const en = {
       title: 'Open-source licenses',
       desc: 'Verbex includes portions or adaptations from the open-source projects below. Their copyright and MIT license notices are included here and in the distributed plugin package.',
       source: 'Source:',
+    },
+    linkSuggestions: {
+      title: 'Inline note link suggestions',
+      commandHint: {
+        name: 'Find notes with similar meaning',
+        desc: "The command '{command}' also shows notes with similar keywords or meaning when no title matches. Meaning search runs only when the search mode is not BM25-only; until the semantic index is ready, only title and keyword matches appear. Assign the command a hotkey in Settings › Hotkeys.",
+      },
+      auto: {
+        name: 'Suggest links while typing',
+        desc: 'Show a link suggestion when you pause typing and the text clearly matches a note title or alias. Semantic search is used only with local embeddings.',
+      },
+      delayMs: {
+        name: 'Pause delay (ms)',
+        desc: 'Wait this long after typing stops before checking for automatic suggestions (300–3000 ms).',
+      },
+      limit: {
+        name: 'Maximum suggestions',
+        desc: 'Maximum number of note candidates shown in the suggestion popup (1–8).',
+      },
+      linkText: {
+        name: 'Link text',
+        desc: 'Choose whether the inserted link keeps your typed text as an alias or uses the note title.',
+        options: {
+          typed: 'Keep typed text',
+          title: 'Note title',
+        },
+      },
     },
   },
   notices: {

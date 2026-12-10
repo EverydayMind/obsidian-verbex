@@ -19,6 +19,7 @@ Desktop only. The interface and the agent follow the app language: Korean when O
 - **Search.** Keyword (BM25) search works out of the box. Embedding search is optional and can use a provider you configure.
 - **Tools from other plugins.** Companion plugins expose their tools to the agent after you approve them (see below). MCP servers are supported too.
 - **Inline writing.** Continue writing at the cursor or rewrite the selection from the command palette.
+- **Note links as you write.** A command, or an optional list that appears when you pause typing, suggests notes whose title, keywords or meaning match the words you just typed; Tab turns the words into a link. Turn it on in **Settings → Search → Inline note link suggestions**.
 
 ## Working with core plugins
 
@@ -116,7 +117,7 @@ A tool from another plugin is not visible to the model until you approve that pl
 
 ## Disclosures
 
-- **Network use.** Your request and the note content the agent selects are sent to the model provider you configure. Nothing is sent anywhere else by default, and there is no telemetry.
+- **Network use.** Your request and the note content the agent selects are sent to the model provider you configure. If you configure a remote embedding provider, the note text being indexed and the text you search with (the related notes text search and the note link suggestion command) are sent to it; the automatic link suggestion list uses local embeddings only. Nothing is sent anywhere else by default, and there is no telemetry.
 - **On-demand downloads.** If the files are not present in the plugin folder, Verbex downloads the PGlite database runtime from `unpkg.com` (the first time the embedding database is opened) and a tokenizer table from `tiktoken.pages.dev` (when it first counts tokens). The offline pack includes both.
 - **YouTube.** If you put a YouTube link in a message, the transcript is fetched from `youtube.com`.
 - **MCP servers.** If you configure MCP servers, Verbex starts the commands you entered and exchanges data with them.

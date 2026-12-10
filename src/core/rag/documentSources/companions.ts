@@ -3,7 +3,7 @@ import { App } from 'obsidian'
 import { VerbexSettings } from '../../../settings/schema/setting.types'
 
 import { documentQueue } from './extractionQueue'
-import { isDocumentPath, listIndexableSources } from './indexableSources'
+import { isDocumentPath, shouldIndexSource } from './indexableSources'
 
 type SearchItem = { path: string; title?: string; companionPaths?: string[] }
 /** Content identity groups files for display; imported notes remain searchable. */
@@ -13,11 +13,12 @@ export async function groupDocumentResults<T extends SearchItem>(
   results: T[],
 ): Promise<T[]> {
   if (!settings.verbex.search.documents.enabled) return results
-  const files = listIndexableSources(app, settings)
+  const files = app.vault.getFiles()
   const sourceGroups = new Map<string, string[]>()
   const hashes = new Map<string, string>()
   for (const file of files) {
     if (!isDocumentPath(file.path)) continue
+    if (!shouldIndexSource(file, settings, false, app)) continue
     const p = await documentQueue(app).store.read(file.path)
     if (
       p?.sourceSha256 &&
@@ -33,6 +34,7 @@ export async function groupDocumentResults<T extends SearchItem>(
   const imported = new Map<string, string>()
   for (const file of files) {
     if (!/\.(hwp|hwpx|pdf)\.md$/i.test(file.path)) continue
+    if (!shouldIndexSource(file, settings, false, app)) continue
     const original = file.path.slice(0, -3)
     if (!app.vault.getFileByPath(original)) continue
     const fm = app.metadataCache.getFileCache?.(file)?.frontmatter

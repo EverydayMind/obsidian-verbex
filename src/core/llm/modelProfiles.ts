@@ -1,6 +1,7 @@
 import { LLMProvider } from '../../types/provider.types'
 
 import { HYDROGEN_HAIKU_LUNA_PROFILES } from './modelProfilesHydrogenHaikuLuna'
+import { SOLAR_MINI_PROFILES } from './modelProfilesSolarMini'
 
 export type LocalizedText = {
   readonly ko: string
@@ -101,6 +102,7 @@ const NANO_SHARED: Omit<ModelProfile, 'id' | 'providerType' | 'model'> = {
 }
 
 export const MODEL_PROFILES: readonly ModelProfile[] = [
+  ...SOLAR_MINI_PROFILES,
   {
     id: 'openrouter:google/gemma-4-31b-it',
     providerType: 'openrouter',

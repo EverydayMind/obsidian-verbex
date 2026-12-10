@@ -9,7 +9,11 @@ import {
 import { EmbeddingModelClient } from '../../types/embedding'
 import { forwardRejection } from '../../utils/forwardRejection'
 
-import { disposeLocalE5Gpu, embedLocalE5Gpu } from './localE5Gpu'
+import {
+  disposeLocalE5Gpu,
+  embedLocalE5Gpu,
+  isLocalE5GpuWorkerAlive,
+} from './localE5Gpu'
 import { localE5CpuFiles, localE5RuntimeMissing } from './localE5Runtime'
 
 // The model reads only the first 512 tokens, and the bundled tokenizer
@@ -20,6 +24,8 @@ let directory: string | undefined
 let worker: ChildProcess | undefined
 let nextId = 0
 let gpuFailed = false
+let gpuValidated = false
+let cpuWarm = false
 let lastDevice: 'cpu' | 'webgpu' = 'cpu'
 let gpuValidation: Promise<void> | undefined
 const pending = new Map<
@@ -34,6 +40,8 @@ export function configureLocalE5(pluginDirectory: string) {
 export function disposeLocalE5() {
   disposeLocalE5Gpu()
   gpuFailed = false
+  gpuValidated = false
+  cpuWarm = false
   gpuValidation = undefined
   lastDevice = 'cpu'
   const previous = worker
@@ -70,13 +78,16 @@ function startWorker(): ChildProcess {
       if (!request) return
       pending.delete(message.id)
       if (message.error) request.reject(new Error(message.error))
-      else if (message.vectors) request.resolve(message.vectors)
-      else request.reject(new Error('Invalid local embedding response'))
+      else if (message.vectors) {
+        cpuWarm = true
+        request.resolve(message.vectors)
+      } else request.reject(new Error('Invalid local embedding response'))
     },
   )
   const fail = (error: Error) => {
     if (worker !== current) return
     worker = undefined
+    cpuWarm = false
     for (const request of pending.values()) request.reject(error)
     pending.clear()
   }
@@ -147,8 +158,10 @@ async function validateGpu(signal?: AbortSignal): Promise<void> {
         if (!Number.isFinite(dot) || !a || !b || dot / Math.sqrt(a * b) < 0.999)
           throw new Error('WebGPU output differs from CPU output')
       }
+      gpuValidated = true
     })()
     const tracked = check.catch((error) => {
+      gpuValidated = false
       if (gpuValidation === tracked) gpuValidation = undefined
       throw error
     })
@@ -163,6 +176,7 @@ export function getLocalE5Client(
   if (device !== lastDevice) {
     disposeLocalE5Gpu()
     gpuFailed = false
+    gpuValidated = false
     gpuValidation = undefined
     lastDevice = device
   }
@@ -193,6 +207,7 @@ export function getLocalE5Client(
       } catch (error) {
         if (signal?.aborted) throw error
         gpuFailed = true
+        gpuValidated = false
         gpuValidation = undefined
         disposeLocalE5Gpu()
         console.warn('Local E5 WebGPU unavailable; using CPU', error)
@@ -208,4 +223,21 @@ export function getLocalE5Client(
     getEmbeddings: (texts, options) =>
       request(texts, 'passage', options?.signal),
   }
+}
+
+export function isLocalE5Warm(device: 'cpu' | 'webgpu' = 'cpu'): boolean {
+  if (device === 'cpu') {
+    return cpuWarm && worker !== undefined
+  }
+  if (gpuFailed) {
+    return cpuWarm && worker !== undefined
+  }
+  return lastDevice === 'webgpu' && gpuValidated && isLocalE5GpuWorkerAlive()
+}
+
+export async function warmLocalE5(
+  device: 'cpu' | 'webgpu' = 'cpu',
+  signal?: AbortSignal,
+): Promise<void> {
+  await getLocalE5Client(device).getEmbedding('verbex', { signal })
 }

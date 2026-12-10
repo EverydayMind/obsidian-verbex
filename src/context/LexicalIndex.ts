@@ -551,30 +551,51 @@ export class LexicalIndexRepository {
     }
     // File identity outranks references to that name in previews/body text.
     // Only existing indexed candidates participate; exclusions still apply.
-    const allResults = this.bm25
-      .search(query)
-      .sort((a, b) => exactFile(b.index) - exactFile(a.index))
+    const hits = this.bm25.search(query)
+    let allResults = hits
+    if (hits.length >= 2) {
+      // Stable partition by exactFile (2, then 1, then 0): the same order the
+      // sort gave, with one exactFile call per hit instead of per comparison.
+      const exact: typeof hits = []
+      const named: typeof hits = []
+      const rest: typeof hits = []
+      for (const hit of hits) {
+        const rank = exactFile(hit.index)
+        if (rank === 2) exact.push(hit)
+        else if (rank === 1) named.push(hit)
+        else rest.push(hit)
+      }
+      allResults = [...exact, ...named, ...rest]
+    }
     const seenPaths = new Set<string>()
-    const results = allResults
-      .filter(({ index }) => {
-        const d = this.snapshot?.documents[index]
-        const path = d?.sourcePath ?? d?.path ?? ''
-        if (!matchesPathPrefix(path, options?.pathPrefix)) return false
-        if (isAiPrivatePath(path)) return false
-        const file = this.app.vault.getFileByPath?.(path)
-        if (file && hasExcludedType(this.app, file, this.settings)) return false
-        if (
-          d?.sourceKind === 'document' &&
-          (!file ||
-            !shouldIndexSource(file, this.settings, false, this.app) ||
-            file.stat.mtime !== d.mtime)
-        )
-          return false
-        if (seenPaths.has(path)) return false
-        seenPaths.add(path)
-        return true
-      })
-      .slice(0, max)
+    const accept = ({ index }: (typeof allResults)[number]): boolean => {
+      const d = this.snapshot?.documents[index]
+      const path = d?.sourcePath ?? d?.path ?? ''
+      if (!matchesPathPrefix(path, options?.pathPrefix)) return false
+      if (isAiPrivatePath(path)) return false
+      const file = this.app.vault.getFileByPath?.(path)
+      if (file && hasExcludedType(this.app, file, this.settings)) return false
+      if (
+        d?.sourceKind === 'document' &&
+        (!file ||
+          !shouldIndexSource(file, this.settings, false, this.app) ||
+          file.stat.mtime !== d.mtime)
+      )
+        return false
+      if (seenPaths.has(path)) return false
+      seenPaths.add(path)
+      return true
+    }
+    // Stop judging once `max` results are taken; any other `max` keeps the
+    // full filter-then-slice. The cut is before snippets and grouping.
+    let results: typeof allResults
+    if (Number.isInteger(max) && max >= 0) {
+      results = []
+      for (const candidate of allResults) {
+        if (results.length >= max) break
+        if (accept(candidate)) results.push(candidate)
+      }
+    } else results = allResults.filter(accept).slice(0, max)
     const maxScore = Math.max(0, ...results.map((result) => result.score))
     const resultsWithSnippets = await Promise.all(
       results.map(async ({ index, score }) => {

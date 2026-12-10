@@ -1,10 +1,11 @@
 import { App, PluginSettingTab } from 'obsidian'
-import { Root, createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
 
 import { SettingsTabRoot } from '../components/settings/SettingsTabRoot'
 import { SettingsProvider } from '../contexts/settings-context'
 import { refreshLocale } from '../i18n'
 import VerbexPlugin from '../main'
+import { createPluginRoot } from '../utils/react/pluginReactRoots'
 
 export class VerbexSettingTab extends PluginSettingTab {
   plugin: VerbexPlugin
@@ -30,7 +31,7 @@ export class VerbexSettingTab extends PluginSettingTab {
       console.error('[Verbex] Failed to refresh locale on display', e)
     }
 
-    this.root = createRoot(containerEl)
+    this.root = createPluginRoot(containerEl)
     this.root.render(
       <SettingsProvider
         settings={this.plugin.settings}

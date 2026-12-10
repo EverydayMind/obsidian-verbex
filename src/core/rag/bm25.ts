@@ -222,7 +222,11 @@ export class Bm25Index {
     }
 
     const queryTerms = [...new Set(tokenize(query))]
-    const scores = new Map<number, number>()
+    // Posting docs are integers in [0, docCount) (see the builders), so dense
+    // typed arrays replace the Map; `order` keeps first-touch order.
+    const scores = new Float64Array(docCount)
+    const seen = new Uint8Array(docCount)
+    const order: number[] = []
     for (const term of queryTerms) {
       const list = this.postings.get(term)
       if (!list) {
@@ -240,12 +244,17 @@ export class Bm25Index {
               : 1)
         const contribution =
           (idf * (tf * (Bm25Index.K1 + 1))) / (tf + Bm25Index.K1 * lengthNorm)
-        scores.set(doc, (scores.get(doc) ?? 0) + contribution)
+        if (!seen[doc]) {
+          seen[doc] = 1
+          order.push(doc)
+        }
+        scores[doc] = scores[doc] + contribution
       }
     }
 
     const results: Bm25SearchResult[] = []
-    for (const [index, score] of scores) {
+    for (const index of order) {
+      const score = scores[index]
       if (score > 0) {
         results.push({ index, score })
       }

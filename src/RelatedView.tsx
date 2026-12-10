@@ -1,12 +1,13 @@
 import { ItemView, WorkspaceLeaf } from 'obsidian'
 import React from 'react'
-import { Root, createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
 
 import { PaneErrorBoundary } from './components/common/PaneErrorBoundary'
 import { RelatedNotesView } from './components/related-view/RelatedNotesView'
 import { RELATED_VIEW_TYPE } from './constants'
 import { VERBEX_RELATED_ICON } from './icons'
 import VerbexPlugin from './main'
+import { createPluginRoot } from './utils/react/pluginReactRoots'
 
 export const RELATED_NOTES_MAX_COUNT = 10
 
@@ -34,7 +35,7 @@ export class VerbexRelatedNotesView extends ItemView {
 
   onOpen(): Promise<void> {
     if (!this.root) {
-      this.root = createRoot(this.containerEl.children[1])
+      this.root = createPluginRoot(this.containerEl.children[1])
     }
     this.root.render(
       <React.StrictMode>

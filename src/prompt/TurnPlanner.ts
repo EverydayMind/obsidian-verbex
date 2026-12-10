@@ -1,8 +1,8 @@
 import { TFile } from 'obsidian'
 
+import { isBareContinuation } from '../context/bareContinuation'
 import {
   extractUserRequest,
-  isSubstantiveUserText,
   lastSubstantiveUserText,
   requestMessageText,
 } from '../context/taskPinning'
@@ -97,10 +97,11 @@ export class TurnPlanner {
     const activeWorkflowItem = includedWorkflows[0] ?? null
     const activeWorkflow = activeWorkflowItem !== null
 
-    const bareContinuation =
-      !isFirstTurn &&
-      (input.isContinuationSignal === true ||
-        !isSubstantiveUserText(input.request))
+    const bareContinuation = isBareContinuation({
+      request: input.request,
+      isFirstTurn,
+      isContinuationSignal: input.isContinuationSignal,
+    })
     const workflowContinuation = activeWorkflow && bareContinuation
     const intentRequest = bareContinuation
       ? lastSubstantiveUserText(priorHistory, input.request)

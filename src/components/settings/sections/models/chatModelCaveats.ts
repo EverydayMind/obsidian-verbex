@@ -6,6 +6,22 @@ export function profileCaveatApplies(
   caveatId: string,
   draft: ChatModel,
 ): boolean {
+  if (caveatId === 'solar-mini-reasoning-off') {
+    if (!isOpenAiCompatibleChatModel(draft)) return false
+    if (draft.toolTurnReasoningEffort !== undefined)
+      return draft.toolTurnReasoningEffort === 'none'
+    const reasoning =
+      draft.providerType === 'openrouter'
+        ? draft.openRouterReasoning
+        : undefined
+    return !(
+      reasoning &&
+      reasoning.enabled !== false &&
+      (reasoning.enabled === true ||
+        reasoning.effort !== undefined ||
+        reasoning.maxTokens !== undefined)
+    )
+  }
   if (caveatId === 'qwen-low-ignored') {
     return (
       isOpenAiCompatibleChatModel(draft) &&
