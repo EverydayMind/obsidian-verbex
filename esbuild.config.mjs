@@ -73,7 +73,7 @@ for (const file of ['ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.j
 fs.copyFileSync('assets/local-embedding/ONNXRUNTIME-LICENSE', path.join(localEmbeddingDir, 'ONNXRUNTIME-LICENSE'))
 fs.copyFileSync('assets/local-embedding/NODE-LICENSE', path.join(localEmbeddingDir, 'NODE-LICENSE'))
 const nodeExecutable = fs.readFileSync('vendor/node-win-x64/node.exe')
-if (crypto.createHash('sha256').update(nodeExecutable).digest('hex') !== '58e74bf02fc5bbacc41dcb8bef089961cd5bddd37830b87784e4fc624d145d1f') throw new Error('Bundled Node.js checksum mismatch')
+if (crypto.createHash('sha256').update(nodeExecutable).digest('hex') !== '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e') throw new Error('Bundled Node.js checksum mismatch')
 fs.writeFileSync(path.join(localEmbeddingDir, 'node.exe'), nodeExecutable)
 const bundledModules = path.join(localEmbeddingDir, 'node_modules')
 const transformerDir = path.join(bundledModules, '@huggingface/transformers')

@@ -1,6 +1,6 @@
 {
   "name": "obsidian-verbex",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Vault-based workflow AI agent for Obsidian",
   "main": "main.js",
   "private": true,
@@ -32,7 +32,7 @@
     "typescript-eslint": "8.71.0"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.2.12",
+    "@electric-sql/pglite": "0.2.17",
     "@huggingface/transformers": "^4.3.2",
     "@lexical/clipboard": "^0.17.1",
     "@lexical/react": "^0.17.1",

@@ -6,6 +6,7 @@ import { BackgroundWorkScheduler } from '../../background/backgroundScheduler'
 
 import { documentQueue } from './extractionQueue'
 import { documentSettings, isDocumentPath } from './indexableSources'
+import { extractionSourcesKey } from './sourcesKey'
 
 type Host = {
   app: App
@@ -24,6 +25,8 @@ export const DOCUMENT_CHANGE_THROTTLE_MS = 120_000
 export type DocumentIndexingControl = {
   /** Schedule a sliced reconcile of the configured document scope. */
   requestReconcile(): void
+  /** After provider statuses change: reconcile if a document type's source changed. */
+  extractionSourcesChanged(): void
 }
 
 export function installDocumentIndexing(
@@ -35,6 +38,7 @@ export function installDocumentIndexing(
   const queue = documentQueue(host.app)
   queue.configure(host.settings)
   let disposed = false
+  let sources = extractionSourcesKey(host.app)
   let changeTimer: ReturnType<typeof runtimeTimers.setTimeout> | null = null
   let scheduledRestart = false
   let scheduledNotification = false
@@ -131,7 +135,15 @@ export function installDocumentIndexing(
     scheduler.cancel('document-extraction')
     queue.dispose()
   })
-  return { requestReconcile: () => reconcile() }
+  return {
+    requestReconcile: () => reconcile(),
+    extractionSourcesChanged: () => {
+      const next = extractionSourcesKey(host.app)
+      if (next === sources) return
+      sources = next
+      if (documentSettings(host.settings).enabled) reconcile()
+    },
+  }
 }
 
 export async function reconcileDocuments(

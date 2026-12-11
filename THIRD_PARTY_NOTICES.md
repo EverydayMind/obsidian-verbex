@@ -62,11 +62,12 @@ SOFTWARE.
   https://huggingface.co/Xenova/multilingual-e5-small, original
   https://huggingface.co/intfloat/multilingual-e5-small. The model directory
   contains the Microsoft UniLM MIT license and provenance.
-- Transformers.js 3.8.1: Apache-2.0, https://github.com/huggingface/transformers.js;
+- Transformers.js 4.3.2: Apache-2.0, https://github.com/huggingface/transformers.js;
   its complete license is bundled in `local-embedding/node_modules/@huggingface/transformers/LICENSE`.
-- ONNX Runtime 1.21.0: MIT, https://github.com/microsoft/onnxruntime;
+- ONNX Runtime (onnxruntime-node 1.30.0, onnxruntime-web
+  1.31.0-dev.20260914-8d85527a0): MIT, https://github.com/microsoft/onnxruntime;
   the complete license is bundled in `local-embedding/ONNXRUNTIME-LICENSE`.
 
-- Node.js 24.14.1 Windows x64 executable: https://nodejs.org/; full license
+- Node.js 24.24.0 Windows x64 executable: https://nodejs.org/; full license
   bundled as `local-embedding/NODE-LICENSE`. Official distribution checksum:
-  `58e74bf02fc5bbacc41dcb8bef089961cd5bddd37830b87784e4fc624d145d1f`.
+  `48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e`.

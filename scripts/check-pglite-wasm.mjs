@@ -13,7 +13,7 @@ export async function checkPgliteWasm() {
   const version = JSON.parse(
     fs.readFileSync(dir + '../package.json', 'utf8'),
   ).version
-  if (version !== '0.2.12') throw new Error(`Review PGlite upgrade: ${version}`)
+  if (version !== '0.2.17') throw new Error(`Review PGlite upgrade: ${version}`)
   const bytes = fs.readFileSync(dir + 'postgres.wasm')
   const main = dynamic(await WebAssembly.compile(bytes))
   const tar = zlib.gunzipSync(fs.readFileSync(dir + 'vector.tar.gz'))

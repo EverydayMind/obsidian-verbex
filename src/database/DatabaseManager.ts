@@ -26,7 +26,7 @@ import { VectorManager } from './modules/vector/VectorManager'
 import { waitForWorkerInitialization } from './waitForWorkerInitialization'
 
 // Must match the @electric-sql/pglite version in package.json
-const PGLITE_VERSION = '0.2.12'
+const PGLITE_VERSION = '0.2.17'
 // Runtime resources shipped alongside main.js (copied by esbuild.config.mjs)
 const PGLITE_RESOURCE_FILES = [
   'postgres.data',

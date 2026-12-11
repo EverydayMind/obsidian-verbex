@@ -2443,6 +2443,11 @@ export default class VerbexPlugin extends Plugin {
         }
       },
     )
+    this.register(
+      this.nativeProviderHost.onStatusesChanged(() =>
+        this.documentIndexing?.extractionSourcesChanged(),
+      ),
+    )
   }
 
   // Coalesce rapid file changes into a short-delay flush so the BM25 index is
