@@ -41,8 +41,8 @@ import {
 import { LargeDocumentCoordinator } from './core/large-document/LargeDocumentCoordinator'
 import {
   computeInputBudget,
-  computeOutputBudget,
   resolveContextWindow,
+  resolveOutputBudget,
 } from './core/llm/contextWindow'
 import { getChatModelClient } from './core/llm/manager'
 import { resolveChatModelId } from './core/llm/modelSelection'
@@ -79,7 +79,10 @@ import { StatusSnapshotService } from './status/StatusSnapshotService'
 import { ChatWorkflowContextItem } from './types/chat'
 import { RequestMessage } from './types/llm/request'
 import { Mentionable, MentionableFolder } from './types/mentionable'
-import type { InlineWritingInput } from './utils/chat/inlineWriting'
+import type {
+  InlineCompletion,
+  InlineWritingInput,
+} from './utils/chat/inlineWriting'
 import { formatBytes } from './utils/formatBytes'
 import { getNestedFiles } from './utils/obsidian'
 import type { StarterFolders } from './verbex/starterAssets'
@@ -300,8 +303,8 @@ export class VerbexController {
         const contextWindow = resolveContextWindow(model)
         const inputBudget = computeInputBudget(
           contextWindow,
-          computeOutputBudget(
-            contextWindow,
+          resolveOutputBudget(
+            model,
             settings.verbex.context.reservedOutputTokens,
           ),
         )
@@ -1015,7 +1018,7 @@ export class VerbexController {
   }
   async generateInlineCompletion(
     input: InlineWritingInput & { signal?: AbortSignal },
-  ): Promise<{ text: string; warnings: string[] }> {
+  ): Promise<InlineCompletion> {
     return generateInlineCompletion(this.settings, input)
   }
 

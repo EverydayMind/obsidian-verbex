@@ -7,12 +7,14 @@ export type InlinePromptOptions = {
   placeholder?: string
   initialValue?: string
   ctaText?: string
+  /** Submitting nothing resolves '' instead of null. */
+  allowEmpty?: boolean
 }
 
 /**
  * Minimal single-field prompt used by the inline editor commands to collect a
  * short instruction (e.g. "더 간결하게", "공손한 어조로"). Resolves the trimmed
- * value, or null when the user cancels or submits nothing. Cmd/Ctrl+Enter
+ * value, or null when the user cancels or submits nothing (see allowEmpty). Cmd/Ctrl+Enter
  * submits; Escape (handled by Obsidian) closes and cancels.
  */
 export class InlinePromptModal extends Modal {
@@ -66,7 +68,7 @@ export class InlinePromptModal extends Modal {
 
   private submit(): void {
     const trimmed = this.value.trim()
-    this.settle(trimmed.length > 0 ? trimmed : null)
+    this.settle(trimmed || (this.options.allowEmpty ? '' : null))
     this.close()
   }
 

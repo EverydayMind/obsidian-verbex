@@ -205,7 +205,15 @@ export async function runChatStep(
   const requestBase = {
     model: model.model,
     messages: wireMessages,
-    ...(input.maxTokens !== undefined ? { max_tokens: input.maxTokens } : {}),
+    // Some calls ask for a fixed output size; the model's own limit still holds.
+    ...(input.maxTokens !== undefined
+      ? {
+          max_tokens: Math.min(
+            input.maxTokens,
+            model.maxOutputTokens ?? input.maxTokens,
+          ),
+        }
+      : {}),
     ...(input.temperature !== undefined
       ? { temperature: input.temperature }
       : {}),

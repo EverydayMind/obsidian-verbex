@@ -1,7 +1,7 @@
-import { t } from '../../i18n'
 import { L } from '../../i18n/modelText'
 
 import type { ChatStepResult } from './chatStep'
+import { raiseLimitAdvice } from './outputLimitRaise'
 
 /** What a person reads when a response stopped at the output limit. */
 export function outputLimitNotice(
@@ -50,12 +50,9 @@ export function outputLimitNotice(
           en: 'Split the request by period, folder, or number of items.',
         }),
     // A larger request that failed may have passed the model's own maximum.
-    limit?.reserveCanGrow &&
+    limit?.raiseTo !== undefined &&
       limit.retry === 'none' &&
-      L({
-        ko: `자주 생기면 설정 › 고급의 "${t('settings.context.reservedOutputTokens.name')}" 값을 올리세요.`,
-        en: `If this happens often, raise "${t('settings.context.reservedOutputTokens.name')}" under Settings › Advanced.`,
-      }),
+      `${L({ ko: '자주 생기면', en: 'If this happens often,' })} ${raiseLimitAdvice(limit.raiseTo)}`,
   ]
   return [
     result.text.trim() && result.text,

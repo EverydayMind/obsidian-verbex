@@ -11,8 +11,8 @@ import { requiresContextToolCall } from './context/wholeDigestPolicy'
 import { chatMessageBudget } from './core/llm/budgetGate'
 import {
   computeInputBudget,
-  computeOutputBudget,
   resolveContextWindow,
+  resolveOutputBudget,
 } from './core/llm/contextWindow'
 import { resolveAgentModelLimits } from './core/llm/modelSelection'
 import {
@@ -44,8 +44,8 @@ export async function prepareAgentRequestPlan(
     input.request,
   )
   const contextWindow = resolveContextWindow(model)
-  const outputBudget = computeOutputBudget(
-    contextWindow,
+  const outputBudget = resolveOutputBudget(
+    model,
     runSettings.verbex.context.reservedOutputTokens,
   )
   const inputBudget = computeInputBudget(contextWindow, outputBudget)

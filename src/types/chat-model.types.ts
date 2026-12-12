@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { PromptLevel } from './prompt-level.types'
 
 export const EXTRA_INSTRUCTIONS_MAX_LENGTH = 4000
+export const MODEL_OUTPUT_TOKENS_MIN = 256
+export const MODEL_OUTPUT_TOKENS_MAX = 64_000
 
 export function normalizeExtraInstructions(value?: string): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -36,6 +38,15 @@ const baseChatModelSchema = z.object({
   // the built-in known-model table. undefined means "auto-detect from the table,
   // else fall back to the conservative default". See core/llm/contextWindow.ts.
   contextWindow: z.number().int().positive().optional(),
+  // Maximum output per response, including reasoning; blank uses the global reserve.
+  // Invalid overrides must not discard the entire chat model list.
+  maxOutputTokens: z
+    .number()
+    .int()
+    .min(MODEL_OUTPUT_TOKENS_MIN)
+    .max(MODEL_OUTPUT_TOKENS_MAX)
+    .optional()
+    .catch(undefined),
   // Timeout in seconds for the first-turn Skill/Workflow selection call.
   // undefined preserves the transport default timeout.
   selectionTimeoutSec: z.number().int().min(1).max(120).optional(),

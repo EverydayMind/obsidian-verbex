@@ -1,8 +1,8 @@
 import {
   DEFAULT_CONTEXT_WINDOW,
   computeInputBudget,
-  computeOutputBudget,
   resolveContextWindow,
+  resolveOutputBudget,
 } from '../core/llm/contextWindow'
 import { type ModelAlias, resolveChatModelId } from '../core/llm/modelSelection'
 import type { VerbexSettings } from '../settings/schema/setting.types'
@@ -21,8 +21,8 @@ export function modelInputBudget(
   model: ChatModel | undefined,
 ): number {
   const window = model ? resolveContextWindow(model) : DEFAULT_CONTEXT_WINDOW
-  const output = computeOutputBudget(
-    window,
+  const output = resolveOutputBudget(
+    model,
     settings.verbex.context.reservedOutputTokens,
   )
   return effectiveContextBudget(settings, computeInputBudget(window, output))

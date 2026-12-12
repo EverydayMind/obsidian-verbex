@@ -1,9 +1,6 @@
 import { ReactNode } from 'react'
 
-import {
-  computeOutputBudget,
-  resolveContextWindow,
-} from '../../../../core/llm/contextWindow'
+import { resolveOutputBudget } from '../../../../core/llm/contextWindow'
 import {
   ModelProfile,
   ModelProfileFieldKey,
@@ -28,6 +25,7 @@ const FIELD_ORDER: readonly ModelProfileFieldKey[] = [
   'selectionTimeoutSec',
   'openRouterProviderOrder',
   'openRouterAllowFallbacks',
+  'maxOutputTokens',
   'contextWindow',
   'extraInstructions',
 ]
@@ -164,13 +162,17 @@ function buildFieldRow(
         reason,
       }
     }
+    case 'maxOutputTokens':
     case 'contextWindow': {
-      const spec = rec.contextWindow
+      const spec = rec[key]
       if (!spec) return null
-      const cur = draft.contextWindow
+      const cur = draft[key]
       return {
         key,
-        label: t('settings.chatModels.contextWindowField.name'),
+        label:
+          key === 'contextWindow'
+            ? t('settings.chatModels.contextWindowField.name')
+            : t('settings.chatModels.maxOutputTokensField.name'),
         currentText: cur !== undefined ? cur.toLocaleString() : formatUnset(),
         recommendedText: isUnset(spec)
           ? formatUnset()
@@ -240,11 +242,8 @@ export function ModelRecommendedSettingsCard({
     recMaxTokensSpec && !isUnset(recMaxTokensSpec)
       ? recMaxTokensSpec.value
       : undefined
-  const effectiveContextWindow =
-    draft.contextWindow ??
-    resolveContextWindow({ ...draft, contextWindow: undefined })
-  const outputBudget = computeOutputBudget(
-    effectiveContextWindow,
+  const outputBudget = resolveOutputBudget(
+    draft,
     settings.verbex.context.reservedOutputTokens,
   )
   const exceedsOutputBudget =

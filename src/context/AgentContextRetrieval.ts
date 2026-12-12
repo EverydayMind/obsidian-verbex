@@ -2,8 +2,8 @@ import type { TFile } from 'obsidian'
 
 import {
   computeInputBudget,
-  computeOutputBudget,
   resolveContextWindow,
+  resolveOutputBudget,
 } from '../core/llm/contextWindow'
 import { getChatModelClient } from '../core/llm/manager'
 import { resolveChatModelId } from '../core/llm/modelSelection'
@@ -44,8 +44,8 @@ export class AgentContextRetrieval {
           settings: this.getSettings(),
         })
         const contextWindow = resolveContextWindow(model)
-        const outputBudget = computeOutputBudget(
-          contextWindow,
+        const outputBudget = resolveOutputBudget(
+          model,
           this.getSettings().verbex.context.reservedOutputTokens,
         )
         resolvedBudget = effectiveContextBudget(

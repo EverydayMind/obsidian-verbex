@@ -1,16 +1,11 @@
-import type { DiagnosticFormFields } from '../../../../core/llm/modelDiagnostics'
-import {
-  ModelProfile,
-  RecommendedField,
-} from '../../../../core/llm/modelProfiles'
 import {
   OpenAIApiMode,
   resolveOpenAIApiMode,
 } from '../../../../core/llm/openAIRequestPolicy'
-import { Locale } from '../../../../i18n'
 import {
   ChatModel,
-  EXTRA_INSTRUCTIONS_MAX_LENGTH,
+  MODEL_OUTPUT_TOKENS_MAX,
+  MODEL_OUTPUT_TOKENS_MIN,
   OpenRouterReasoningEffort,
   normalizeExtraInstructions,
   normalizeOpenRouterProvider,
@@ -66,6 +61,7 @@ export type ChatModelSettingsFormState = {
   openRouterReasoningEffort: OpenRouterReasoningEffortSetting
   openRouterReasoningEnabled: TriStateSetting
   selectionTimeoutSec: string
+  maxOutputTokens: string
   contextWindow: string
   promptLevel: string
   extraInstructions: string
@@ -148,6 +144,8 @@ export function createInitialFormState(
       model.selectionTimeoutSec !== undefined
         ? String(model.selectionTimeoutSec)
         : '',
+    maxOutputTokens:
+      model.maxOutputTokens !== undefined ? String(model.maxOutputTokens) : '',
     contextWindow:
       model.contextWindow !== undefined ? String(model.contextWindow) : '',
     promptLevel: String(model.promptLevel ?? PromptLevel.Default),
@@ -155,7 +153,7 @@ export function createInitialFormState(
   }
 }
 
-function parseIntInRange(
+export function parseIntInRange(
   raw: string,
   min: number,
   max?: number,
@@ -195,6 +193,11 @@ export function buildDraftChatModel(
         ? undefined
         : form.supportsTools === 'true',
     contextWindow: parsedContextWindow,
+    maxOutputTokens: parseIntInRange(
+      form.maxOutputTokens,
+      MODEL_OUTPUT_TOKENS_MIN,
+      MODEL_OUTPUT_TOKENS_MAX,
+    ),
     selectionTimeoutSec: parsedSelectionTimeoutSec,
     promptLevel: Number(form.promptLevel),
     extraInstructions: normalizedExtraInstructions,
@@ -246,107 +249,4 @@ export function buildDraftChatModel(
         }
       : {}),
   } as ChatModel
-}
-
-function isUnsetField<T>(
-  field: RecommendedField<T>,
-): field is { readonly unset: true } {
-  return 'unset' in field && field.unset
-}
-
-export type ApplyRecommendedResult = {
-  nextForm: ChatModelSettingsFormState
-  extraInstructionsOverflow: boolean
-}
-
-export function applyRecommendedFieldsToForm(
-  form: ChatModelSettingsFormState,
-  rec: DiagnosticFormFields,
-  locale: Locale,
-): ApplyRecommendedResult {
-  const next: ChatModelSettingsFormState = { ...form }
-  let extraInstructionsOverflow = false
-
-  if (rec.supportsTools) {
-    next.supportsTools = isUnsetField(rec.supportsTools)
-      ? 'inherit'
-      : rec.supportsTools.value
-        ? 'true'
-        : 'false'
-  }
-  if (rec.toolTurnReasoningEffort) {
-    next.toolTurnReasoningEffort = isUnsetField(rec.toolTurnReasoningEffort)
-      ? 'unset'
-      : rec.toolTurnReasoningEffort.value
-  }
-  if (rec.selectionReasoningEffort) {
-    next.selectionReasoningEffort = isUnsetField(rec.selectionReasoningEffort)
-      ? 'unset'
-      : rec.selectionReasoningEffort.value
-  }
-  if (rec.selectionTimeoutSec) {
-    next.selectionTimeoutSec = isUnsetField(rec.selectionTimeoutSec)
-      ? ''
-      : String(rec.selectionTimeoutSec.value)
-  }
-  if (rec.openRouterProviderOrder) {
-    next.openRouterOrder = isUnsetField(rec.openRouterProviderOrder)
-      ? ''
-      : rec.openRouterProviderOrder.value.join(', ')
-  }
-  if (rec.openRouterAllowFallbacks) {
-    next.openRouterAllowFallbacks = isUnsetField(rec.openRouterAllowFallbacks)
-      ? 'unset'
-      : rec.openRouterAllowFallbacks.value
-        ? 'true'
-        : 'false'
-  }
-  if (rec.openRouterReasoningMaxTokens) {
-    next.openRouterReasoningMaxTokens = isUnsetField(
-      rec.openRouterReasoningMaxTokens,
-    )
-      ? ''
-      : String(rec.openRouterReasoningMaxTokens.value)
-  }
-  if (rec.contextWindow) {
-    if (isUnsetField(rec.contextWindow)) {
-      next.contextWindow = ''
-    } else {
-      const currentWindow = parseIntInRange(form.contextWindow, 1)
-      if (
-        currentWindow === undefined ||
-        currentWindow < rec.contextWindow.value
-      ) {
-        next.contextWindow = String(rec.contextWindow.value)
-      }
-    }
-  }
-  if (rec.extraInstructions) {
-    if (isUnsetField(rec.extraInstructions)) {
-      next.extraInstructions = ''
-    } else {
-      const recText = rec.extraInstructions.value[locale].trim()
-      const currentTrimmed = form.extraInstructions.trim()
-      if (currentTrimmed === '') {
-        next.extraInstructions = recText
-      } else if (!form.extraInstructions.includes(recText)) {
-        const combined = `${currentTrimmed}\n\n${recText}`
-        if (combined.length > EXTRA_INSTRUCTIONS_MAX_LENGTH) {
-          extraInstructionsOverflow = true
-        } else {
-          next.extraInstructions = combined
-        }
-      }
-    }
-  }
-
-  return { nextForm: next, extraInstructionsOverflow }
-}
-
-export function applyRecommendedProfileToForm(
-  form: ChatModelSettingsFormState,
-  profile: ModelProfile,
-  locale: Locale,
-): ApplyRecommendedResult {
-  return applyRecommendedFieldsToForm(form, profile.recommended, locale)
 }

@@ -1,3 +1,4 @@
+import { resolveOutputBudget } from '../../../../core/llm/contextWindow'
 import { ModelProfile } from '../../../../core/llm/modelProfiles'
 import { Locale, getCurrentLocale, t } from '../../../../i18n'
 import { VerbexSettings } from '../../../../settings/schema/setting.types'
@@ -17,6 +18,22 @@ export function evaluateChatModelWarnings(
   locale: Locale = getCurrentLocale(),
 ): ChatModelWarning[] {
   const warnings: ChatModelWarning[] = []
+  const outputBudget = resolveOutputBudget(
+    draft,
+    settings.verbex.context.reservedOutputTokens,
+  )
+  if (
+    draft.maxOutputTokens !== undefined &&
+    outputBudget < draft.maxOutputTokens
+  ) {
+    warnings.push({
+      id: 'max-output-tokens-capped',
+      message: t(
+        'settings.chatModels.recommendedProfile.warnings.maxOutputTokensCapped',
+        { outputBudget: outputBudget.toLocaleString() },
+      ),
+    })
+  }
 
   if (draft.providerType === 'openrouter') {
     const reasoning = draft.openRouterReasoning

@@ -3,8 +3,8 @@ import { useState } from 'react'
 
 import { PROVIDER_TYPES_INFO } from '../../../../constants'
 import {
-  computeOutputBudget,
   resolveContextWindow,
+  resolveOutputBudget,
 } from '../../../../core/llm/contextWindow'
 import type { DiagnosticFormFields } from '../../../../core/llm/modelDiagnostics'
 import { lookupModelProfile } from '../../../../core/llm/modelProfiles'
@@ -14,6 +14,8 @@ import VerbexPlugin from '../../../../main'
 import {
   ChatModel,
   EXTRA_INSTRUCTIONS_MAX_LENGTH,
+  MODEL_OUTPUT_TOKENS_MAX,
+  MODEL_OUTPUT_TOKENS_MIN,
   chatModelSchema,
   normalizeExtraInstructions,
 } from '../../../../types/chat-model.types'
@@ -26,14 +28,16 @@ import { ObsidianTextInput } from '../../../common/ObsidianTextInput'
 import { ReactModal } from '../../../common/ReactModal'
 
 import {
+  applyRecommendedFieldsToForm,
+  applyRecommendedProfileToForm,
+} from './chatModelRecommendedFields'
+import {
   ChatModelSettingsFormState,
   OPENROUTER_REASONING_EFFORT_VALUES,
   OpenRouterReasoningEffortSetting,
   REASONING_EFFORT_VALUES,
   ToolTurnReasoningEffortSetting,
   TriStateSetting,
-  applyRecommendedFieldsToForm,
-  applyRecommendedProfileToForm,
   buildDraftChatModel,
   createInitialFormState,
   isOpenAiCompatibleChatModel,
@@ -187,14 +191,27 @@ function ChatModelSettingsComponent({
     }
 
     const trimmedContextWindow = form.contextWindow.trim()
-    let parsedContextWindow: number | undefined
     if (trimmedContextWindow !== '') {
       const value = Number(trimmedContextWindow)
       if (!Number.isInteger(value) || value <= 0) {
         new Notice(t('settings.chatModels.errorsDetails.contextWindowInvalid'))
         return
       }
-      parsedContextWindow = value
+    }
+
+    if (
+      form.maxOutputTokens.trim() &&
+      (!Number.isInteger(Number(form.maxOutputTokens)) ||
+        Number(form.maxOutputTokens) < MODEL_OUTPUT_TOKENS_MIN ||
+        Number(form.maxOutputTokens) > MODEL_OUTPUT_TOKENS_MAX)
+    ) {
+      new Notice(
+        t('settings.chatModels.errorsDetails.maxOutputTokensInvalid', {
+          min: MODEL_OUTPUT_TOKENS_MIN,
+          max: MODEL_OUTPUT_TOKENS_MAX,
+        }),
+      )
+      return
     }
 
     if (isOpenRouter) {
@@ -209,9 +226,8 @@ function ChatModelSettingsComponent({
           )
           return
         }
-        const effectiveContextWindow = parsedContextWindow ?? autoContextWindow
-        const outputBudget = computeOutputBudget(
-          effectiveContextWindow,
+        const outputBudget = resolveOutputBudget(
+          buildDraftChatModel(model, form),
           plugin.settings.verbex.context.reservedOutputTokens,
         )
         if (value >= outputBudget) {
@@ -596,6 +612,26 @@ function ChatModelSettingsComponent({
           type="number"
           placeholder={`${t('settings.context.currentNoteModeOptions.auto')} (${autoContextWindow})`}
           onChange={(value: string) => updateField('contextWindow', value)}
+        />
+      </ObsidianSetting>
+
+      <ObsidianSetting
+        name={t('settings.chatModels.maxOutputTokensField.name')}
+        desc={t('settings.chatModels.maxOutputTokensField.desc')}
+      >
+        <ObsidianTextInput
+          value={form.maxOutputTokens}
+          type="number"
+          placeholder={t(
+            'settings.chatModels.maxOutputTokensField.placeholder',
+            {
+              value: resolveOutputBudget(
+                { ...draft, maxOutputTokens: undefined },
+                plugin.settings.verbex.context.reservedOutputTokens,
+              ).toLocaleString(),
+            },
+          )}
+          onChange={(value: string) => updateField('maxOutputTokens', value)}
         />
       </ObsidianSetting>
 

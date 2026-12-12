@@ -86,6 +86,21 @@ export function computeOutputBudget(
 }
 
 /**
+ * The most tokens one response of this model may use: its own limit when set,
+ * else the global reserve, and never more than its window share. Every budget of
+ * a request must come from here so the input and output sides agree.
+ */
+export function resolveOutputBudget(
+  model: ChatModel | undefined,
+  globalReserve: number,
+): number {
+  return computeOutputBudget(
+    model ? resolveContextWindow(model) : DEFAULT_CONTEXT_WINDOW,
+    model?.maxOutputTokens ?? globalReserve,
+  )
+}
+
+/**
  * Slice packing (batch runner §3.6). The arithmetic target below is only the
  * initial goal; the packer's final gate is the token estimate of the fully
  * rendered request. `fillRatio` leaves headroom for the context packet and a

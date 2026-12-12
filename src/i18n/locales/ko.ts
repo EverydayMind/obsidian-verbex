@@ -583,6 +583,11 @@ export const ko = {
         name: '콘텍스트 윈도우 (토큰 개수)',
         desc: '모델이 한 번에 입력받아 출력할 수 있는 최대 토큰 한도입니다. 이 크기를 넘어가는 대용량 파일은 일괄 로딩하지 않고 자동으로 map-reduce 분석을 거치도록 설계되어 있습니다. 비워두면 자동 인식값(현재 {autoVal})이 지정됩니다.',
       },
+      maxOutputTokensField: {
+        name: '최대 출력 토큰',
+        desc: '이 모델이 한 번에 쓸 수 있는 출력의 최대 토큰 수입니다. 추론에 쓰는 토큰도 들어갑니다. 비워 두면 설정 › 고급의 "모델 출력용 예약 토큰"을 따릅니다. 이만큼은 입력에서 빼 두며, 콘텍스트 윈도우의 4분의 1을 넘지 않습니다. 모델이 낼 수 있는 최대 출력보다 크게 잡으면 요청이 거절될 수 있습니다.',
+        placeholder: '기본값 ({value})',
+      },
       toolTurnReasoningEffortField: {
         name: '도구 호출 턴 추론 수준',
         desc: '선택한 API의 도구 턴에 적용되며 미설정은 모델 기본값을 따릅니다. GPT-6 Luna/Sol의 Chat Completions 도구는 명시 none이 필요하며 추론을 유지하려면 Responses를 선택하세요. Astra/6.1 Sol의 도구는 Responses가 필수이고 none은 지원하지 않습니다.',
@@ -663,6 +668,8 @@ export const ko = {
         high: 'high',
       },
       errorsDetails: {
+        maxOutputTokensInvalid:
+          '최대 출력 토큰은 {min}~{max} 사이의 정수여야 합니다.',
         supportsToolsInvalid:
           '도구 활성화 설정은 상속(inherit), 사용(enabled), 미사용(disabled) 중 하나여야 합니다.',
         toolTurnReasoningEffortInvalid:
@@ -699,7 +706,7 @@ export const ko = {
         noProfileGuide:
           '기본 설정으로 시작한 뒤 필요하면 도구 호출 확인과 추론 설정을 조정하세요.',
         outputBudgetNotice:
-          '권장 추론 길이 상한({recommended} 토큰)이 현재 출력 상한({outputBudget} 토큰) 이상입니다. 문맥 예산의 "모델 출력용 예약 토큰"을 높이지 않으면 저장할 수 없습니다.',
+          '권장 추론 길이 상한({recommended} 토큰)이 현재 출력 상한({outputBudget} 토큰) 이상입니다. 이 모델의 "최대 출력 토큰"을 높이지 않으면 저장할 수 없습니다.',
         extraInstructionsOverflow:
           '기존 추가 지침에 권장 문구를 덧붙이면 {max}자를 넘어 덧붙이지 않았습니다.',
         evidenceLine: '근거: {summary} (확인일: {checkedAt})',
@@ -710,6 +717,8 @@ export const ko = {
         addHintDefault:
           '이 모델은 기본 설정 그대로 쓰는 것을 권장합니다. 모델 설정에서 근거와 알려진 약점을 볼 수 있습니다.',
         warnings: {
+          maxOutputTokensCapped:
+            '최대 출력 토큰은 콘텍스트 윈도우의 4분의 1인 {outputBudget} 토큰까지만 적용됩니다.',
           reasoningSuppressed:
             '도구 턴에는 추론 노력이 쓰이고 추론 객체는 보내지 않습니다.',
           reasoningMaxAndEffort:
@@ -1047,7 +1056,7 @@ export const ko = {
       },
       reservedOutputTokens: {
         name: '모델 출력용 예약 토큰',
-        desc: '모델이 한 번에 쓸 수 있는 출력의 최대 토큰 수입니다. 추론에 쓰는 토큰도 여기에 들어갑니다. 답이 비거나 중간에 잘리면 값을 올리세요(예: 32000). 이만큼은 입력에서 빼 두며, 모델 문맥 창의 4분의 1을 넘지 않습니다. 모델이 낼 수 있는 최대 출력보다 크게 잡으면 요청이 거절될 수 있습니다.',
+        desc: '모델이 한 번에 쓸 수 있는 출력의 최대 토큰 수입니다. 모델 설정에서 "최대 출력 토큰"을 정하지 않은 모든 모델에 적용됩니다. 추론에 쓰는 토큰도 여기에 들어갑니다. 이만큼은 입력에서 빼 두며, 모델 문맥 창의 4분의 1을 넘지 않습니다. 한 모델의 답만 비거나 잘리면 이 값 대신 그 모델의 "최대 출력 토큰"을 올리세요.',
       },
       mapReduceChunkRatio: {
         name: '분할 요약 분량 배율',

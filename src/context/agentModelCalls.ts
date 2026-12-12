@@ -1,11 +1,14 @@
 import { gatedChatStep } from '../core/llm/budgetGate'
+import { t } from '../i18n'
 import { L } from '../i18n/modelText'
 import type { DisclosureContext } from '../security/promptInjectionBoundary'
 import type { VerbexSettings } from '../settings/schema/setting.types'
 import type { ConnectorDisclosure } from '../types/llm/request'
 import {
+  InlineCompletion,
   InlineWritingInput,
   buildInlineMessages,
+  inlineStopReason,
   sanitizeInlineOutput,
 } from '../utils/chat/inlineWriting'
 
@@ -23,7 +26,7 @@ import { relevanceSystemPrompt } from './relevanceSystemPrompt'
 export async function generateInlineCompletion(
   settings: VerbexSettings,
   input: InlineWritingInput & { signal?: AbortSignal },
-): Promise<{ text: string; warnings: string[] }> {
+): Promise<InlineCompletion> {
   const result = await gatedChatStep({
     settings,
     alias: 'default',
@@ -31,11 +34,26 @@ export async function generateInlineCompletion(
     temperature: input.mode === 'continue' ? 0.6 : 0.3,
     ...(input.signal ? { options: { signal: input.signal } } : {}),
   })
+  const text = sanitizeInlineOutput(result.text, {
+    preserveLeading: input.mode === 'continue',
+  })
+  const stopped = inlineStopReason(result.finishReason)
+  if (!stopped) return { text, warnings: result.warnings }
+  // A rewrite replaces the selection, so a missing end would delete the
+  // reader's text. A cut continuation only adds: it is kept and reported. Any
+  // other early end (a filter, a loop, an error) leaves nothing worth keeping.
+  const cut = result.finishReason === 'length'
+  if (input.mode === 'rewrite') {
+    const advice = cut ? ` ${t('ui.main.inlineSelectShorter')}` : ''
+    throw new Error(
+      `${stopped} ${t('ui.main.inlineSelectionUnchanged')}${advice}`,
+    )
+  }
+  if (!cut || !text) throw new Error(stopped)
   return {
-    text: sanitizeInlineOutput(result.text, {
-      preserveLeading: input.mode === 'continue',
-    }),
+    text,
     warnings: result.warnings,
+    notice: `${stopped} ${t('ui.main.inlineKeptPartial')}`,
   }
 }
 

@@ -430,7 +430,7 @@ export class AgentRunExecution {
       const withOutputLimitRetry = createOutputLimitRetry({
         route: coverageFinalNoticeRoute,
         contextWindow: resolveContextWindow(model),
-        configuredReserve: runSettings.verbex.context.reservedOutputTokens,
+        modelLimit: model.maxOutputTokens,
         assertActive: () => assertWorkActive(input.signal),
         onStart: (maxTokens) =>
           input.onStatusChange?.({ type: 'output_limit_retry', maxTokens }),

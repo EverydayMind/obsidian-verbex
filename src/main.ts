@@ -22,10 +22,8 @@ import { VerbexBatchDiffModal } from './components/diff-view/VerbexBatchDiffModa
 import { VerbexDiffModal } from './components/diff-view/VerbexDiffModal'
 import { CheckpointRunsModal } from './components/modals/CheckpointRunsModal'
 import { requestCommitApproval } from './components/modals/CommitApprovalModal'
-import { ConfirmModal } from './components/modals/ConfirmModal'
 import { requestDocumentJobBodyChoice } from './components/modals/DocumentJobBodyChoiceModal'
 import { ErrorModal } from './components/modals/ErrorModal'
-import { promptInline } from './components/modals/InlinePromptModal'
 import { InstallerUpdateRequiredModal } from './components/modals/InstallerUpdateRequiredModal'
 import { requestMcpApproval } from './components/modals/McpApprovalModal'
 import { requestSessionEditApproval } from './components/modals/SessionEditApprovalModal'
@@ -123,6 +121,7 @@ import {
   VERBEX_RELATED_ICON,
   registerVerbexIcons,
 } from './icons'
+import { continueAtCursor, rewriteSelection } from './inlineWritingCommands'
 import { existsSync, join, nodeProcess } from './platform/node/api'
 import { PluginConnectorHost } from './provider/connectors/PluginConnectorHost'
 import {
@@ -908,7 +907,7 @@ export default class VerbexPlugin extends Plugin {
       id: 'inline-continue',
       name: commandName(t('ui.main.verbexContinueWritingAtCursor')),
       editorCallback: async (editor: Editor, view: MarkdownView) => {
-        await this.inlineContinue(editor, view)
+        await this.runInlineWriting(continueAtCursor, editor, view)
       },
     })
 
@@ -916,7 +915,7 @@ export default class VerbexPlugin extends Plugin {
       id: 'inline-rewrite',
       name: commandName(t('ui.main.verbexRewriteSelection')),
       editorCallback: async (editor: Editor, view: MarkdownView) => {
-        await this.inlineRewrite(editor, view)
+        await this.runInlineWriting(rewriteSelection, editor, view)
       },
     })
 
@@ -1948,140 +1947,27 @@ export default class VerbexPlugin extends Plugin {
     chatView.focusMessage()
   }
 
-  // Inline writing: generate a continuation at the cursor. Additive and natively
-  // undoable (Ctrl+Z), so it inserts directly without a Diff approval.
-  private async inlineContinue(editor: Editor, view: MarkdownView) {
+  private async runInlineWriting(
+    command: typeof continueAtCursor,
+    editor: Editor,
+    view: MarkdownView,
+  ): Promise<void> {
     if (!(await this.ensureReady())) return
-    const cursor = editor.getCursor()
-    const lastLine = editor.lastLine()
-    const precedingText = editor.getRange({ line: 0, ch: 0 }, cursor)
-    const followingText = editor.getRange(cursor, {
-      line: lastLine,
-      ch: editor.getLine(lastLine).length,
-    })
-    if (!precedingText.trim()) {
-      new Notice(t('ui.main.noTextBeforeTheCursorToContinue'))
-      return
-    }
-
-    // Optional steering instruction; cancelling the prompt cancels the command.
-    const instruction = await promptInline(this.app, {
-      title: t('ui.main.verbexContinueWriting'),
-      placeholder: t('ui.main.optionalDirectionLeaveBlankToContinueAs'),
-      ctaText: t('ui.main.continueWriting'),
-    })
-
-    const notice = new Notice(t('ui.main.verbexContinuing'), 0)
-    try {
-      const text = await this.generateInlineText({
-        mode: 'continue',
-        precedingText,
-        followingText,
-        instruction,
-        notePath: view.file?.path ?? null,
-      })
-      if (text === null) return
-      if (!text) {
-        new Notice(t('ui.main.noContentWasGenerated'))
-        return
-      }
-      editor.replaceRange(text, cursor)
-      editor.setCursor(
-        editor.offsetToPos(editor.posToOffset(cursor) + text.length),
-      )
-    } catch (error) {
-      new Notice(
-        t('ui.main.verbexContinuationError', {
-          p0: error instanceof Error ? error.message : String(error),
-        }),
-      )
-    } finally {
-      notice.hide()
-    }
-  }
-
-  // Inline writing: rewrite the current selection per a user instruction. Shown
-  // as a preview confirmation before replacing (the replace is also undoable).
-  private async inlineRewrite(editor: Editor, view: MarkdownView) {
-    if (!(await this.ensureReady())) return
-    // Capture the range up front: opening the modal moves focus off the editor.
-    const from = editor.getCursor('from')
-    const to = editor.getCursor('to')
-    const selection = editor.getRange(from, to)
-    if (!selection.trim()) {
-      new Notice(t('ui.main.selectTheTextToRewriteFirst'))
-      return
-    }
-
-    const instruction = await promptInline(this.app, {
-      title: t('ui.main.verbexRewrite'),
-      placeholder: t('ui.main.howShouldItBeRevisedExampleMore'),
-      ctaText: t('ui.main.rewrite'),
-    })
-    if (instruction === null) return
-
-    const precedingText = editor.getRange({ line: 0, ch: 0 }, from)
-    const lastLine = editor.lastLine()
-    const followingText = editor.getRange(to, {
-      line: lastLine,
-      ch: editor.getLine(lastLine).length,
-    })
-
-    const notice = new Notice(t('ui.main.verbexRewriting'), 0)
-    let rewritten: string
-    try {
-      const text = await this.generateInlineText({
-        mode: 'rewrite',
-        precedingText,
-        followingText,
-        selection,
-        instruction,
-        notePath: view.file?.path ?? null,
-      })
-      if (text === null) return
-      rewritten = text
-    } catch (error) {
-      new Notice(
-        t('ui.main.verbexRewriteError', {
-          p0: error instanceof Error ? error.message : String(error),
-        }),
-      )
-      return
-    } finally {
-      notice.hide()
-    }
-
-    if (!rewritten || rewritten === selection) {
-      new Notice(t('ui.main.noChanges'))
-      return
-    }
-
-    const preview =
-      rewritten.length > 1200 ? `${rewritten.slice(0, 1200)}…` : rewritten
-    new ConfirmModal(this.app, {
-      title: t('ui.main.verbexRewritePreview'),
-      message: t('ui.main.replaceTheSelectionWithTheFollowingN', {
-        p0: preview,
-      }),
-      ctaText: t('ui.main.replace'),
-      onConfirm: () => {
-        if (!this.lifecycle.isActive) return
-        editor.replaceRange(rewritten, from, to)
-        editor.setCursor(
-          editor.offsetToPos(editor.posToOffset(from) + rewritten.length),
-        )
+    await command(
+      {
+        app: this.app,
+        isActive: () => this.lifecycle.isActive,
+        generate: (input) =>
+          this.lifecycle.runForUi(undefined, (signal) =>
+            this.verbexController.generateInlineCompletion({
+              ...input,
+              signal,
+            }),
+          ),
       },
-    }).open()
-  }
-
-  /** Null when unload happened meanwhile (see runForUi). */
-  private async generateInlineText(
-    input: Parameters<VerbexController['generateInlineCompletion']>[0],
-  ): Promise<string | null> {
-    const result = await this.lifecycle.runForUi(input.signal, (signal) =>
-      this.verbexController.generateInlineCompletion({ ...input, signal }),
+      editor,
+      view,
     )
-    return result?.text ?? null
   }
 
   async getDbManager(reason = 'unspecified'): Promise<DatabaseManager> {

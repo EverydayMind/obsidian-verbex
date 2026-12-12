@@ -130,19 +130,19 @@ function headingAtoms(source: SegmentSource, sourceIndex: number): AtomDraft[] {
     })
   }
 
-  const stack: { level: number; component: string; path: string }[] = []
-  const siblingCounts = new Map<string, number>()
+  const stack: { level: number; path: string }[] = []
+  // Ids key the stored results, so two sections must never share one: a repeated
+  // heading, "A[2]" written as a heading, or "A/B" beside A > B.
+  const used = new Set(drafts.map((draft) => draft.stableId))
   for (let index = 0; index < headings.length; index++) {
     const heading = headings[index]
     while ((stack.at(-1)?.level ?? 0) >= heading.level) stack.pop()
     const parentPath = stack.at(-1)?.path ?? ''
     const normalized = heading.heading.trim().replace(/\s+/g, ' ')
-    const siblingKey = `${parentPath}\u0000${normalized}`
-    const occurrence = (siblingCounts.get(siblingKey) ?? 0) + 1
-    siblingCounts.set(siblingKey, occurrence)
-    const component =
-      occurrence === 1 ? normalized : `${normalized}[${occurrence}]`
-    const path = parentPath ? `${parentPath}/${component}` : component
+    const base = parentPath ? `${parentPath}/${normalized}` : normalized
+    let path = base
+    for (let n = 2; used.has(path); n++) path = `${base}[${n}]`
+    used.add(path)
     const endLine = (headings[index + 1]?.line ?? lines.length + 1) - 1
     drafts.push({
       stableId: path,
@@ -154,7 +154,7 @@ function headingAtoms(source: SegmentSource, sourceIndex: number): AtomDraft[] {
       body: lines.slice(heading.line - 1, endLine).join('\n'),
       boundaryKey: parentPath || path,
     })
-    stack.push({ level: heading.level, component, path })
+    stack.push({ level: heading.level, path })
   }
   return drafts
 }

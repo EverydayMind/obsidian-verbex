@@ -81,6 +81,15 @@ export const ui0 = {
     continueWriting: 'Continue writing',
     verbexContinuing: 'Verbex: Continuing…',
     noContentWasGenerated: 'No content was generated.',
+    inlineCutAtLimit: 'The response was cut off at the output limit.',
+    inlineUnfinished: 'The response did not finish ({p0}).',
+    inlineKeptPartial:
+      'The part that arrived was inserted. Run the command again to continue.',
+    inlineNoteChanged:
+      'The note changed while waiting, so nothing was applied. Run the command again.',
+    inlineSelectionUnchanged: 'Your selection is unchanged.',
+    inlineSelectionLimit: 'Up to {p0} characters can be rewritten at once.',
+    inlineSelectShorter: 'Select a shorter part.',
     verbexContinuationError: 'Verbex continuation error: {p0}',
     selectTheTextToRewriteFirst: 'Select the text to rewrite first.',
     verbexRewrite: 'Verbex rewrite',

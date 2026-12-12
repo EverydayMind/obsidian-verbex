@@ -5,8 +5,8 @@ import { type ObservedCall, beginObservedCall } from './callObservation'
 import { ChatStepResult, RunChatStepInput, runChatStep } from './chatStep'
 import {
   computeInputBudget,
-  computeOutputBudget,
   resolveContextWindow,
+  resolveOutputBudget,
 } from './contextWindow'
 import { getChatModelClient } from './manager'
 import { resolveChatModelId } from './modelSelection'
@@ -109,8 +109,8 @@ function resolveInputBudget(input: GatedChatStepInput): number {
   const window = resolveContextWindow(model)
   const output =
     input.maxTokens ??
-    computeOutputBudget(
-      window,
+    resolveOutputBudget(
+      model,
       input.settings.verbex.context.reservedOutputTokens,
     )
   return computeInputBudget(window, output)

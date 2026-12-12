@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { ModelLocale } from '../../i18n/modelLocale'
 import { L } from '../../i18n/modelText'
 import { RequestMessage } from '../../types/llm/request'
@@ -25,9 +26,17 @@ export type InlineWritingInput = {
   notePath?: string | null
 }
 
+export type InlineCompletion = {
+  text: string
+  warnings: string[]
+  /** Set when the text is incomplete: why, for the person who asked. */
+  notice?: string
+}
+
 // Char budgets keep the inline call cheap and reliable on small / local models.
 // The context closest to the edit point matters most, so we keep the tail of the
-// preceding text and the head of the following text / selection.
+// preceding text and the head of the following text. A selection is never cut:
+// the rewrite replaces all of it, so a longer one is refused before the call.
 export const MAX_PRECEDING_CHARS = 6000
 export const MAX_FOLLOWING_CHARS = 2000
 export const MAX_SELECTION_CHARS = 8000
@@ -105,7 +114,6 @@ export function buildInlineMessages(
   const instruction = input.instruction?.trim()
 
   if (input.mode === 'rewrite') {
-    const selection = clampToHead(input.selection ?? '', MAX_SELECTION_CHARS)
     // Blank instructions must use the default too.
     const rewriteInstruction = instruction
       ? instruction
@@ -123,7 +131,7 @@ export function buildInlineMessages(
         ko: '--- 선택한 원문 (이 부분만 다시 쓰기) ---',
         en: '--- Selected original text (rewrite only this part) ---',
       }),
-      selection,
+      input.selection ?? '',
     ]
     if (preceding.trim()) {
       parts.push(
@@ -176,6 +184,19 @@ export function buildInlineMessages(
     { role: 'system', content: continueSystem() },
     { role: 'user', content: parts.filter(Boolean).join('\n') },
   ]
+}
+
+/**
+ * Why a response stopped before its end, undefined when it finished. The call
+ * offers no tools, so `stop` is the only named ending; some servers name none.
+ */
+export function inlineStopReason(
+  finishReason: string | null,
+): string | undefined {
+  if (!finishReason || finishReason === 'stop') return undefined
+  return finishReason === 'length'
+    ? t('ui.main.inlineCutAtLimit')
+    : t('ui.main.inlineUnfinished', { p0: finishReason })
 }
 
 /**

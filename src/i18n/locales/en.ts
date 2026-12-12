@@ -589,6 +589,11 @@ export const en = {
         name: 'Context window (tokens)',
         desc: 'Total tokens (input + output) this model accepts. Used to split files larger than the window into a map-reduce pass instead of failing. Leave blank to auto-detect (currently {autoVal}).',
       },
+      maxOutputTokensField: {
+        name: 'Max output tokens',
+        desc: `The most tokens this model may write in one response, including its reasoning. Leave blank to use "Reserved output tokens" under Settings › Advanced. This amount is held back from the input and never exceeds a quarter of the context window. A value above the model's own maximum output can make requests fail.`,
+        placeholder: 'Default ({value})',
+      },
       toolTurnReasoningEffortField: {
         name: 'Tool-turn reasoning effort',
         desc: 'Applies to tool turns on the selected API. Unset follows the model default. GPT-6 Luna/Sol require explicit none for Chat Completions tools; use Responses to keep reasoning. Astra/6.1 Sol require Responses for tools and do not support none.',
@@ -669,6 +674,8 @@ export const en = {
         high: 'high',
       },
       errorsDetails: {
+        maxOutputTokensInvalid:
+          'Max output tokens must be a whole number from {min} to {max}.',
         supportsToolsInvalid:
           'Supports tools must be inherit, enabled, or disabled',
         toolTurnReasoningEffortInvalid:
@@ -707,7 +714,7 @@ export const en = {
         noProfileGuide:
           'Start with the default settings and adjust tool-calling or reasoning options if needed.',
         outputBudgetNotice:
-          'Recommended reasoning max tokens ({recommended}) is at or above the current output limit ({outputBudget}). Increase "Reserved output tokens" in Context Budget before saving.',
+          'Recommended reasoning max tokens ({recommended}) is at or above the current output limit ({outputBudget}). Increase "Max output tokens" for this model before saving.',
         extraInstructionsOverflow:
           'Appending the recommended instructions would exceed {max} characters, so they were not added.',
         evidenceLine: 'Evidence: {summary} (checked: {checkedAt})',
@@ -719,6 +726,8 @@ export const en = {
         addHintDefault:
           'This model is recommended with default settings. Model settings show the evidence and known weaknesses.',
         warnings: {
+          maxOutputTokensCapped:
+            'Max output tokens is capped at {outputBudget}, a quarter of the context window.',
           reasoningSuppressed:
             'Tool turns use tool-turn reasoning effort and omit the OpenRouter reasoning object.',
           reasoningMaxAndEffort:
@@ -1058,7 +1067,7 @@ export const en = {
       },
       reservedOutputTokens: {
         name: 'Reserved output tokens',
-        desc: "The most tokens a model may write in one response, including its reasoning. Raise it (for example, 32000) if answers come back empty or cut off. This amount is held back from the input and never exceeds a quarter of the model's context window. A value above the model's own maximum output can make requests fail.",
+        desc: `The most tokens a model may write in one response, including its reasoning. It applies to every model without its own "Max output tokens". This amount is held back from the input and never exceeds a quarter of the model's context window. If only one model's answers come back empty or cut off, raise that model's "Max output tokens" instead.`,
       },
       mapReduceChunkRatio: {
         name: 'Map-reduce chunk ratio',

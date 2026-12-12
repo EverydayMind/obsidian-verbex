@@ -28,6 +28,7 @@ export type ModelProfileFieldKey =
   | 'openRouterProviderOrder'
   | 'openRouterAllowFallbacks'
   | 'openRouterReasoningMaxTokens'
+  | 'maxOutputTokens'
   | 'contextWindow'
   | 'extraInstructions'
 
@@ -38,6 +39,7 @@ export type ModelProfileRecommended = {
   readonly openRouterProviderOrder?: RecommendedField<readonly string[]>
   readonly openRouterAllowFallbacks?: RecommendedField<boolean>
   readonly openRouterReasoningMaxTokens?: RecommendedField<number>
+  readonly maxOutputTokens?: RecommendedField<number>
   readonly contextWindow?: RecommendedField<number>
   readonly extraInstructions?: RecommendedField<LocalizedText>
 }

@@ -3,14 +3,8 @@ import type { RetryOptions } from '../../utils/llm/retry'
 
 import { ChatInputBudgetError } from './budgetGate'
 import type { ChatStepResult } from './chatStep'
-import { MAX_OUTPUT_WINDOW_RATIO } from './contextWindow'
 import type { CoverageFinalNoticeRoute } from './coverageFinalNotice'
-
-const RETRY_OUTPUT_TOKENS = 32_000
-/** A smaller raise would only hit the new limit a little later. */
-const MIN_RAISE_RATIO = 1.5
-/** The setting's own maximum (setting.types.ts). */
-const MAX_RESERVE = 64_000
+import { raisedOutputBudget, suggestedOutputLimit } from './outputLimitRaise'
 
 export type OutputLimitOutcome =
   | 'completed'
@@ -23,8 +17,8 @@ export type OutputLimitOutcome =
 export type OutputLimitFacts = {
   tokens: number
   retry: 'none' | 'truncated' | 'failed'
-  /** Raising the global reserve would raise this model's limit. */
-  reserveCanGrow: boolean
+  /** A larger limit this model's window allows, worth setting for the model. */
+  raiseTo?: number
 }
 
 export type OutputLimits = {
@@ -43,17 +37,6 @@ export function needsLargerOutput(
   )
 }
 
-const windowShare = (contextWindow: number) =>
-  Math.floor(contextWindow * MAX_OUTPUT_WINDOW_RATIO)
-
-export function raisedOutputBudget(input: {
-  contextWindow: number
-  outputBudget: number
-}): number | undefined {
-  const raised = Math.min(RETRY_OUTPUT_TOKENS, windowShare(input.contextWindow))
-  return raised >= input.outputBudget * MIN_RAISE_RATIO ? raised : undefined
-}
-
 /**
  * One per agent run. When a response hits the output limit with nothing
  * usable, the same request is sent once more with a larger limit; the loop
@@ -62,7 +45,8 @@ export function raisedOutputBudget(input: {
 export function createOutputLimitRetry(deps: {
   route: CoverageFinalNoticeRoute
   contextWindow: number
-  configuredReserve: number
+  /** A limit the user set for this model is a ceiling, so nothing is resent. */
+  modelLimit?: number
   /** Throws when the run is no longer active. */
   assertActive: () => void
   onStart: (maxTokens: number) => void
@@ -73,21 +57,27 @@ export function createOutputLimitRetry(deps: {
   }) => void
   clearText: () => void
 }) {
-  let used = deps.route !== 'chat' && deps.route !== 'document_job'
-  const reserveCanGrow =
-    deps.configuredReserve <
-    Math.min(MAX_RESERVE, windowShare(deps.contextWindow))
+  let used =
+    deps.modelLimit !== undefined ||
+    (deps.route !== 'chat' && deps.route !== 'document_job')
 
+  const { contextWindow } = deps
   const withFacts = (
     result: ChatStepResult,
     tokens: number,
     retry: OutputLimitFacts['retry'],
-    settingHelps = reserveCanGrow,
+    largerFits = true,
   ): ChatStepResult =>
     result.finishReason === 'length'
       ? {
           ...result,
-          outputLimit: { tokens, retry, reserveCanGrow: settingHelps },
+          outputLimit: {
+            tokens,
+            retry,
+            raiseTo: largerFits
+              ? suggestedOutputLimit({ contextWindow, outputBudget: tokens })
+              : undefined,
+          },
         }
       : result
 
@@ -97,10 +87,7 @@ export function createOutputLimitRetry(deps: {
   ): Promise<ChatStepResult> => {
     const first = await send(limits)
     const from = limits.maxTokens
-    const to = raisedOutputBudget({
-      contextWindow: deps.contextWindow,
-      outputBudget: from,
-    })
+    const to = raisedOutputBudget({ contextWindow, outputBudget: from })
     if (used || !to || !needsLargerOutput(first))
       return withFacts(first, from, 'none')
     deps.assertActive()
@@ -109,7 +96,7 @@ export function createOutputLimitRetry(deps: {
     try {
       const second = await send({
         maxTokens: to,
-        inputBudget: deps.contextWindow - to,
+        inputBudget: contextWindow - to,
         retry: { numOfAttempts: 1 },
       })
       // The first response had a finish reason, so one without it was cut off.

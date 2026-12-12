@@ -28,6 +28,7 @@ import {
   computeMapReduceOutputBudget,
   computeOutputBudget,
   resolveContextWindow,
+  resolveOutputBudget,
 } from '../llm/contextWindow'
 import {
   estimateMapChunkCount,
@@ -60,6 +61,7 @@ import {
 
 import * as largeDocumentText from './largeDocumentText'
 import { LargeSource, readLargeSource } from './largeSourcePort'
+import { finishedChunkText } from './transformChunk'
 
 export type PreparedAttachments = {
   smallFiles: TFile[]
@@ -460,9 +462,13 @@ ${sections.join('\n\n')}`,
       settings,
     })
     const contextWindow = resolveContextWindow(model)
-    const outputBudget = computeOutputBudget(
-      contextWindow,
-      settings.verbex.context.reservedOutputTokens,
+    const reserve = settings.verbex.context.reservedOutputTokens
+    const outputBudget = resolveOutputBudget(model, reserve)
+    // A larger model limit leaves room for reasoning; it must not grow the
+    // chunks, whose whole response has to arrive within one request timeout.
+    const chunkOutputBudget = Math.min(
+      computeOutputBudget(contextWindow, reserve),
+      outputBudget,
     )
     const inputBudget = computeInputBudget(contextWindow, outputBudget)
     const approved = await this.approveOperation(input.confirmLargeOperation, {
@@ -488,8 +494,12 @@ ${sections.join('\n\n')}`,
       contentHash: await sha256Hex(source),
       instructionHash: await sha256Hex(input.instruction),
       model: model.id,
-      inputBudget,
-      outputBudget,
+      // The only limit that moves chunk boundaries: the input budget is at
+      // least three quarters of the window. A finished chunk stays valid when
+      // the model's own limit is raised, so raising it continues the work.
+      outputBudget: chunkOutputBudget,
+      // 2: records of version 1 may hold chunks cut at the output limit.
+      version: 2,
     }
     const baseRun = await this.deps.loadRunForUpdate(
       input.runId,
@@ -526,7 +536,13 @@ ${sections.join('\n\n')}`,
         maxTokens: outputBudget,
         inputBudget,
         options: input.signal ? { signal: input.signal } : undefined,
-      }).then((step) => step.text)
+      }).then((step) =>
+        finishedChunkText(step, {
+          modelId: model.id,
+          contextWindow,
+          outputBudget,
+        }),
+      )
     try {
       const transformed = settings.verbex.context.batchTransformEngine
         ? await runGenericTransformJob({
@@ -534,13 +550,13 @@ ${sections.join('\n\n')}`,
             instruction: input.instruction,
             profile: /^#{1,6}\s/m.test(source) ? 'headings' : 'token_chunks',
             inputBudget,
-            outputBudget,
+            outputBudget: chunkOutputBudget,
             modelId: model.id,
             configHash: await sha256Hex(
-              JSON.stringify({ inputBudget, outputBudget }),
+              JSON.stringify({ outputBudget: chunkOutputBudget }),
             ),
             contractHash: 'default-transform-v1',
-            engineVersion: '1',
+            engineVersion: String(transformMetadata.version),
             store: new JournalJobStore(
               this.deps.app.vault.adapter as unknown as JobStoreFileAdapter,
             ),
@@ -553,7 +569,7 @@ ${sections.join('\n\n')}`,
             document: source,
             instruction: input.instruction,
             inputTokenBudget: inputBudget,
-            outputTokenBudget: outputBudget,
+            outputTokenBudget: chunkOutputBudget,
             documentLabel: input.path,
             resumeChunks,
             runStep,
@@ -1037,7 +1053,8 @@ ${sections.join('\n\n')}`,
             JSON.stringify({ chunkInputBudget, mapReduceOutputBudget }),
           ),
           contractHash: 'default-analysis-v1',
-          engineVersion: '1',
+          // 2: in version 1 two sections could share one id and lose a result.
+          engineVersion: '2',
           store: new JournalJobStore(
             this.deps.app.vault.adapter as unknown as JobStoreFileAdapter,
           ),
