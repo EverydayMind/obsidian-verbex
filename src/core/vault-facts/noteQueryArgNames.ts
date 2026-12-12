@@ -5,6 +5,8 @@ export const TASK_ARGS = [
   'where',
   'text',
   'status',
+  'due_from',
+  'due_before',
   'group_by',
   'limit',
   'offset',

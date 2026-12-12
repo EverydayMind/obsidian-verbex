@@ -15,6 +15,23 @@ import { ui8 } from './ui-en-8'
 import { ui9 } from './ui-en-9'
 
 export const en = {
+  providerErrors: {
+    keyMissing: {
+      title: 'API key missing',
+      message:
+        'The API key for provider {provider} is missing. Add it in settings.',
+    },
+    keyInvalid: {
+      title: 'Invalid API key',
+      message:
+        'The API key for provider {provider} is invalid. Check it in settings.',
+    },
+    baseUrlMissing: {
+      title: 'Base URL missing',
+      message:
+        'The base URL for provider {provider} is missing. Add it in settings.',
+    },
+  },
   census,
   documentSources: {
     legacyKordoc: 'Legacy KorDoc path',
@@ -1041,7 +1058,7 @@ export const en = {
       },
       reservedOutputTokens: {
         name: 'Reserved output tokens',
-        desc: "Tokens held back from each model's context window for its own output, when deciding whether an input fits or must be split.",
+        desc: "The most tokens a model may write in one response, including its reasoning. Raise it (for example, 32000) if answers come back empty or cut off. This amount is held back from the input and never exceeds a quarter of the model's context window. A value above the model's own maximum output can make requests fail.",
       },
       mapReduceChunkRatio: {
         name: 'Map-reduce chunk ratio',

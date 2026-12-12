@@ -144,6 +144,8 @@ export const ui2 = {
     readingRelated: 'Reading related files',
     rank: 'Rank',
     lLMIsThinkingAttempt: 'LLM is thinking... (step {p0})',
+    outputLimitRetry:
+      'The output limit was reached before an answer. Asking again with a limit of {p0} tokens...',
     runningToolAttempt: "Running tool '{p0}'... (step {p1})",
     waitingForApproval: "Waiting for your approval: '{p0}'",
     largeDocumentConversion: 'Large document conversion',

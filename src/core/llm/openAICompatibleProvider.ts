@@ -27,6 +27,7 @@ import { LLMProvider } from '../../types/provider.types'
 import {
   HttpRequestError,
   getJson,
+  getStatus,
   postJson,
   postStream,
 } from '../../utils/llm/httpTransport'
@@ -189,6 +190,32 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
         ? { Authorization: `Bearer ${this.provider.apiKey}` }
         : {}),
     }
+  }
+
+  private get isOfficialOpenRouter(): boolean {
+    if (this.provider.type !== 'openrouter') return false
+    try {
+      return new URL(this.baseUrl).hostname === 'openrouter.ai'
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * OpenRouter answers `/models` without a valid key, so only `/key` can tell
+   * a wrong one. Undefined when there is nothing to conclude.
+   */
+  private async openRouterKeyStatus(
+    signal?: AbortSignal,
+  ): Promise<number | undefined> {
+    if (!this.isOfficialOpenRouter) return undefined
+    return getStatus(`${this.baseUrl}/key`, {
+      headers: this.headers,
+      signal,
+      fetchFn: this.fetchFn,
+      tls: this.getTlsOptions(),
+      timeoutMs: 10_000,
+    }).catch(() => undefined)
   }
 
   // Obsidian mobile has no Node APIs; fall back to fetch there.
@@ -663,10 +690,17 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
     if (this.provider.type === 'ollama') {
       return this.listOllamaModels(options?.signal)
     }
-    const response = await this.getJson<OpenAIModelsResponse>(
-      `${this.baseUrl}/models`,
-      options?.signal,
-    )
+    const [keyStatus, response] = await Promise.all([
+      this.openRouterKeyStatus(options?.signal),
+      this.getJson<OpenAIModelsResponse>(
+        `${this.baseUrl}/models`,
+        options?.signal,
+      ),
+    ])
+    options?.signal?.throwIfAborted()
+    if (keyStatus === 401 || keyStatus === 403) {
+      throw this.wrapError(new HttpRequestError(keyStatus))
+    }
     return { source: 'remote', models: response.data ?? [] }
   }
 
@@ -779,42 +813,14 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
 
     const url = `${this.baseUrl}/models`
     try {
-      const tls = this.getTlsOptions()
-      if (tls) {
-        try {
-          const response = await getJson<OpenAIModelsResponse>(url, {
-            headers: this.headers,
-            tls,
-          })
-          return this.interpretModelsStatus(
-            200,
-            async () => response.data?.length ?? 0,
-          )
-        } catch (error) {
-          if (error instanceof HttpRequestError) {
-            return this.interpretModelsStatus(error.status, async () => 0)
-          }
-          throw error
-        }
+      const keyStatus = await this.openRouterKeyStatus()
+      if (keyStatus === 401 || keyStatus === 403) {
+        return this.interpretModelsStatus(keyStatus, async () => 0)
       }
-      const fetchFn = this.fetchFn
-      if (fetchFn) {
-        const response = await fetchFn(url, { headers: this.headers })
-        return this.interpretModelsStatus(response.status, async () => {
-          const json = (await response.json()) as OpenAIModelsResponse
-          return json.data?.length ?? 0
-        })
-      }
-      const response = await requestUrl({
-        url,
-        method: 'GET',
-        headers: this.headers,
-        throw: false,
-      })
-      return this.interpretModelsStatus(response.status, () =>
-        Promise.resolve(
-          (response.json as OpenAIModelsResponse)?.data?.length ?? 0,
-        ),
+      const response = await this.connectionGet(url)
+      return this.interpretModelsStatus(
+        response.status,
+        async () => (await response.json()).data?.length ?? 0,
       )
     } catch (error) {
       return {
@@ -823,6 +829,37 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
           error instanceof Error ? error.message : String(error)
         }`,
       }
+    }
+  }
+
+  private async connectionGet(
+    url: string,
+  ): Promise<{ status: number; json: () => Promise<OpenAIModelsResponse> }> {
+    const tls = this.getTlsOptions()
+    if (tls) {
+      try {
+        const json = await getJson<OpenAIModelsResponse>(url, {
+          headers: this.headers,
+          tls,
+        })
+        return { status: 200, json: async () => json }
+      } catch (error) {
+        if (error instanceof HttpRequestError)
+          return { status: error.status, json: async () => ({}) }
+        throw error
+      }
+    }
+    const fetchFn = this.fetchFn
+    if (fetchFn) return fetchFn(url, { headers: this.headers })
+    const response = await requestUrl({
+      url,
+      method: 'GET',
+      headers: this.headers,
+      throw: false,
+    })
+    return {
+      status: response.status,
+      json: async () => response.json as OpenAIModelsResponse,
     }
   }
 
@@ -840,7 +877,11 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
       }
     }
     if (status === 401 || status === 403) {
-      return { ok: false, message: 'Authentication failed (check API key).' }
+      return {
+        ok: false,
+        reason: 'auth',
+        message: 'Authentication failed (check API key).',
+      }
     }
     if (status === 404) {
       // Server reachable but no /models endpoint — still a valid connection.

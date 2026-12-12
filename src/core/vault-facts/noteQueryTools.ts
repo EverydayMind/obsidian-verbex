@@ -78,7 +78,11 @@ export async function executeNoteQuery(
     const candidates = tasks
       ? pre.filter((n) => n.listItems.some((i) => i.task !== undefined))
       : pre
-    if ((q.text || (tasks && q.group_by === 'owner')) && over(candidates))
+    if (
+      (q.text ||
+        (tasks && (q.group_by === 'owner' || q.due_from || q.due_before))) &&
+      over(candidates)
+    )
       return {
         kind: 'read',
         text: withPrefix(

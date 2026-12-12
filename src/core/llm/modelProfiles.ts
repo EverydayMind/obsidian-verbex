@@ -1,5 +1,6 @@
 import { LLMProvider } from '../../types/provider.types'
 
+import { DEEPSEEK_PROFILES } from './modelProfilesDeepSeek'
 import { HYDROGEN_HAIKU_LUNA_PROFILES } from './modelProfilesHydrogenHaikuLuna'
 import { SOLAR_MINI_PROFILES } from './modelProfilesSolarMini'
 
@@ -103,6 +104,7 @@ const NANO_SHARED: Omit<ModelProfile, 'id' | 'providerType' | 'model'> = {
 
 export const MODEL_PROFILES: readonly ModelProfile[] = [
   ...SOLAR_MINI_PROFILES,
+  ...DEEPSEEK_PROFILES,
   {
     id: 'openrouter:google/gemma-4-31b-it',
     providerType: 'openrouter',

@@ -12,6 +12,9 @@ export function decompositionStatusFacts(job: FormatJob): JsonObject {
     fitness = data.decomposition?.facts.fitness as JsonObject | undefined
   const ask = fitness?.grade === 'C' && data.decomposition?.explicit !== true
   return {
+    ...(data.chosenBy === 'user' && data.selectedOption
+      ? { body_choice: { option: data.selectedOption, chosen_by: 'user' } }
+      : {}),
     ...(!ask
       ? {
           nextStep: decompositionNextStep(data.decomposition)

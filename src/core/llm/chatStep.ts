@@ -33,6 +33,7 @@ import {
 import { getChatModelClient } from './manager'
 import { ModelAlias, resolveChatModelId } from './modelSelection'
 import { resolveOpenAIApiMode } from './openAIRequestPolicy'
+import type { OutputLimitFacts } from './outputLimitRetry'
 import { assertNoResponsesReplay } from './responsesReplay'
 import {
   TOOL_IMAGE_TOKEN_RESERVE,
@@ -69,6 +70,8 @@ export type ChatStepResult = {
   usageEstimated: boolean
   /** Non-fatal routing notices (e.g. an unconfigured step model). */
   warnings: string[]
+  /** Set by the agent run when the response ended at the output limit. */
+  outputLimit?: OutputLimitFacts
 }
 
 export type RunChatStepInput = {

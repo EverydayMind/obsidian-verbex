@@ -21,6 +21,7 @@ import { ProviderModelListResult } from './modelDiscovery.types'
 export type ConnectionTestResult = {
   ok: boolean
   message: string
+  reason?: 'auth'
 }
 
 // TODO: do these really have to be class? why not just function?

@@ -2,9 +2,12 @@ import type { HostPrepareResult } from '../../core/document-jobs/hostInitiatedPr
 
 import { jobStatusResult } from './documentJobStatus'
 import type { DocumentJobTurnPolicy } from './documentJobTurnPolicy'
+import type { HostContext } from './editorActions'
+
 export function documentJobTurnPreparation(
   policy: DocumentJobTurnPolicy,
   result: HostPrepareResult,
+  context?: HostContext,
 ): HostPrepareResult & { trigger: 'explicit' | 'structural' } {
   return {
     ...result,
@@ -14,7 +17,7 @@ export function documentJobTurnPreparation(
     result.existingJob
       ? {
           samplePath: result.existingJob.samplePath,
-          result: jobStatusResult(result.existingJob),
+          result: jobStatusResult(result.existingJob, context),
         }
       : {}),
   }

@@ -16,6 +16,23 @@ import { ui8 } from './ui-ko-8'
 import { ui9 } from './ui-ko-9'
 
 export const ko = {
+  providerErrors: {
+    keyMissing: {
+      title: 'API 키가 없습니다',
+      message:
+        '공급자 {provider}의 API 키가 없습니다. 설정에서 키를 입력해 주세요.',
+    },
+    keyInvalid: {
+      title: 'API 키가 맞지 않습니다',
+      message:
+        '공급자 {provider}의 API 키가 맞지 않습니다. 설정에서 키를 다시 확인해 주세요.',
+    },
+    baseUrlMissing: {
+      title: '기본 URL이 없습니다',
+      message:
+        '공급자 {provider}의 기본 URL이 없습니다. 설정에서 주소를 입력해 주세요.',
+    },
+  },
   census,
   documentSources: {
     legacyKordoc: '옛 KorDoc 경로',
@@ -1030,7 +1047,7 @@ export const ko = {
       },
       reservedOutputTokens: {
         name: '모델 출력용 예약 토큰',
-        desc: '입력이 모델의 콘텍스트 윈도우를 꽉 채워 답변 생성이 끊기는 문제를 방지하기 위해, 사전에 답변 출력 몫으로 제외해 놓을 예비 공간의 토큰량입니다.',
+        desc: '모델이 한 번에 쓸 수 있는 출력의 최대 토큰 수입니다. 추론에 쓰는 토큰도 여기에 들어갑니다. 답이 비거나 중간에 잘리면 값을 올리세요(예: 32000). 이만큼은 입력에서 빼 두며, 모델 문맥 창의 4분의 1을 넘지 않습니다. 모델이 낼 수 있는 최대 출력보다 크게 잡으면 요청이 거절될 수 있습니다.',
       },
       mapReduceChunkRatio: {
         name: '분할 요약 분량 배율',

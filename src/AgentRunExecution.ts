@@ -41,7 +41,10 @@ import {
 } from './core/llm/agentLoop'
 import { gatedChatStep } from './core/llm/budgetGate'
 import { ChatModelNotReadyError } from './core/llm/ChatModelNotReadyError'
-import { MIN_INPUT_BUDGET } from './core/llm/contextWindow'
+import {
+  MIN_INPUT_BUDGET,
+  resolveContextWindow,
+} from './core/llm/contextWindow'
 import type { CoverageFinalNoticeRoute } from './core/llm/coverageFinalNotice'
 import { getChatModelClient } from './core/llm/manager'
 import {
@@ -50,6 +53,10 @@ import {
 } from './core/llm/modelReadiness'
 import { resolveChatModelId } from './core/llm/modelSelection'
 import { assertAgentModelApi } from './core/llm/openAIRequestPolicy'
+import {
+  type OutputLimits,
+  createOutputLimitRetry,
+} from './core/llm/outputLimitRetry'
 import { withBrowserImages } from './core/llm/toolImages'
 import { wrapsToolResultsForModel } from './core/llm/toolResultEnvelope'
 import { chatModelSupportsTools } from './core/llm/toolSupport'
@@ -420,6 +427,26 @@ export class AgentRunExecution {
               : 'chat'
       const answerCheckHost =
         this.ports.providerRegistry?.native?.hostContext?.()
+      const withOutputLimitRetry = createOutputLimitRetry({
+        route: coverageFinalNoticeRoute,
+        contextWindow: resolveContextWindow(model),
+        configuredReserve: runSettings.verbex.context.reservedOutputTokens,
+        assertActive: () => assertWorkActive(input.signal),
+        onStart: (maxTokens) =>
+          input.onStatusChange?.({ type: 'output_limit_retry', maxTokens }),
+        onFinish: (event) => {
+          if (runSettings.verbex.privacy.auditLogging)
+            emitAgentAuditEvent(
+              input.onAuditEvent,
+              input.runId,
+              'retry',
+              `Output limit raised from ${event.from} to ${event.to} (${event.outcome})`,
+              undefined,
+              { reason: 'output_limit', ...event },
+            )
+        },
+        clearText: () => input.onTextUpdate?.(''),
+      })
 
       // Keep runSettings pinned for tool execution, too.
       assertWorkActive(input.signal)
@@ -522,52 +549,60 @@ export class AgentRunExecution {
                   ),
               })
               messageInputBudget = fittedBudget
-              const stepResult = await gatedChatStep({
-                settings: runSettings,
-                diagnosticCallKind: 'agent',
-                diagnosticReduced: !!canonicalSelectedName,
-                requiredBlocks: completionRequest.messages,
-                onWireMessages: currentSnapshot()?.observations?.sent,
-                disclosureContext: completionRequest.disclosureContext,
-                tools: completionRequest.tools,
-                onRequiredToolChoiceDropped: ({ toolCount }) => {
-                  if (runSettings.verbex.privacy.auditLogging)
-                    input.onAuditEvent?.({
-                      timestamp: Date.now(),
-                      actor: 'system',
-                      kind: 'retry',
-                      turnId: input.runId,
-                      summary:
-                        'Required tool choice dropped after provider tool-grammar limit',
-                      details: {
-                        reason: 'tool_choice_grammar_limit',
-                        toolCount,
-                      },
-                    })
+              let toolChoice = completionRequest.toolChoice
+              const send = async (limits: OutputLimits) => {
+                const stepResult = await gatedChatStep({
+                  settings: runSettings,
+                  diagnosticCallKind: 'agent',
+                  diagnosticReduced: !!canonicalSelectedName,
+                  requiredBlocks: completionRequest.messages,
+                  onWireMessages: currentSnapshot()?.observations?.sent,
+                  disclosureContext: completionRequest.disclosureContext,
+                  tools: completionRequest.tools,
+                  onRequiredToolChoiceDropped: ({ toolCount }) => {
+                    toolChoice = undefined
+                    if (runSettings.verbex.privacy.auditLogging)
+                      input.onAuditEvent?.({
+                        timestamp: Date.now(),
+                        actor: 'system',
+                        kind: 'retry',
+                        turnId: input.runId,
+                        summary:
+                          'Required tool choice dropped after provider tool-grammar limit',
+                        details: {
+                          reason: 'tool_choice_grammar_limit',
+                          toolCount,
+                        },
+                      })
+                  },
+                  ...limits,
+                  temperature: completionRequest.temperature,
+                  ...(toolChoice ? { toolChoice } : {}),
+                  ...(input.onTextUpdate
+                    ? {
+                        onTextUpdate: input.onTextUpdate,
+                      }
+                    : {}),
+                  options: input.signal ? { signal: input.signal } : undefined,
+                })
+                this.ports.providerRegistry?.recordExposure?.(
+                  selectedTools.map((tool) => tool.function.name),
+                )
+                aggregateUsage.prompt_tokens += stepResult.usage.prompt_tokens
+                aggregateUsage.completion_tokens +=
+                  stepResult.usage.completion_tokens
+                aggregateUsage.total_tokens += stepResult.usage.total_tokens
+                aggregateUsage.completion_calls += 1
+                aggregateUsage.estimated ||= stepResult.usageEstimated
+                return stepResult
+              }
+              return withOutputLimitRetry(
+                {
+                  inputBudget: completionRequest.inputBudget,
+                  maxTokens: completionRequest.maxTokens,
                 },
-                inputBudget: completionRequest.inputBudget,
-                maxTokens: completionRequest.maxTokens,
-                temperature: completionRequest.temperature,
-                ...(completionRequest.toolChoice
-                  ? { toolChoice: completionRequest.toolChoice }
-                  : {}),
-                ...(input.onTextUpdate
-                  ? {
-                      onTextUpdate: input.onTextUpdate,
-                    }
-                  : {}),
-                options: input.signal ? { signal: input.signal } : undefined,
-              })
-              this.ports.providerRegistry?.recordExposure?.(
-                selectedTools.map((tool) => tool.function.name),
+                send,
               )
-              aggregateUsage.prompt_tokens += stepResult.usage.prompt_tokens
-              aggregateUsage.completion_tokens +=
-                stepResult.usage.completion_tokens
-              aggregateUsage.total_tokens += stepResult.usage.total_tokens
-              aggregateUsage.completion_calls += 1
-              aggregateUsage.estimated ||= stepResult.usageEstimated
-              return stepResult
             },
             get availableToolNames() {
               return toolsEnabled ? [...prepared.callableToolNames] : []

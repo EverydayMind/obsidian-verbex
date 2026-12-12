@@ -176,7 +176,7 @@ function ProviderFormComponent({
       new Notice(
         result.ok
           ? `✓ ${t('settings.providers.errors.connectionSuccess')}`
-          : `✗ ${t('settings.providers.errors.connectionFailed', { message: result.message })}`,
+          : `✗ ${t('settings.providers.errors.connectionFailed', { message: result.reason === 'auth' ? t('settings.chatModels.discovery.errors.auth') : result.message })}`,
       )
     } finally {
       setTesting(false)

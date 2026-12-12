@@ -164,6 +164,75 @@ export async function postJson<T>(
   return JSON.parse(responseBody) as T
 }
 
+export async function getStatus(
+  endpoint: string,
+  options: PostOptions = {},
+): Promise<number> {
+  const {
+    headers,
+    signal,
+    fetchFn,
+    tls,
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+  } = options
+  signal?.throwIfAborted()
+  if (hasTlsOptions(tls)) {
+    const response = await withTimeout(
+      nodeGet(endpoint, headers, signal, tls, timeoutMs),
+      timeoutMs,
+    )
+    const status = response.statusCode ?? 0
+    response.destroy()
+    signal?.throwIfAborted()
+    return status
+  }
+  if (fetchFn) {
+    const request = createRequestSignal(signal)
+    try {
+      const response = await withTimeout(
+        fetchFn(endpoint, {
+          method: 'GET',
+          headers: headers ?? {},
+          signal: request.signal,
+        }),
+        timeoutMs,
+        request.cleanup.abort,
+      )
+      signal?.throwIfAborted()
+      return response.status
+    } finally {
+      request.cleanup.detach()
+    }
+  }
+  let abortHandler: (() => void) | undefined
+  try {
+    const request = requestUrl({
+      url: endpoint,
+      method: 'GET',
+      headers: headers ?? {},
+      throw: false,
+    })
+    const aborted = new Promise<never>((_, reject) => {
+      abortHandler = () =>
+        reject(
+          signal?.reason instanceof Error
+            ? signal.reason
+            : new DOMException('Aborted', 'AbortError'),
+        )
+      if (signal?.aborted) abortHandler()
+      else signal?.addEventListener('abort', abortHandler, { once: true })
+    })
+    const response = await withTimeout(
+      Promise.race([request, aborted]),
+      timeoutMs,
+    )
+    signal?.throwIfAborted()
+    return response.status
+  } finally {
+    if (abortHandler) signal?.removeEventListener('abort', abortHandler)
+  }
+}
+
 export async function getJson<T>(
   endpoint: string,
   options: PostOptions = {},

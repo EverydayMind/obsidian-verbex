@@ -113,6 +113,7 @@ export type AgentCompletionDirective = {
 
 export type AgentLoopStatus =
   | { type: 'llm_request'; iteration: number }
+  | { type: 'output_limit_retry'; maxTokens: number }
   | { type: 'tool_start'; toolName: string; args: string; iteration: number }
   | {
       type: 'large_file_progress'

@@ -1,7 +1,18 @@
+import { selectBodyChoice } from '../../core/document-jobs/bodyChoice'
 import type { FormatJob } from '../../core/document-jobs/jobTypes'
 
 import { invalidPrepare } from './documentJobPrepareFacts'
 import type { NativeHostOptions } from './hostOptions'
+
+/** The paragraph a job's body format comes from: the picked option, else the only candidate. */
+export function jobBodyRef(job: FormatJob, option = ''): string {
+  const ref =
+    job.status.state === 'awaiting_choice'
+      ? selectBodyChoice(job, option).ref
+      : job.candidates?.roles.BODY[0]?.ref
+  if (!ref || !job.measurement) throw new Error('Job measurement unavailable.')
+  return ref
+}
 
 /** Holds the prepare lock while the human decides; no state changes on dismissal. */
 export async function chooseDocumentJobBody(

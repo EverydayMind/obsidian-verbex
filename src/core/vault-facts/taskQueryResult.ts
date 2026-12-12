@@ -3,6 +3,7 @@ import type { ToolExecutionContext, ToolResult } from '../tools/localToolCommon'
 import type { Note } from './noteQuery'
 import type { QueryArgs } from './noteQueryArgs'
 import { taskCounts } from './noteQueryFacts'
+import { taskDueFilter } from './taskDueFilter'
 import { ownerResult } from './taskOwnerGroups'
 import * as modelText from './taskQueryResultText'
 
@@ -21,6 +22,7 @@ export async function taskResult(
 ): Promise<ToolResult> {
   const entries: { note: Note; line: number; text?: string }[] = []
   const phrase = q.text?.toLowerCase()
+  const due = q.due_from || q.due_before ? taskDueFilter(q) : undefined
   for (const n of notes.sort((a, b) => a.path.localeCompare(b.path, 'ko'))) {
     const items = n.listItems
       .filter(
@@ -31,15 +33,16 @@ export async function taskResult(
       )
       .sort((a, b) => a.position.start.line - b.position.start.line)
     let lines: string[] | undefined
-    if ((q.text || q.group_by === 'owner') && items.length) {
+    if ((q.text || q.group_by === 'owner' || due) && items.length) {
       abort(ctx)
       lines = (await n.read()).split(/\r?\n/)
     }
     for (const item of items) {
       const line = item.position.start.line
       const text = lines?.[line] ?? ''
-      if (!phrase || text.toLowerCase().includes(phrase))
-        entries.push({ note: n, line, text: lines ? text : undefined })
+      if (phrase && !text.toLowerCase().includes(phrase)) continue
+      if (due && !due.matches(text)) continue
+      entries.push({ note: n, line, text: lines ? text : undefined })
     }
   }
   const countNotes = new Set(entries.map((e) => e.note.path)).size
@@ -50,6 +53,7 @@ export async function taskResult(
     entries.length,
     countNotes,
   )
+  if (due) text += due.header()
   if (!q.offset) text += taskCounts(entries)
   if (warnings.length) text = `${warnings.join('\n')}\n${text}`
   if (q.group_by === 'owner' && entries.length) {

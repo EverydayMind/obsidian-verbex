@@ -6,6 +6,7 @@ import { toolArgsValid } from '../tools/parseToolArgs'
 
 import type { AgentLoopResult } from './agentLoop'
 import type { ChatStepResult } from './chatStep'
+import { outputLimitNotice } from './outputLimitNotice'
 import { ResponsesProtocolError } from './responsesErrors'
 import { newAgentTurnId } from './responsesReplay'
 import type { AgentToolOutcome } from './toolOutcome'
@@ -155,15 +156,7 @@ export function incompleteAgentResult(
     evidence,
     finalText:
       result.finishReason === 'length'
-        ? [
-            result.text,
-            L({
-              ko: '출력 토큰 한도에서 응답이 잘렸습니다.',
-              en: 'The response was truncated at the output token limit.',
-            }),
-          ]
-            .filter(Boolean)
-            .join('\n\n')
+        ? outputLimitNotice(result)
         : result.text || `Provider response ended with ${result.finishReason}.`,
     stoppedReason:
       result.finishReason === 'degenerate_repetition'

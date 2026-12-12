@@ -443,6 +443,11 @@ export function useChatStreamManager({
                 type: 'agent-thinking',
                 iteration: status.iteration,
               })
+            } else if (status.type === 'output_limit_retry') {
+              setQueryProgress({
+                type: 'output-limit-retry',
+                maxTokens: status.maxTokens,
+              })
             } else if (status.type === 'tool_start') {
               streamUpdates.flush()
               setQueryProgress({
@@ -696,13 +701,27 @@ export function useChatStreamManager({
         error instanceof LLMBaseUrlNotSetException
       ) {
         const provider = selectedChatProvider(plugin.settings)
-        new ErrorModal(app, 'Error', error.message, error.rawError?.message, {
-          showSettingsButton: true,
-          action: provider && {
-            label: providerSetupLabel(provider),
-            onClick: () => openEditProviderModal(app, plugin, provider),
+        const kind =
+          error instanceof LLMAPIKeyNotSetException
+            ? 'keyMissing'
+            : error instanceof LLMAPIKeyInvalidException
+              ? 'keyInvalid'
+              : 'baseUrlMissing'
+        new ErrorModal(
+          app,
+          t(`providerErrors.${kind}.title`),
+          provider
+            ? t(`providerErrors.${kind}.message`, { provider: provider.id })
+            : error.message,
+          error.rawError?.message,
+          {
+            showSettingsButton: true,
+            action: provider && {
+              label: providerSetupLabel(provider),
+              onClick: () => openEditProviderModal(app, plugin, provider),
+            },
           },
-        }).open()
+        ).open()
       } else {
         new Notice(formatAgentErrorForUser(error))
         console.error('Failed to generate response', error)

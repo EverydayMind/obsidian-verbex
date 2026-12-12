@@ -7,6 +7,7 @@ import {
   validateFields,
 } from './noteQueryConditionValidation'
 import { normalizeShorthand } from './noteQueryShorthand'
+import { validateTaskDueArgs } from './taskDueArgs'
 
 export type Condition = { field: string; op: string; value?: string }
 export type QueryArgs = {
@@ -23,6 +24,8 @@ export type QueryArgs = {
   limit: number
   offset: number
   status: string
+  due_from?: string
+  due_before?: string
   shorthand: { field: string; op: string }[]
 }
 export function parseNoteArgs(args: ToolArgs, tasks: boolean): QueryArgs {
@@ -30,6 +33,7 @@ export function parseNoteArgs(args: ToolArgs, tasks: boolean): QueryArgs {
   const unknown = Object.keys(args).find((k) => !allowed.includes(k))
   if (unknown)
     throw new Error(modelText.unknownArgument(unknown, allowed.join(', ')))
+  if (tasks) validateTaskDueArgs(args)
   for (const key of [
     'folder',
     'path',

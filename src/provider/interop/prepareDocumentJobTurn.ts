@@ -1,5 +1,3 @@
-import { isDecompositionMarkdown } from '../../context/documentJobReferences'
-import { hostInitiatedPrepare } from '../../core/document-jobs/hostInitiatedPrepare'
 import { validDocumentJobs } from '../../core/document-jobs/validJobs'
 
 import { documentJobFileHash } from './documentJobFileHash'
@@ -16,6 +14,7 @@ import { documentUserRequest } from './exposureTier'
 import type { NativeProviderHost } from './NativeProviderHost'
 import { pendingDocumentJobs } from './pendingDocumentJobs'
 import { preparationTurnPolicy } from './preparationTurnPolicy'
+import { prepareReferencedSample } from './prepareReferencedSample'
 import type { DocumentJobRetryInput } from './retryBlockedDocumentJob'
 
 /** Turn metadata only; this never grants or invokes a write. */
@@ -61,24 +60,13 @@ export async function prepareDocumentJobTurn(
     activeJob: jobs.length > 0,
     skills: input.activeSkills,
   })
-  const paths =
-    typeof policy.referencedHwp === 'object' ? [policy.referencedHwp.path] : []
-  const result = await hostInitiatedPrepare({
-    autoPrepare: policy.autoPrepare,
-    baseFontPt: service.currentBaseFontPt(),
-    referenceSource: policy.referenceSource,
-    conversationId: input.conversationId,
-    paths,
-    decompositionPaths: paths.filter((path) =>
-      isDecompositionMarkdown(context.app, path),
-    ),
+  const result = await prepareReferencedSample(
+    service,
+    context,
+    policy,
     jobs,
-    hash: (path) => documentJobFileHash(context, context.vaultPath(path)),
-    prepare: (sample_path) =>
-      service.prepare({ sample_path }, input.conversationId, input.signal),
-    signal: input.signal,
-    onStart: input.onStart,
-  })
+    input,
+  )
   const pending = await pendingDocumentJobs(jobs, service.store, context, input)
   return {
     formatSources: documentJobFormatSources(
@@ -88,7 +76,7 @@ export async function prepareDocumentJobTurn(
       result,
     ),
     pending,
-    ...documentJobTurnPreparation(policy, result),
+    ...documentJobTurnPreparation(policy, result, context),
     policy: finishDocumentJobTurnPolicy(
       policy,
       result.result?.state,

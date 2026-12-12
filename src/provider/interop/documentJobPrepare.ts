@@ -1,16 +1,16 @@
 import type { App } from 'obsidian'
 
 import { baseFontPt } from '../../core/document-jobs/baseFont'
-import { selectBodyChoice } from '../../core/document-jobs/bodyChoice'
 import { DocumentJobStore } from '../../core/document-jobs/jobStore'
+import type { FormatJob } from '../../core/document-jobs/jobTypes'
 import { validDocumentJobs } from '../../core/document-jobs/validJobs'
 
 import { copyJson } from './descriptorReader'
+import { jobBodyRef, validateDocumentJobChoice } from './documentJobBodyChoice'
 import {
-  chooseDocumentJobBody,
-  revalidateBodyChoiceJob,
-  validateDocumentJobChoice,
-} from './documentJobBodyChoice'
+  type ChoiceSource,
+  DocumentJobChoiceOrder,
+} from './documentJobChoiceOrder'
 import { documentJobFileHash } from './documentJobFileHash'
 import {
   invalidPrepare,
@@ -34,6 +34,7 @@ export { InvalidDocumentJobPrepareRequest } from './documentJobPrepareFacts'
 /** Host service: requests are copied and validated before any file access. */
 export class DocumentJobPrepare {
   private readonly busy = new Set<string>()
+  private readonly choices: DocumentJobChoiceOrder
   rememberRequest(conversationId: string, request: string): void {
     rememberDocumentJobRequest(this, conversationId, request)
   }
@@ -42,7 +43,9 @@ export class DocumentJobPrepare {
     private readonly host: HostContext,
     private readonly options: NativeHostOptions,
     readonly store = new DocumentJobStore(),
-  ) {}
+  ) {
+    this.choices = new DocumentJobChoiceOrder(options)
+  }
 
   currentBaseFontPt(): number {
     return baseFontPt(this.options.documentJobBaseFontPt?.())
@@ -70,6 +73,7 @@ export class DocumentJobPrepare {
     request: PrepareRequest,
     conversationId: string,
     signal?: AbortSignal,
+    { askHuman = true }: { askHuman?: boolean } = {},
   ): Promise<JsonObject> {
     if (!conversationId) throw new Error('Conversation is required.')
     const safe = copyJson(request, {
@@ -95,64 +99,59 @@ export class DocumentJobPrepare {
     if (!job) invalidPrepare([{ field: 'job_id', problem: 'unknown_job' }])
     if ('choices' in request)
       validateDocumentJobChoice(job, request.choices[0].option)
+    if (job.status.state === 'blocked' || job.status.state === 'ready')
+      return jobStatusResult(job, this.host)
+    const turn = this.turn(conversationId, signal)
+    const result = await this.exclusive(job, () =>
+      'choices' in request
+        ? this.choices.answered(job, request.choices[0].option, turn)
+        : this.choices.prepared(job, { ...turn, askHuman }),
+    )
+    return jobStatusResult(result, this.host)
+  }
+
+  /** Asks about a job whose question was left open; otherwise the job as it is. */
+  async askUnasked(job: FormatJob, signal?: AbortSignal): Promise<FormatJob> {
+    if (!this.choices.isUnasked(job.id) || this.busy.has(job.id)) return job
+    return this.exclusive(job, () =>
+      this.choices.reused(job, this.turn(job.conversationId, signal)),
+    )
+  }
+
+  private async exclusive<T>(job: FormatJob, run: () => Promise<T>) {
     if (this.busy.has(job.id)) throw new Error('Job is busy; retry prepare.')
     this.busy.add(job.id)
     try {
-      if (job.status.state === 'blocked' || job.status.state === 'ready')
-        return jobStatusResult(job, this.host)
-      let chosenBy: 'rule' | 'user' | 'model' =
-        'choices' in request ? 'model' : 'rule'
-      let selectedOption =
-        'choices' in request ? request.choices[0].option : undefined
-      const finish = async (current: typeof job) => {
-        const bodyRef =
-          current.status.state === 'awaiting_choice'
-            ? selectBodyChoice(current, selectedOption ?? '').ref
-            : current.candidates?.roles.BODY[0]?.ref
-        if (!bodyRef || !current.measurement)
-          throw new Error('Job measurement unavailable.')
+      return await run()
+    } finally {
+      this.busy.delete(job.id)
+    }
+  }
+
+  private turn(conversationId: string, signal?: AbortSignal) {
+    return {
+      signal,
+      load: (jobId: string) => this.validJobs(conversationId, jobId, signal),
+      finish: async (
+        job: FormatJob,
+        chosenBy: ChoiceSource,
+        option?: string,
+      ) => {
         const ready = await finishDocumentJob({
           app: this.app,
           host: this.host,
           options: this.options,
           store: this.store,
-          job: current,
-          bodyRef,
+          job,
+          bodyRef: jobBodyRef(job, option),
           chosenBy,
-          selectedOption,
+          selectedOption: option,
           signal,
           byteHash: (path) => this.byteHash(path),
         })
         recordPreparedDecomposition(this, this.store, ready, conversationId)
         return ready
-      }
-      let result =
-        job.status.state === 'awaiting_choice' && 'sample_path' in request
-          ? job
-          : await finish(job)
-      if (
-        'sample_path' in request &&
-        result.status.state === 'awaiting_choice' &&
-        this.options.documentJobBodyChoice
-      ) {
-        const option = await chooseDocumentJobBody(
-          result,
-          this.options.documentJobBodyChoice,
-          signal,
-        )
-        if (!option) return jobStatusResult(result, this.host)
-        const current = await revalidateBodyChoiceJob(
-          () => this.validJobs(conversationId, result.id, signal),
-          signal,
-        )
-        if (!current) return jobStatusResult(result, this.host)
-        chosenBy = 'user'
-        selectedOption = option
-        result = await finish(current)
-      }
-      return jobStatusResult(result, this.host)
-    } finally {
-      this.busy.delete(job.id)
+      },
     }
   }
 }

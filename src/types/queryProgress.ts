@@ -26,6 +26,10 @@ export type QueryProgressState =
       iteration: number
     }
   | {
+      type: 'output-limit-retry'
+      maxTokens: number
+    }
+  | {
       type: 'agent-tool-start'
       toolName: string
       args: string

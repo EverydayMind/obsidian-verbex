@@ -116,6 +116,17 @@ export default function QueryProgress({
           </p>
         </div>
       )
+    case 'output-limit-retry':
+      return (
+        <div className="verbex-query-progress">
+          <p>
+            {t('ui.QueryProgress.outputLimitRetry', {
+              p0: state.maxTokens.toLocaleString('en-US'),
+            })}
+            <DotLoader />
+          </p>
+        </div>
+      )
     case 'agent-tool-start':
       return (
         <div className="verbex-query-progress">
