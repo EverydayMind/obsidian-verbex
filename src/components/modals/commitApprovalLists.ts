@@ -29,9 +29,13 @@ export function renderCommitNotesAndInternalWrites(
   contentEl: HTMLElement,
   request: Pick<
     CommitApprovalRequest,
-    'mode' | 'writeSet' | 'notes' | 'internalWrites'
+    'mode' | 'writeSet' | 'notes' | 'hostNotes' | 'internalWrites'
   >,
 ): void {
+  if (request.hostNotes?.length) {
+    contentEl.createEl('p', { text: t('ui.CommitApprovalModal.hostNotes') })
+    addList(contentEl, request.hostNotes)
+  }
   if (request.notes.length) {
     contentEl.createEl('p', {
       text: t('ui.CommitApprovalModal.pluginNotes'),

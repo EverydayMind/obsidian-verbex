@@ -27,6 +27,7 @@ export type Decomposition = {
   explicit?: boolean
 }
 export type TemplateBinding = {
+  decompositionId?: string
   dialect?: string
   rulesVersion?: string
   catalogVersion?: string

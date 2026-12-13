@@ -2,6 +2,8 @@ import type { JsonObject } from '../../../provider/interop/protocol'
 import * as modelText from '../documentContractText'
 
 import { MD_DIALECT_V2 } from './dialectV2'
+import type { fixedCopyReceipt } from './fixedCopy'
+import { fixedCopyContract } from './fixedCopyContract'
 import { v2Guidance } from './v2Guidance'
 
 /** Template inventories describe syntax only; no invented measurement counts. */
@@ -15,6 +17,8 @@ export function decompositionDraftContract(input: {
   base?: JsonObject
   differences?: unknown
   dialect?: string
+  fixedCopy?: Parameters<typeof fixedCopyReceipt>[0]
+  template?: Parameters<typeof fixedCopyReceipt>[1]
 }): JsonObject {
   const dialect = input.dialect ?? MD_DIALECT_V2
   const meta = Object.fromEntries(
@@ -26,17 +30,16 @@ export function decompositionDraftContract(input: {
     '---',
     `hwpx-dialect: ${JSON.stringify(dialect)}`,
     `hwpx-template: ${JSON.stringify(`[[${input.templatePath.split('/').pop() ?? ''}]]`)}`,
-    ...Object.entries(meta).map(([k, v]) => `${k}: ${JSON.stringify(v)}`),
     '---',
   ].join('\n')
   const { role_counts: _counts, ...base } = input.base ?? {}
   return {
     tables: modelText.decompositionTables(),
-    fixed_regions: [],
     style_facts: {},
     roles_dropped: [],
     not_supported: [modelText.decompositionUnmeasured()],
     ...base,
+    ...fixedCopyContract(input.fixedCopy, input.template, Object.keys(meta)),
     dialect,
     ...v2Guidance(input.markers, input.prefixes ?? {}, input.markdown ?? ''),
     reference_text_path: input.textPath,

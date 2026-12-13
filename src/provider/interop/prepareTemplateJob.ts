@@ -4,6 +4,7 @@ import { rolePrefixes } from '../../core/document-jobs/decompose/v2Guidance'
 import type { DocumentJobStore } from '../../core/document-jobs/jobStore'
 import { stripTemplateSuffix } from '../../i18n/noteFormats'
 
+import { analyzedTemplateBinding } from './decompositionContractInput'
 import { prepareOutputPaths } from './documentJobOutput'
 import { assessDocumentJobReadiness } from './documentJobReadiness'
 import type { HostContext } from './editorActions'
@@ -104,6 +105,7 @@ export async function prepareTemplateJob(input: {
         prefixes: pair.prefixes,
         markdown: pair.markdown,
         meta: pair.frontmatter,
+        template: { state: pair.templateState },
         templatePath: pair.path,
         textPath: pair.textPath,
       }),
@@ -113,17 +115,7 @@ export async function prepareTemplateJob(input: {
       draftPath: output.draftPath,
       outputPath: output.outputPath,
       ...(output.outputRenamed ? { outputRenamed: output.outputRenamed } : {}),
-      template: {
-        dialect: pair.record.dialect,
-        rulesVersion: pair.record.rulesVersion,
-        catalogVersion: pair.record.catalogVersion,
-        path: pair.path,
-        sha256: pair.sha256,
-        textPath: pair.textPath,
-        state: pair.templateState,
-        sourcePath: pair.record.sourcePath,
-        sourceSha256: pair.record.sourceSha256,
-      },
+      template: analyzedTemplateBinding(pair),
       decomposition: {
         facts: {
           state: 'reused',

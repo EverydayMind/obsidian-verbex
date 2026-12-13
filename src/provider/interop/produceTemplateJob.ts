@@ -7,6 +7,8 @@ import { clearPreviewFailure } from '../../core/document-jobs/previewFailure'
 import type { AgentToolOutcome } from '../../core/llm/toolOutcome'
 import type { ProviderExecutionContext } from '../providerTurnTypes'
 
+import { currentTemplateIdentity } from './decompositionContractInput'
+import { documentJobApprovalFacts } from './documentJobApprovalFacts'
 import { blockJobDialect, inspectTemplateDialect } from './documentJobDialect'
 import { documentJobFileHash } from './documentJobFileHash'
 import {
@@ -55,13 +57,7 @@ export async function produceTemplateJob(input: {
     context.signal,
   )
   if (problem) return observed(blockJobDialect(store, job, problem))
-  data.template = {
-    ...template,
-    sha256: pair.sha256,
-    state: pair.templateState,
-    rulesVersion: pair.record?.rulesVersion,
-    catalogVersion: pair.record?.catalogVersion,
-  }
+  data.template = { ...template, ...currentTemplateIdentity(pair) }
   // The job survives template edits; this invocation is bound to current bytes.
   const key: ProductionKey = {
     jobId: job.id,
@@ -164,6 +160,8 @@ export async function produceTemplateJob(input: {
         expectedDigest: data.descriptorDigest,
         expectedPolicyRevision: data.policyRevision,
         context,
+        approvalFacts: (preparation) =>
+          documentJobApprovalFacts(data, draft.bytes, preview, preparation),
         beforeCheckpoint: (preparation) =>
           runBeforeDocumentJobCheckpoint(() => beforeCheckpoint(preparation)),
       },

@@ -15,6 +15,7 @@ export function projectDecompositionEditPaths(
   turn?: TurnRecord,
 ): void {
   if (!host) return
+  const exposed = tools.map((tool) => tool.function.name)
   for (const job of jobs) {
     if (job.status.state !== 'ready' || !job.status.data.decomposition) continue
     const facts = job.status.data.decomposition.facts,
@@ -24,8 +25,9 @@ export function projectDecompositionEditPaths(
     fitness.editPath = decompositionEditPath(
       host.hostContext(),
       host.options,
-      tools.map((t) => t.function.name),
+      exposed,
       data.outputPath,
+      job.samplePath,
     )
     documentJobHost(host).store.transition(
       job.id,

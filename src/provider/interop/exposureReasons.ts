@@ -3,7 +3,10 @@ import type { NativeExposure } from './exposurePolicy'
 import type { NativeToolEntry } from './NativeProviderHost'
 
 export type AvailableExposureReason =
-  | { name: string; reason: 'exposed' | 'excluded' | 'budget' | 'not_selected' }
+  | {
+      name: string
+      reason: 'exposed' | 'excluded' | 'budget' | 'not_ready' | 'not_selected'
+    }
   | {
       name: string
       reason: 'budget_blocked'
@@ -29,6 +32,10 @@ export function availableExposureReasons(
     const matching = attempts.filter((attempt) => attempt.tools.includes(name))
     if (matching.some((attempt) => attempt.result === 'budget'))
       return { name, reason: 'budget' }
+    if (matching.some((attempt) => attempt.result === 'excluded'))
+      return { name, reason: 'excluded' }
+    if (matching.some((attempt) => attempt.result === 'not_ready'))
+      return { name, reason: 'not_ready' }
     const skipped = matching.find(
       (attempt) => attempt.result === 'skipped' && attempt.blockedBy,
     )

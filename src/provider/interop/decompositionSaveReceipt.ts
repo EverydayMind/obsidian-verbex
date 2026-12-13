@@ -51,6 +51,7 @@ export async function finalizeDecompositionSave(input: {
       text = files.find((f) => f.path === pending.textPath)
     if (!template || !text) throw new Error('Invalid pair receipt.')
     data.template = {
+      decompositionId: pending.record.decompositionId,
       dialect: pending.record.dialect,
       rulesVersion: pending.record.rulesVersion,
       catalogVersion: pending.record.catalogVersion,

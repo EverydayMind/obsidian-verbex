@@ -3,6 +3,10 @@ import * as modelText from '../documentContractText'
 
 import { MD_DIALECT_V2 } from './dialectV2'
 import { glyphObservations } from './glyphObservations'
+import {
+  headingObservationGuidance,
+  observeUnavailableHeadings,
+} from './headingObservations'
 import { codePoints, markdownParagraphs, plainInline } from './markdownFacts'
 
 /** Receipt observations never affect generation or trigger a retry. */
@@ -10,11 +14,22 @@ export function draftStructure(
   markdown: string,
   contract: JsonObject,
   prefixes?: Record<string, string>,
-): JsonObject {
-  if (contract.dialect !== MD_DIALECT_V2) return {}
-  const keys = Object.keys(contract.roles ?? {}).filter((k) =>
-    /^(H[1-6]|BODY)(:|$)/.test(k),
-  )
+): Partial<ReturnType<typeof observeDraftStructure>> {
+  return contract.dialect === MD_DIALECT_V2
+    ? observeDraftStructure(
+        markdown,
+        Object.keys(contract.roles ?? {}),
+        prefixes,
+      )
+    : {}
+}
+
+function observeDraftStructure(
+  markdown: string,
+  roles: string[],
+  prefixes?: Record<string, string>,
+) {
+  const keys = roles.filter((k) => /^(H[1-6]|BODY)(:|$)/.test(k))
   const paragraphs = markdownParagraphs(markdown)
   const glyphs = glyphObservations(paragraphs, prefixes)
   const lists = paragraphs.filter((p) => p.list)
@@ -33,10 +48,20 @@ export function draftStructure(
       : []
   })
   const used = keys.filter((k) => paragraphs.some((p) => p.key === k))
+  const headingKeysWithoutTemplate = observeUnavailableHeadings(
+    paragraphs,
+    keys,
+  )
   const count = new Set([
     ...glyphs.filter((g) => g.kind !== 'unprefixed').map((g) => g.paragraph),
     ...lists,
   ]).size
+  const guidance = [
+    count || unknown.length ? modelText.draftStructureGuidance(count) : '',
+    headingObservationGuidance(headingKeysWithoutTemplate),
+  ]
+    .filter(Boolean)
+    .join(' ')
   return {
     draft_structure: {
       leadingGlyphParagraphs: {
@@ -48,13 +73,10 @@ export function draftStructure(
       },
       markdownListItems: lists.length,
       unknownRoleDirectives: unknown,
+      headingKeysWithoutTemplate,
       keysUsed: used,
       keysUnused: keys.filter((k) => !used.includes(k)),
     },
-    ...(count || unknown.length
-      ? {
-          draft_structure_guidance: modelText.draftStructureGuidance(count),
-        }
-      : {}),
+    ...(guidance ? { draft_structure_guidance: guidance } : {}),
   }
 }

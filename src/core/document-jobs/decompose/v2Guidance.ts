@@ -1,5 +1,6 @@
 import { L } from '../../../i18n/modelText'
 import type { JsonObject } from '../../../provider/interop/protocol'
+import { MIN_DRAFT_BODY_CODE_POINTS } from '../draftBody'
 
 import { codePoints, markdownParagraphs, plainInline } from './markdownFacts'
 import { referenceExcerpt } from './referenceExcerpt'
@@ -55,7 +56,14 @@ export function v2Guidance(
       (mappings.size
         ? L({ ko: ' 원본 앞 글자 대응: ', en: ' Source prefix mapping: ' }) +
           [...mappings].join(', ')
-        : ''),
-    reference_excerpt: referenceExcerpt(markdown),
+        : '') +
+      ' ' +
+      L({
+        ko: `초안 본문은 ${MIN_DRAFT_BODY_CODE_POINTS}자 이상이어야 합니다(frontmatter, 주석, 자리표시만 있는 줄은 세지 않음).`,
+        en: `The draft body must contain at least ${MIN_DRAFT_BODY_CODE_POINTS} characters (excluding frontmatter, comments, and lines containing only placeholders).`,
+      }),
+    reference_excerpt: referenceExcerpt(
+      markdown.replace(/^<!-- hwpx:fixed[ \t]*\r?\n[\s\S]*?-->/gm, ''),
+    ),
   }
 }

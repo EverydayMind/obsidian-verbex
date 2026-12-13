@@ -89,6 +89,7 @@ export async function withHostInternalCommit<T>(
       runtime,
       hostOutputAnchorLeaseId: lease.leaseId,
       beforeCheckpoint: input.beforeCheckpoint,
+      approvalFacts: input.approvalFacts,
       onPrepared: (prepared) => {
         if (toolName === 'export_note')
           assertPreparedDerivation(args, prepared.report)

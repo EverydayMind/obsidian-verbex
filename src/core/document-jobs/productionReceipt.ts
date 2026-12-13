@@ -5,13 +5,15 @@ import type { JsonObject } from '../../provider/interop/protocol'
 import { compareProfile } from '../report-style/compare'
 import { spacerClasses } from '../report-style/spacerFacts'
 
+import { fixedCopyReceipt } from './decompose/fixedCopy'
 import * as modelText from './documentContractText'
 import type { ReadyData } from './jobTypes'
+import { productionPreviewBlocks } from './productionPreviewBlocks'
 
 type Converted = ConvertedPreview
 type Verification = Awaited<ReturnType<typeof verifyJobOutput>>
 
-/** Preview block counts remain labeled as preview even if the saved bytes differ. */
+/** Preview block counts require a matching save preparation. */
 export function productionReceipt(input: {
   data: ReadyData
   outputPath: string
@@ -28,6 +30,8 @@ export function productionReceipt(input: {
     sha256: input.sha256,
     verification: verification.verification,
     previewMismatch: preview.conversionFingerprint !== input.commitFingerprint,
+    blocks: productionPreviewBlocks(preview, input.commitFingerprint),
+    fixed_region_copy: fixedCopyReceipt(data.fixedCopy, data.template),
     ...decompositionProductionFacts(data),
     ...(input.previousSha256
       ? {
@@ -83,11 +87,6 @@ export function productionReceipt(input: {
         ? [modelText.sectionDifferencesTruncated()]
         : []),
     ].slice(0, 100),
-    blocks: {
-      basis: 'preview',
-      topLevel: preview.blocks.topLevel,
-      substituted: preview.blocks.substituted,
-    },
     spacing,
     page: {
       sectionsDiffer:

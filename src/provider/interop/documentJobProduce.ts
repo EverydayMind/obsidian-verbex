@@ -7,6 +7,7 @@ import { validators as compiled } from '../../validation/validators'
 
 import { MAX_COMMIT_BYTES } from './commitProtocol'
 import { copyJson } from './descriptorReader'
+import { documentJobApprovalFacts } from './documentJobApprovalFacts'
 import { blockJobDialect, draftDialectProblem } from './documentJobDialect'
 import { readProduceDraft } from './documentJobDraftInput'
 import { documentJobFileHash } from './documentJobFileHash'
@@ -256,6 +257,8 @@ export class DocumentJobProduce {
           expectedDigest: data.descriptorDigest,
           expectedPolicyRevision: data.policyRevision,
           context,
+          approvalFacts: (preparation) =>
+            documentJobApprovalFacts(data, draft.bytes, preview, preparation),
           beforeCheckpoint: (preparation) =>
             runBeforeDocumentJobCheckpoint(() => beforeCheckpoint(preparation)),
         },

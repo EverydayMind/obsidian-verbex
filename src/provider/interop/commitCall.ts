@@ -17,4 +17,6 @@ export type CommitCall = NativeCall & {
   ) => void
   /** Host-only final guard after approval and before the durable checkpoint. */
   beforeCheckpoint?: (preparation: CommitPreparation) => Promise<void>
+  /** Host-only text, scoped to this approval request. */
+  approvalFacts?: (preparation: CommitPreparation) => string[]
 }

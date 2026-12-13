@@ -216,6 +216,7 @@ export async function analyzeJobDecomposition(
     return {
       decomposition,
       model: model,
+      decompositionId: id,
       bundle: bundle,
       markdown,
       pair,

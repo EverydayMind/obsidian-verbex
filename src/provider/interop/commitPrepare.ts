@@ -24,6 +24,7 @@ import * as wording from './commitPrepareText'
 import { type CommitPreparation, parsePreparation } from './commitProtocol'
 import type { ProviderHandle } from './discovery'
 import { withTimeout } from './discoveryLifecycle'
+import { hostApprovalNotes } from './hostApprovalNotes'
 import { ownershipHostBlock } from './hostBlockState'
 import {
   limitOutputAnchorLease,
@@ -55,6 +56,7 @@ export type CommitApprovalRequest = {
   /** Provider-reported wording. Shown as the provider's statement, not as a host fact. */
   internalWrites: string[]
   notes: string[]
+  hostNotes?: string[]
   expiresAt: string
 }
 export type CommitApprovalHandler = (
@@ -293,6 +295,7 @@ export async function prepareCommit(
           ...preparedReportLines(preparation.report.warnings),
         ],
         expiresAt: preparation.expiresAt,
+        ...hostApprovalNotes(call.approvalFacts, preparation),
       },
       ctx.signal,
     )

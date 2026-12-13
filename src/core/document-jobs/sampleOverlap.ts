@@ -1,3 +1,5 @@
+import { overlapTableDelimiters } from './overlapTableDelimiters'
+
 const LIMIT = 200_000
 const WINDOW = 20
 
@@ -28,15 +30,29 @@ export function sampleOverlap(
   signal?.throwIfAborted()
   if (Array.from(sample).length > LIMIT || Array.from(draft).length > LIMIT)
     return
-  const source = Array.from(normalize(withoutFrontmatter(sample)))
-  const windows = new Map<string, number[]>()
-  for (let i = 0; i + WINDOW <= source.length; i++) {
-    const key = source.slice(i, i + WINDOW).join('')
-    const positions = windows.get(key)
-    if (positions) positions.push(i)
-    else windows.set(key, [i])
+  const sourceLines = withoutFrontmatter(sample).split(/\r?\n/)
+  const boundaries = [
+    ...overlapTableDelimiters(sourceLines),
+    sourceLines.length,
+  ]
+  const windows = new Map<string, { source: string[]; position: number }[]>()
+  let first = 0
+  for (const end of boundaries) {
+    signal?.throwIfAborted()
+    const source = Array.from(
+      normalize(sourceLines.slice(first, end).join('\n')),
+    )
+    first = end + 1
+    for (let position = 0; position + WINDOW <= source.length; position++) {
+      const key = source.slice(position, position + WINDOW).join('')
+      const hit = { source, position }
+      const positions = windows.get(key)
+      if (positions) positions.push(hit)
+      else windows.set(key, [hit])
+    }
   }
   const lines = withoutFrontmatter(draft).split(/\r?\n/)
+  for (const i of overlapTableDelimiters(lines)) lines[i] = ''
   const examples: Example[] = []
   let count = 0
   for (let i = 0; i < lines.length; ) {
@@ -55,7 +71,7 @@ export function sampleOverlap(
       count++
       if (examples.length < 3) {
         let length = WINDOW
-        for (const position of positions) {
+        for (const { source, position } of positions) {
           let n = WINDOW
           while (
             n < 30 &&

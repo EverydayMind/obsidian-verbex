@@ -73,6 +73,20 @@ export const ui1 = {
     newFile: 'New file',
     overwrite: 'Overwrite',
     pluginNotes: 'Plugin notes',
+    hostNotes: 'What Verbex verified',
+    hostFactsUnavailable: 'Could not verify the details',
+    fixedCopyBlocks: 'Copies the first {count} blocks of the sample as-is.',
+    fixedCopyMore: 'And {count} more',
+    fixedCopyMetaSlots:
+      'Of these, {count} slots are replaced with draft values such as the title or date.',
+    fixedCopyUnavailable:
+      'Could not verify which parts are copied from the sample. Check the start of the document after saving.',
+    headingStyleUnavailable:
+      'The template has no matching style for {count} {key} headings in the draft.',
+    previewSubstitutions:
+      'Blocks switched to another style because no style matched: {count} (based on the preview).',
+    previewMismatch:
+      'The preview differs from what will be saved, so the number of style substitutions could not be verified.',
     temporaryWorkingFiles: 'Temporary files ({count}), removed afterwards',
     beforeWritingTheCurrentContentsOfThese:
       'Files that will change get a restore point before saving. To undo the save, run "{command}" from the command palette. This applies to this one save, and nothing is saved if a file changes while this dialog is open.',

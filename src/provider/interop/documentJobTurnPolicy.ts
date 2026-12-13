@@ -2,10 +2,12 @@ import type {
   DocumentJobReferenceSource,
   ReferencedHwp,
 } from '../../context/documentJobReferences'
-import { explicitDecomposition } from '../../core/document-jobs/decompose/fitness'
-import { FORMAT_REUSE_ROUTE } from '../../core/tools/toolDefinitions'
 import { matchSkillsByTriggers } from '../../skills/skillTriggerMatching'
 
+import {
+  hasFormatReuseIntent,
+  isDocumentContentOnly,
+} from './documentContentOnly'
 import { documentUserRequest } from './exposureTier'
 import { adoptNamedHwp, eligibleNamedHwp } from './namedHwpPolicy'
 
@@ -36,7 +38,6 @@ export type DocumentJobTurnPolicy = {
   reason: Reason[]
 }
 
-/** P1/P2 use only submitted user resources and currently validated jobs. */
 export function documentJobTurnPolicy(input: {
   request: string
   referencedHwp: ReferencedHwp
@@ -52,6 +53,7 @@ export function documentJobTurnPolicy(input: {
   }[]
 }): DocumentJobTurnPolicy {
   const request = documentUserRequest(input.request)
+  const contentOnly = isDocumentContentOnly(request)
   const candidate = eligibleNamedHwp(input.referencedHwp, input.namedHwp)
   const one = typeof input.referencedHwp === 'object' || Boolean(candidate)
   const skills = (input.skills ?? []).filter((skill) =>
@@ -60,9 +62,8 @@ export function documentJobTurnPolicy(input: {
     ),
   )
   const reason: Reason[] = []
-  if (one) {
-    if (FORMAT_REUSE_ROUTE.test(request) || explicitDecomposition(request))
-      reason.push('explicit_route')
+  if (one && !contentOnly) {
+    if (hasFormatReuseIntent(request)) reason.push('explicit_route')
     if (
       matchSkillsByTriggers(
         request,
@@ -73,15 +74,14 @@ export function documentJobTurnPolicy(input: {
       ).length
     )
       reason.push('skill_trigger')
-    if (skills.some((skill) => skill.manuallySelected))
-      reason.push('skill_selected')
   }
+  if (one && skills.some((skill) => skill.manuallySelected))
+    reason.push('skill_selected')
   const intended = reason.length > 0
   const referencedHwp = adoptNamedHwp(input.referencedHwp, candidate, intended)
   const referenceSource =
     typeof referencedHwp === 'object' ? referencedHwp.source : undefined
-  const structural =
-    typeof referencedHwp === 'object' && referenceSource === 'explicit'
+  const structural = !contentOnly && referenceSource === 'explicit'
   if (structural && !intended)
     reason.push('structural_candidate', 'structural_prepare')
   if (input.activeJob) reason.push('active_job')

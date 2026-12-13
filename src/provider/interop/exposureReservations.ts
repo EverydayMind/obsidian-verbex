@@ -3,12 +3,17 @@ import { L } from '../../i18n/modelText'
 
 import type { AvailableExposureReason } from './exposureReasons'
 
-export type SkillReservation = { skill: string; tools: readonly string[] }
+export type SkillReservation = {
+  skill: string
+  tools: readonly string[]
+  owner?: string
+}
 export type ReservationResult = 'reserved' | 'budget' | 'not_ready' | 'excluded'
 export type ReservationOutcome = {
   skill: string
   tools: string[]
   result: ReservationResult
+  groups?: { tools: string[]; result: ReservationResult }[]
 }
 
 /**
@@ -17,13 +22,25 @@ export type ReservationOutcome = {
  * requirement, so a missing tool never stops the request.
  */
 export function skillReservations(
-  skills: readonly { name?: string; preferredTools?: readonly string[] }[] = [],
+  skills: readonly {
+    name?: string
+    preferredTools?: readonly string[]
+    origin?: { pluginId: string }
+  }[] = [],
 ): SkillReservation[] {
   return skills.flatMap((skill) => {
     const tools = [
       ...new Set((skill.preferredTools ?? []).map(canonicalToolName)),
     ]
-    return tools.length ? [{ skill: skill.name ?? 'Skill', tools }] : []
+    return tools.length
+      ? [
+          {
+            skill: skill.name ?? 'Skill',
+            tools,
+            ...(skill.origin ? { owner: skill.origin.pluginId } : {}),
+          },
+        ]
+      : []
   })
 }
 
@@ -43,14 +60,27 @@ export function reservationNote(
       const shown = outcome.tools.filter((name) => exposed.has(name))
       const missing = outcome.tools
         .filter((name) => !exposed.has(name))
-        .map(
-          (name) =>
-            `${name}(${reasons.find((item) => item.name === name)?.reason ?? 'not_ready'})`,
-        )
+        .map((name) => {
+          const reason = reasons.find((item) => item.name === name)?.reason
+          const group = outcome.groups?.find((item) =>
+            item.tools.includes(name),
+          )
+          const cause =
+            reason && reason !== 'not_selected'
+              ? reason
+              : (group?.result ?? reason ?? 'not_ready')
+          return `${name}(${cause})`
+        })
+      // Providers are reserved separately, so one may succeed without another.
+      const result =
+        outcome.result !== 'reserved' &&
+        outcome.groups?.some((group) => group.result === 'reserved')
+          ? 'partial'
+          : outcome.result
       return [
         L({
-          ko: `[호스트 사실: Skill 도구 예약] "${outcome.skill}"이 우선 확보를 선언한 도구 중 이번 요청에 노출된 것: ${shown.join(', ') || '없음'}(예약 결과: ${outcome.result}).`,
-          en: `[Host fact: Skill tool reservation] Tools declared for priority reservation by "${outcome.skill}" that are exposed in this request: ${shown.join(', ') || 'none'} (reservation result: ${outcome.result}).`,
+          ko: `[호스트 사실: Skill 도구 예약] "${outcome.skill}"이 우선 확보를 선언한 도구 중 이번 요청에 노출된 것: ${shown.join(', ') || '없음'}(예약 결과: ${result}).`,
+          en: `[Host fact: Skill tool reservation] Tools declared for priority reservation by "${outcome.skill}" that are exposed in this request: ${shown.join(', ') || 'none'} (reservation result: ${result}).`,
         }),
         ...(missing.length
           ? [

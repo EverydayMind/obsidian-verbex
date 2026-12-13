@@ -1,17 +1,11 @@
 import type { JsonObject } from '../../provider/interop/protocol'
 import type { BodyChoice } from '../report-style/bindingCandidateChoices'
 import type { BindingCandidates } from '../report-style/bindingCandidates'
-import type {
-  Binding,
-  ProfileMachine,
-  StyleSnapshot,
-} from '../report-style/types'
+import type { StyleSnapshot } from '../report-style/types'
 
 import type { BaseSource, EffectiveSource } from './baseFont'
-import type {
-  Decomposition,
-  TemplateBinding,
-} from './decompose/jobDecomposition'
+import type { ReadyData } from './readyData'
+export type { ReadyData } from './readyData'
 
 export type Measurement = {
   snapshot: StyleSnapshot
@@ -21,23 +15,6 @@ export type MeasurementKey = {
   conversationId: string
   sampleSha256: string
   apiVersion: number
-}
-export type ReadyData = {
-  sampleVerificationUnavailable?: string
-  decomposition?: Decomposition
-  template?: TemplateBinding
-  bundle: JsonObject
-  draftContract: JsonObject
-  rolePrefixes?: Record<string, string>
-  machine: ProfileMachine | null
-  descriptorDigest: string
-  policyRevision: number
-  draftPath: string
-  outputPath: string
-  outputRenamed?: { requested: string; used: string }
-  selectedOption?: string
-  chosenBy?: 'rule' | 'user' | 'model'
-  droppedBindings: Binding[]
 }
 export type JobState =
   | { state: 'measuring' }

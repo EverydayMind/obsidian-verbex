@@ -71,6 +71,20 @@ export const ui1 = {
     newFile: '새 파일',
     overwrite: '덮어쓰기',
     pluginNotes: '플러그인이 알린 내용',
+    hostNotes: 'Verbex가 확인한 내용',
+    hostFactsUnavailable: '확인할 수 없습니다',
+    fixedCopyBlocks: '샘플의 앞부분 {count}개 블록을 그대로 복제합니다.',
+    fixedCopyMore: '외 {count}곳',
+    fixedCopyMetaSlots:
+      '그 가운데 {count}곳은 초안의 제목·날짜 같은 값으로 바뀌는 자리입니다.',
+    fixedCopyUnavailable:
+      '샘플에서 그대로 복제하는 부분을 확인할 수 없습니다. 저장한 뒤 문서 앞부분을 확인하세요.',
+    headingStyleUnavailable:
+      '초안의 {key} 제목 {count}곳에 맞는 서식이 템플릿에 없습니다.',
+    previewSubstitutions:
+      '맞는 서식이 없어 다른 서식으로 바꾼 블록: {count}개(미리보기 기준).',
+    previewMismatch:
+      '미리보기와 저장할 내용이 달라 바뀐 서식 수를 확인할 수 없습니다.',
     temporaryWorkingFiles: '임시 파일 ({count}개), 끝나면 지워짐',
     beforeWritingTheCurrentContentsOfThese:
       '바뀌는 파일은 저장 전에 되돌리기 지점을 만듭니다. 저장을 되돌리려면 명령 팔레트에서 "{command}" 명령을 실행하세요. 이 허용은 이번 저장 한 번에만 쓰이고, 이 창이 떠 있는 동안 파일이 바뀌면 저장하지 않습니다.',

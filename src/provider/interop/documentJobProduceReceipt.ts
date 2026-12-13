@@ -1,3 +1,4 @@
+import { compactProductionFacts } from '../../core/document-jobs/compactProductionFacts'
 import { draftStructure } from '../../core/document-jobs/decompose/draftStructure'
 import type { DocumentJobStore } from '../../core/document-jobs/jobStore'
 import type {
@@ -137,6 +138,7 @@ export async function finalizeDocumentProduction(input: {
           ? 'complete'
           : 'unavailable',
       previewMismatch: receipt.previewMismatch === true,
+      ...compactProductionFacts(input.data, input.preview, fingerprint),
       ...decompositionReceiptFacts(input.data),
     },
   }

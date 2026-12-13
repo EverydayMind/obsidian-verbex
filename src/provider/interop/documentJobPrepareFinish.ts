@@ -160,6 +160,7 @@ export async function finishDocumentJob(input: {
     state: 'ready',
     data: {
       bundle: derivation.bundle,
+      fixedCopy: derivation.fixedCopy,
       rolePrefixes: derivation.rolePrefixes,
       machine: validated,
       draftContract: derivation.extendContract(contract),

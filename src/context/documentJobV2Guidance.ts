@@ -13,10 +13,11 @@ export function documentJobV2Rules(contract: JsonObject): string {
     }),
     typeof contract.frontmatter === 'string'
       ? L({
-          ko: `초안은 다음 frontmatter로 시작하고 META 값을 새 문서에 맞게 바꿉니다:\n${contract.frontmatter}`,
-          en: `Start the draft with the following frontmatter and update META values for the new document:\n${contract.frontmatter}`,
+          ko: `초안은 다음 frontmatter로 시작합니다:\n${contract.frontmatter}`,
+          en: `Start the draft with the following frontmatter:\n${contract.frontmatter}`,
         })
       : '',
+    typeof contract.meta_guidance === 'string' ? contract.meta_guidance : '',
     L({
       ko: '분해를 저장한 작업의 초안 경로에 쓰면 호스트가 `hwpx-dialect`·`hwpx-template`를 맞춥니다.',
       en: `When writing to the draft path of the job with a saved decomposition, the host sets \`hwpx-dialect\` and \`hwpx-template\`.`,

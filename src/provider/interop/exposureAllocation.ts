@@ -13,7 +13,7 @@ export type AllocationAttempt = {
   stage: Stage
   providerId: string
   tools: string[]
-  result: 'added' | 'budget' | 'skipped'
+  result: 'added' | 'budget' | 'skipped' | 'excluded' | 'not_ready'
   blockedBy?: { providerId: string; stage: Stage }
 }
 
@@ -77,19 +77,34 @@ export async function allocateNativeGroups(
     const declared = reservation.tools.map((name) =>
       entries.find((entry) => entry.name === name),
     )
-    if (reservation.tools.some((name) => reserve?.excluded(name)))
-      return 'excluded'
-    if (declared.some((entry) => !entry)) return 'not_ready'
+    const failure = reservation.tools.some((name) => reserve?.excluded(name))
+      ? 'excluded'
+      : declared.some((entry) => !entry)
+        ? 'not_ready'
+        : undefined
+    if (failure) {
+      attempts.push({
+        providerId: reservation.tools[0].split('__')[1] ?? '',
+        stage: 'reservation',
+        tools: [...reservation.tools],
+        result: failure,
+      })
+      return failure
+    }
     const bundle: NativeToolEntry[] = []
+    const expanded = new Set<string>()
     for (const entry of declared as NativeToolEntry[]) {
       // Keep DECISIONS §21.1 "core whole or not at all", and never expose a
       // provider's action tools without its reads.
-      const core = entries.filter(
-        (item) =>
-          item.providerId === entry.providerId &&
-          (item.tool.group ?? 'core') === 'core' &&
-          !reserve?.excluded(item.name),
-      )
+      const core = expanded.has(entry.providerId)
+        ? []
+        : entries.filter(
+            (item) =>
+              item.providerId === entry.providerId &&
+              (item.tool.group ?? 'core') === 'core' &&
+              !reserve?.excluded(item.name),
+          )
+      expanded.add(entry.providerId)
       if (core.some((item) => !added.has(item.name))) bundle.push(...core)
       bundle.push(entry)
     }
@@ -149,12 +164,32 @@ export async function allocateNativeGroups(
           a.id.localeCompare(b.id, 'en'),
       )
   for (const group of automatic(true)) await allocateMinimum(group, 'core')
-  for (const reservation of reserve?.reservations ?? [])
+  for (const reservation of reserve?.reservations ?? []) {
+    const groups = new Map<string, string[]>()
+    for (const name of reservation.tools) {
+      const provider = /^plg__(.+?)__/.exec(name)?.[1] ?? ''
+      groups.set(provider, [...(groups.get(provider) ?? []), name])
+    }
+    const ordered = [...groups.entries()].sort(
+      ([a], [b]) =>
+        Number(b === reservation.owner) - Number(a === reservation.owner),
+    )
+    const results: { tools: string[]; result: ReservationOutcome['result'] }[] =
+      []
+    for (const [, tools] of ordered)
+      results.push({
+        tools,
+        result: await reserveSkill({ skill: reservation.skill, tools }),
+      })
     reservations.push({
       skill: reservation.skill,
       tools: [...reservation.tools],
-      result: await reserveSkill(reservation),
+      result:
+        results.find((item) => item.result !== 'reserved')?.result ??
+        'reserved',
+      ...(results.length > 1 ? { groups: results } : {}),
     })
+  }
   // WP8(b): explicit and current-document providers' optional groups compete
   // by this request's score only; ties keep the per-provider order.
   await flushOptional(true)

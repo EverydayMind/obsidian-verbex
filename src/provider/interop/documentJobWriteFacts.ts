@@ -1,6 +1,7 @@
 import type { App } from 'obsidian'
 
 import { draftStructure } from '../../core/document-jobs/decompose/draftStructure'
+import { headingObservationGuidance } from '../../core/document-jobs/decompose/headingObservations'
 import type { DocumentJobStore } from '../../core/document-jobs/jobStore'
 import type { FormatJob } from '../../core/document-jobs/jobTypes'
 import type { AfterApplyResult } from '../../core/tools/localChangePreparation'
@@ -57,18 +58,13 @@ export async function structureFact(
       job.status.data.draftContract,
       job.status.data.rolePrefixes,
     )
-    const result = structure.draft_structure as
-      | {
-          leadingGlyphParagraphs: {
-            count: number
-            examples: { line: number; text: string }[]
-          }
-          markdownListItems: number
-          unknownRoleDirectives: { name: string; line: number }[]
-        }
-      | undefined
+    const result = structure.draft_structure
     if (!result) return { text: '', observation: { structure: 'unavailable' } }
     const lines = documentJobGlyphFacts(text, job.status.data.rolePrefixes)
+    const headingGuidance = headingObservationGuidance(
+      result.headingKeysWithoutTemplate,
+    )
+    if (headingGuidance) lines.push(headingGuidance)
     const hasIssues = !!structure.draft_structure_guidance
     if (result.markdownListItems)
       lines.push(

@@ -13,6 +13,7 @@ export type InternalCommitInput = {
   expectedDigest: string
   expectedPolicyRevision: number
   beforeCheckpoint?: (preparation: CommitPreparation) => Promise<void>
+  approvalFacts?: (preparation: CommitPreparation) => string[]
   context: ProviderExecutionContext & {
     conversationId: string
     runId: string

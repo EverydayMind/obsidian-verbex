@@ -34,6 +34,12 @@ export type AgentToolOutcome = {
     sha256: string
     verification: 'complete' | 'unavailable'
     previewMismatch: boolean
+    fixed_region_copy?:
+      | { state: 'planned'; blocks: number; meta_slots: number }
+      | { state: 'unavailable' }
+    blocks?:
+      | { basis: 'preview'; topLevel: number; substituted: number }
+      | { basis: 'unavailable' }
     decomposition?: { state: string; cause?: string }
     template?: { path: string; sha256: string; state: string }
     documentFidelity?: 'not_measured_at_runtime'

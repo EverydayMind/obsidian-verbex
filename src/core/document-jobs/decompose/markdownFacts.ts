@@ -4,6 +4,7 @@ export type MarkdownParagraph = {
   text: string
   line: number
   key: string
+  atxHeading?: true
   role?: { name: string; line: number }
   list: boolean
 }
@@ -121,6 +122,7 @@ export function markdownParagraphs(markdown: string): MarkdownParagraph[] {
             : raw.trim(),
         line,
         key: role ? `${key}:${role.name}` : key,
+        ...(heading ? { atxHeading: true } : {}),
         ...(role ? { role } : {}),
         list: !!list,
       }

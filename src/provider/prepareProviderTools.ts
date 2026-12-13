@@ -90,6 +90,7 @@ export async function prepareProviderTools(
       manuallySelected?: boolean
       tools?: string[]
       preferredTools?: string[]
+      origin?: { pluginId: string }
     }[]
     workflowContext?: { included?: boolean; steps?: { tool?: string }[] }[]
     pinnedConnectorTools?: string[]
