@@ -38,7 +38,7 @@ import {
 import { transformLargeDocument } from '../llm/documentTransform'
 import { getChatModelClient } from '../llm/manager'
 import { resolveChatModelId } from '../llm/modelSelection'
-import { toolFailed, toolRejected, toolSucceeded } from '../llm/toolOutcome'
+import { toolFailed, toolRejected, vaultWriteOutcome } from '../llm/toolOutcome'
 import {
   type EvidenceRecord,
   isCoverageSatisfied,
@@ -410,20 +410,22 @@ ${sections.join('\n\n')}`,
     }
     const applied = outcomes.filter((outcome) => outcome.status === 'applied')
     if (applied.length === outcomes.length) {
-      return toolSucceeded(
+      return vaultWriteOutcome(
         L({
           ko: `적용됨: ${outputFolder} — ${applied.length}개 파일로 전체 장 분할 완료 (L1-L${lines.length} 전체 포함)`,
           en: `Applied: ${outputFolder} — Split all chapters into ${applied.length} files (full coverage of L1-L${lines.length})`,
         }),
+        outcomes,
         { mutation: 'applied' },
       )
     }
     if (applied.length > 0) {
-      return toolSucceeded(
+      return vaultWriteOutcome(
         L({
           ko: `부분 적용됨: ${outputFolder} — ${applied.length}/${outcomes.length}개 파일 적용`,
           en: `Partially applied: ${outputFolder} — ${applied.length}/${outcomes.length} files applied`,
         }),
+        outcomes,
         { mutation: 'partial' },
       )
     }

@@ -1,0 +1,124 @@
+import { repeatedToolCallKey } from '../../context/repeatedToolCalls'
+import { modelMarker } from '../../i18n/modelMarkers'
+import { L } from '../../i18n/modelText'
+import type { ToolCallRequest } from '../../types/tool-call.types'
+
+import type { AgentToolOutcome } from './toolOutcome'
+
+/** Mechanical protocol limit: tool calls one model response may execute. */
+export const MAX_TOOL_CALLS_PER_RESPONSE = 32
+
+export type ToolEffectClass = 'read' | 'write' | 'unknown'
+export type ToolEffectSource = (name: string) => ToolEffectClass
+
+export type ResponseCallDecision =
+  | { execute: true }
+  | { execute: false; reason: 'duplicate_in_response'; firstIndex: number }
+  | { execute: false; reason: 'per_response_limit' }
+
+/**
+ * Decides, for each call of one model response, whether the harness runs it.
+ * A call is skipped when an earlier read call with the same key ran with no
+ * non-read call in between, or when it would be the 33rd call to run. Without
+ * an effect source every call is `unknown`, so only the limit applies.
+ */
+export function planResponseCalls(
+  calls: readonly ToolCallRequest[],
+  effectOf?: ToolEffectSource,
+): ResponseCallDecision[] {
+  const firstRead = new Map<string, number>()
+  let executing = 0
+  return calls.map((call, index): ResponseCallDecision => {
+    const effect = effectOf?.(call.name) ?? 'unknown'
+    if (effect === 'read') {
+      const first = firstRead.get(repeatedToolCallKey(call))
+      if (first !== undefined)
+        return {
+          execute: false,
+          reason: 'duplicate_in_response',
+          firstIndex: first,
+        }
+    }
+    if (executing >= MAX_TOOL_CALLS_PER_RESPONSE)
+      return { execute: false, reason: 'per_response_limit' }
+    executing += 1
+    if (effect === 'read') firstRead.set(repeatedToolCallKey(call), index)
+    else firstRead.clear()
+    return { execute: true }
+  })
+}
+
+export type ResponseCallPlanCounts = {
+  calls: number
+  notExecuted: number
+  duplicate_in_response: number
+  per_response_limit: number
+}
+
+export function responseCallPlanCounts(
+  decisions: readonly ResponseCallDecision[],
+): ResponseCallPlanCounts {
+  const counts = {
+    calls: decisions.length,
+    notExecuted: 0,
+    duplicate_in_response: 0,
+    per_response_limit: 0,
+  }
+  for (const decision of decisions)
+    if (!decision.execute) {
+      counts.notExecuted += 1
+      counts[decision.reason] += 1
+    }
+  return counts
+}
+
+export function notExecutedOutcome(
+  decision: Exclude<ResponseCallDecision, { execute: true }>,
+  effect: ToolEffectClass,
+): AgentToolOutcome {
+  const marker = {
+    ko: modelMarker('harnessFact', 'ko'),
+    en: modelMarker('harnessFact', 'en'),
+  }
+  const displayText =
+    decision.reason === 'duplicate_in_response'
+      ? L({
+          ko: `${marker.ko} 같은 응답의 #${decision.firstIndex + 1} 호출과 같은 호출이라 실행하지 않았습니다. 다시 필요하면 다음 응답에서 부르세요.`,
+          en: `${marker.en} Not executed: same call as #${decision.firstIndex + 1} in this response. Call it again in the next response if needed.`,
+        })
+      : L({
+          ko: `${marker.ko} 한 응답의 도구 호출 상한 ${MAX_TOOL_CALLS_PER_RESPONSE}개를 넘어 실행하지 않았습니다. 필요하면 다음 응답에서 나눠 부르세요.`,
+          en: `${marker.en} Not executed: exceeded the limit of ${MAX_TOOL_CALLS_PER_RESPONSE} tool calls per response. Split the calls across the next responses if needed.`,
+        })
+  return {
+    status: 'failed',
+    terminal: false,
+    mutation: 'none',
+    mutationScope: 'none',
+    notExecuted: decision.reason,
+    ...(decision.reason === 'per_response_limit' && effect === 'write'
+      ? { notApplied: 'not_executed' as const }
+      : {}),
+    displayText,
+  }
+}
+
+/**
+ * Runs only the calls the plan allows and returns one result per original
+ * call, in order, with a not-executed result in each skipped slot.
+ */
+export async function runPlannedCalls(
+  calls: readonly ToolCallRequest[],
+  decisions: readonly ResponseCallDecision[],
+  effectOf: ToolEffectSource | undefined,
+  run: (calls: ToolCallRequest[]) => Promise<AgentToolOutcome[]>,
+): Promise<AgentToolOutcome[]> {
+  const toRun = calls.filter((_, index) => decisions[index]?.execute)
+  const ran = toRun.length ? await run(toRun) : []
+  let next = 0
+  return calls.map((call, index) => {
+    const decision = decisions[index]
+    if (!decision || decision.execute) return ran[next++]
+    return notExecutedOutcome(decision, effectOf?.(call.name) ?? 'unknown')
+  })
+}

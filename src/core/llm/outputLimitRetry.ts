@@ -38,17 +38,17 @@ export function needsLargerOutput(
 }
 
 /**
- * One per agent run. When a response hits the output limit with nothing
- * usable, the same request is sent once more with a larger limit; the loop
- * only ever sees the adopted response.
+ * Each retry has its own allowance per run. Only the original response
+ * can trigger one, even if the second would qualify for the other.
  */
-export function createOutputLimitRetry(deps: {
+export function createCompletionRetry(deps: {
   route: CoverageFinalNoticeRoute
   contextWindow: number
   /** A limit the user set for this model is a ceiling, so nothing is resent. */
   modelLimit?: number
   /** Throws when the run is no longer active. */
   assertActive: () => void
+  onEmptyFinish: (outcome: OutputLimitOutcome) => void
   onStart: (maxTokens: number) => void
   onFinish: (event: {
     from: number
@@ -57,9 +57,8 @@ export function createOutputLimitRetry(deps: {
   }) => void
   clearText: () => void
 }) {
-  let used =
-    deps.modelLimit !== undefined ||
-    (deps.route !== 'chat' && deps.route !== 'document_job')
+  let emptyUsed = deps.route !== 'chat' && deps.route !== 'document_job'
+  let limitUsed = emptyUsed || deps.modelLimit !== undefined
 
   const { contextWindow } = deps
   const withFacts = (
@@ -87,38 +86,50 @@ export function createOutputLimitRetry(deps: {
   ): Promise<ChatStepResult> => {
     const first = await send(limits)
     const from = limits.maxTokens
-    const to = raisedOutputBudget({ contextWindow, outputBudget: from })
-    if (used || !to || !needsLargerOutput(first))
+    const empty =
+      !emptyUsed &&
+      !!first.finishReason &&
+      first.finishReason !== 'length' &&
+      first.finishReason !== 'error' &&
+      !first.text.trim() &&
+      !first.toolCalls.length
+    const to = empty
+      ? from
+      : raisedOutputBudget({ contextWindow, outputBudget: from })
+    if (!to || (!empty && (limitUsed || !needsLargerOutput(first))))
       return withFacts(first, from, 'none')
     deps.assertActive()
-    used = true
-    deps.onStart(to)
+    if (empty) emptyUsed = true
+    else {
+      limitUsed = true
+      deps.onStart(to)
+    }
+    const finish = (outcome: OutputLimitOutcome) => {
+      if (empty) deps.onEmptyFinish(outcome)
+      else deps.onFinish({ from, to, outcome })
+    }
+    let second: ChatStepResult | undefined
     try {
-      const second = await send({
+      second = await send({
         maxTokens: to,
-        inputBudget: contextWindow - to,
+        inputBudget: empty ? limits.inputBudget : contextWindow - to,
         retry: { numOfAttempts: 1 },
       })
-      // The first response had a finish reason, so one without it was cut off.
-      if (second.finishReason && second.finishReason !== 'error') {
-        const truncated = second.finishReason === 'length'
-        deps.onFinish({
-          from,
-          to,
-          outcome: truncated ? 'truncated' : 'completed',
-        })
-        return withFacts(second, to, 'truncated')
-      }
     } catch (error) {
       if (isAbortError(error)) throw error
       if (error instanceof ChatInputBudgetError) {
-        deps.onFinish({ from, to, outcome: 'not_sent' })
+        deps.assertActive()
+        finish('not_sent')
         return withFacts(first, from, 'none', false)
       }
     }
     deps.assertActive()
+    if (second?.finishReason && second.finishReason !== 'error') {
+      finish(second.finishReason === 'length' ? 'truncated' : 'completed')
+      return withFacts(second, to, empty ? 'none' : 'truncated')
+    }
     deps.clearText()
-    deps.onFinish({ from, to, outcome: 'failed' })
+    finish('failed')
     return withFacts(first, from, 'failed')
   }
 }

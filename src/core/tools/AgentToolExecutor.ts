@@ -1,7 +1,6 @@
 import { normalizePath } from 'obsidian'
 
 import type { HwpEditScope } from '../../provider/contract'
-import { dispatchDocumentJob } from '../../provider/interop/documentJobDispatch'
 import { executeProviderAgentTool } from '../../provider/prepareProviderTools'
 import type { ProviderRegistrySnapshot } from '../../provider/providerTurnTypes'
 import { RunArtifactStore } from '../../runstate/RunArtifactStore'
@@ -34,6 +33,7 @@ import {
   binaryDocumentWriteError,
   hasBatchPathConflict,
 } from './batchToolPaths'
+import { dispatchJob, isJobTool } from './jobToolDispatch'
 import { parseToolArgs } from './parseToolArgs'
 import { nonChangeResultOutcome } from './readOutcome'
 import { resolveDocumentJobLocalPorts } from './resolveDocumentJobLocalPorts'
@@ -115,12 +115,8 @@ export class AgentToolExecutor {
       })
     const refused = hostToolAiPrivateRefusal(call.name, call.arguments)
     if (refused) return refused
-    if (
-      call.name === 'prepare_format_reuse' ||
-      call.name === 'save_format_decomposition' ||
-      call.name === 'produce_format_reuse'
-    )
-      return dispatchDocumentJob(
+    if (isJobTool(call.name))
+      return dispatchJob(
         providerRegistry?.native,
         call.name,
         this.parseToolArgs(call.arguments),

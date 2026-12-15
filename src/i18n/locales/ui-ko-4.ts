@@ -1,5 +1,8 @@
 export const ui4 = {
   DocumentIndexSettings: {
+    previousUnfinished:
+      '이전 추출이 끝났는지 확인하지 못해 자동 추출을 보류했습니다.',
+    retryDocument: '다시 시도',
     kORDOCLastChecked: 'KORDOC {p0} · {p1} · {p2} · 마지막 확인 {p3}',
     noExtractor: '추출기 없음',
     none: '없음',

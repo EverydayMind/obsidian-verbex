@@ -86,7 +86,7 @@ export function getFileToolDefinitions(
         name: {
           type: 'string',
           description:
-            'Filename including extension, or a literal fragment with name_match=contains. Not a path or glob.',
+            'Filename including extension, or a literal fragment with name_match=contains. Paths allowed, no globs.',
         },
         name_match: {
           type: 'string',

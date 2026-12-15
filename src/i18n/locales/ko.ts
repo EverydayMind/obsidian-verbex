@@ -369,10 +369,6 @@ export const ko = {
         name: 'NEXT 버튼 메시지',
         desc: "채팅 화면의 'NEXT' 진행 버튼을 클릭했을 때 사용자가 직접 타이핑하지 않고 자동으로 전송되는 문구입니다. (예: '진행하세요', 'go ahead')",
       },
-      minEvidenceReads: {
-        name: '최소 증거 읽기 횟수',
-        desc: '에이전트가 검토 보고서나 취합 결과를 최종 생성하기 전에, 탐색된 관련 소스 노트를 최소 몇 개 이상 읽어야 하는지 강제합니다. 0으로 설정하면 소스 파일 분석 여부와 관계없이 즉시 보고서 완성을 시도합니다.',
-      },
     },
     agent: {
       title: 'Verbex 작업 폴더',
@@ -566,6 +562,8 @@ export const ko = {
         desc: "해당 모델이 도구 및 함수 호출 정의를 전달받을 수 있는지 설정합니다. '상속' 시 공급자 설정을 따르며, 현재 상태는 {status}입니다.",
       },
       toolProbe: {
+        structured_invalid_args:
+          '도구 호출 형식은 맞지만 필수 인자 형식을 지키지 않았습니다: {message}',
         name: '도구 호출 확인',
         structured: '구조화된 도구 호출이 돌아왔습니다.',
         text_call:
@@ -767,6 +765,8 @@ export const ko = {
           reasoningSummary:
             '기본: {defaultVal} / none: {noneVal} / low: {lowVal}',
           toolStructured: '구조화 호출 확인',
+          toolInvalidArgs:
+            '도구 호출 형식은 맞지만 필수 인자 형식을 지키지 않았습니다: {message}',
           toolTextCall: '본문 텍스트 호출(미구조화)',
           toolNoCall: '도구 미호출',
           toolRejected: '거부됨: {message}',

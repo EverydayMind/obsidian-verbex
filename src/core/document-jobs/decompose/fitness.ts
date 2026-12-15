@@ -1,7 +1,8 @@
 import type { JsonObject } from '../../../provider/interop/protocol'
 
+import { copyEditSignals } from './copyEditSignals'
 import type { RoundTrip } from './roundTripTypes'
-import type { Model } from './types'
+import type { DeriveStructure, Model } from './types'
 export type { RoundTrip } from './roundTripTypes'
 
 /** Provisional D9 thresholds. Runtime measures text/structure, never layout. */
@@ -30,6 +31,7 @@ export function decompositionFitness(
     reason: 'edit_capability_unverified',
   },
   originalBlocks = model?.blocks,
+  structure?: DeriveStructure,
 ): JsonObject {
   const r1 = roundTrip?.R1,
     r3 = roundTrip?.R3,
@@ -41,6 +43,7 @@ export function decompositionFitness(
       reasons: ['not_measured'],
       recommendation: 'edit_copy',
       editPath,
+      ...copyEditSignals(structure, model),
     }
   // One source block may contain multiple omitted objects. Count each ref once;
   // preserve object loss even when it was excluded from the text denominator.
@@ -102,6 +105,7 @@ export function decompositionFitness(
           reasons: ['round_trip_differences'],
           recommendation: 'edit_copy',
           editPath,
+          ...copyEditSignals(structure, model),
         }
       : {}),
   }

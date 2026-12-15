@@ -156,32 +156,6 @@ export function ChatAdvancedSettings() {
           }}
         />
       </ObsidianSetting>
-
-      <ObsidianSetting
-        name={t('settings.chat.minEvidenceReads.name')}
-        desc={t('settings.chat.minEvidenceReads.desc')}
-      >
-        <ObsidianTextInput
-          value={settings.chatOptions.minEvidenceReads.toString()}
-          onChange={(value) => {
-            const parsedValue = Number.parseInt(value, 10)
-            if (
-              Number.isNaN(parsedValue) ||
-              parsedValue < 0 ||
-              parsedValue > 20
-            ) {
-              return
-            }
-            void setSettings({
-              ...settings,
-              chatOptions: {
-                ...settings.chatOptions,
-                minEvidenceReads: parsedValue,
-              },
-            })
-          }}
-        />
-      </ObsidianSetting>
     </>
   )
 }

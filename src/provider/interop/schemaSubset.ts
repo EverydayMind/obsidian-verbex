@@ -99,11 +99,12 @@ const same = (left: JsonValue, right: JsonValue): boolean =>
   JSON.stringify(left) === JSON.stringify(right)
 
 // A refused call names what would have been accepted, so the model can fix the argument instead of guessing again.
-const MAX_LISTED = 20
-const listed = (values: string[]): string =>
-  values.length && values.length <= MAX_LISTED
-    ? ` (allowed: ${values.join(', ')})`
-    : ''
+const MAX_LISTED = 40
+function listed(values: string[]) {
+  if (!values.length || values.length > MAX_LISTED) return ''
+  const list = ` (allowed: ${values.join(', ')})`
+  return list.length <= 800 ? list : ''
+}
 
 /**
  * Validates arguments with no coercion, defaults or unknown-key removal.

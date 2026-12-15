@@ -14,6 +14,8 @@ export function changeLedger(
         }
       : undefined
   const counts = { applied: 0, partial: 0, failed: 0, unknown: 0 }
+  const scopes = { vault: 0, provider_session: 0, browser: 0, unspecified: 0 }
+  let recoveryMissing = 0
   const groups = new Map<string, { label: string; count: number }>()
   for (const mutation of mutations) {
     const status =
@@ -23,6 +25,10 @@ export function changeLedger(
           ? 'failed'
           : 'unknown'
     counts[status]++
+    if (status === 'applied' || status === 'partial') {
+      scopes[mutation.scope]++
+      if (mutation.recoveryRecordFailed) recoveryMissing++
+    }
     const label = `${{ applied: t('ui.changeLedger.applied'), partial: t('ui.changeLedger.partiallyApplied'), failed: t('ui.changeLedger.failedDenied'), unknown: t('ui.changeLedger.unchangedUnknown') }[status]}: ${inlineCode(mutation.tool)}${mutation.target ? ` (${inlineCode(mutation.target)})` : ''}`
     const key = JSON.stringify([status, mutation.tool, mutation.target])
     const group = groups.get(key)
@@ -39,6 +45,10 @@ export function changeLedger(
     .filter(([, count]) => count > 0)
     .map(([label, count]) => `${label} ${count}`)
     .join(', ')
+  const scopeSummary = (Object.keys(scopes) as (keyof typeof scopes)[])
+    .filter((scope) => scopes[scope] > 0)
+    .map((scope) => `${t(`ui.changeLedger.scope.${scope}`)} ${scopes[scope]}`)
+    .join(' · ')
   const entries = [...groups.values()]
   const lines = entries
     .slice(0, 8)
@@ -54,6 +64,20 @@ export function changeLedger(
         p0: mutations.length,
         p1: summary,
       }),
+      ...(scopeSummary
+        ? [
+            t('ui.changeLedger.appliedScopes', {
+              p0: counts.applied + counts.partial,
+              p1: scopeSummary,
+            }),
+          ]
+        : []),
+      ...(recoveryMissing
+        ? [t('ui.changeLedger.recoveryRecordMissing', { p0: recoveryMissing })]
+        : []),
+      ...(scopes.provider_session
+        ? [t('ui.changeLedger.sessionNotSaved')]
+        : []),
       ...lines,
     ].join('\n'),
     applied: counts.applied + counts.partial,

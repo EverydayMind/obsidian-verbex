@@ -12,6 +12,17 @@ export function emptyAggregateUsage() {
   }
 }
 
+export function addChatUsage(
+  total: ReturnType<typeof emptyAggregateUsage>,
+  result: { usage: ResponseUsage; usageEstimated?: boolean },
+) {
+  total.prompt_tokens += result.usage.prompt_tokens
+  total.completion_tokens += result.usage.completion_tokens
+  total.total_tokens += result.usage.total_tokens
+  total.completion_calls++
+  total.estimated ||= !!result.usageEstimated
+}
+
 const observers = new WeakMap<AbortSignal, (usage: ChatCallUsage) => void>()
 
 export function observeChatUsage(

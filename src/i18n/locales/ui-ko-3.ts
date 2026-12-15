@@ -92,6 +92,8 @@ export const ui3 = {
   Chat: {
     appliedResult: '적용됨: {p0}{p1}',
     notAppliedResult: '적용되지 않음: {p0}{p1}',
+    recoveryRecordFailed:
+      '변경은 적용했지만 복원 기록을 남기지 못해 자동 복원 대상에서 빠집니다.',
     chat: '채팅',
     newChat: '새 채팅',
     promptTemplates: '프롬프트 템플릿',

@@ -4,21 +4,16 @@ import { runtimeTimers } from '../../../platform/runtime'
 import { VerbexSettings } from '../../../settings/schema/setting.types'
 
 import { ChangeEvents } from './changeEvents'
-import { identityMatches, sameSource, stampSource } from './extractionIdentity'
-import { deadlineExtraction } from './extractionRequest'
-import {
-  extractWithSource,
-  resolveExtractionSource,
-  sourceIdentity,
-  sourcePluginId,
-} from './extractionSources'
+import { identityMatches } from './extractionIdentity'
+import { forceRetry } from './extractionInflight'
+import { ExtractionRunner } from './extractionRunner'
+import { sourceIdentity } from './extractionSources'
 import {
   documentSettings,
   isDocumentPath,
   listDocumentSources,
   shouldIndexSource,
 } from './indexableSources'
-import { buildProjection } from './projection'
 import {
   fingerprintDocument,
   relocateProjection,
@@ -26,7 +21,7 @@ import {
 } from './projectionReuse'
 import { DocumentProjectionStore } from './projectionStore'
 import { ReconcileWorklist } from './reconcileWorklist'
-import { DocumentProjection, IndexTextResult } from './types'
+import { DocumentProjection } from './types'
 
 /** One extraction at a time; timed-out work must settle before the next parse. */
 export class DocumentExtractionQueue {
@@ -38,15 +33,14 @@ export class DocumentExtractionQueue {
     return this.worklist.progress
   }
   private reusable = new Map<string, DocumentProjection>()
-  private tail: Promise<void> = Promise.resolve()
+  readonly runner: ExtractionRunner
   private events = new ChangeEvents()
   subscribe = (listener: () => void) => this.events.subscribe(listener)
   notify = () => this.events.notify()
   private disposed = false
-  private active?: AbortController
-  private unsettled: Promise<void> = Promise.resolve()
   constructor(readonly app: App) {
     this.store = new DocumentProjectionStore(app)
+    this.runner = new ExtractionRunner(app, this.store)
   }
 
   configure(settings: VerbexSettings) {
@@ -54,7 +48,7 @@ export class DocumentExtractionQueue {
   }
   dispose() {
     this.disposed = true
-    this.active?.abort()
+    this.runner.dispose()
   }
 
   enqueue(
@@ -67,12 +61,7 @@ export class DocumentExtractionQueue {
       documentSettings(this.settings).ocr !== 'manual'
     )
       return Promise.reject(new Error('Manual OCR is disabled'))
-    const work = this.tail.then(async () => {
-      await this.unsettled
-      await this.extract(file, force, ocr)
-    })
-    this.tail = work.catch(() => {})
-    return work
+    return this.runner.serial(() => this.extract(file, force, ocr))
   }
 
   async reconcile(forceFailed = false): Promise<void> {
@@ -84,6 +73,7 @@ export class DocumentExtractionQueue {
     forceFailed = false,
     restart = false,
   ): Promise<boolean> {
+    await this.runner.recover()
     const done = await this.worklist.slice(
       () => listDocumentSources(this.app, this.settings),
       budgetMs,
@@ -92,7 +82,7 @@ export class DocumentExtractionQueue {
         const previous = await this.store.read(file.path)
         if (previous?.sourceSha256)
           this.reusable.set(previous.sourceSha256, previous)
-        await this.enqueue(file, forceFailed && previous?.status !== 'ok')
+        await this.enqueue(file, forceRetry(previous, forceFailed))
       },
       () => this.disposed,
     )
@@ -120,7 +110,7 @@ export class DocumentExtractionQueue {
     const path = file.path
     const stamp = { mtime: file.stat.mtime, size: file.stat.size }
     const previous = await this.store.read(path)
-    const { source } = resolveExtractionSource(this.app, path)
+    const { source } = this.runner.resolve(path)
     if (source.kind === 'conflict') return // nothing indexed, projections stay
     const identity = sourceIdentity(source)
     const chunkSize = this.settings?.ragOptions.chunkSize ?? 1000
@@ -158,76 +148,30 @@ export class DocumentExtractionQueue {
         return
       }
     }
-    const control = (this.active = new AbortController())
-    const request =
-      !force && stamp.size > documentSettings(this.settings).autoMaxBytes
-        ? Promise.resolve<IndexTextResult>({
-            status: 'too_large_auto',
-            message: 'Manual extraction required',
-          })
-        : extractWithSource(this.app, source, path, control.signal, ocr)
-    const response = await deadlineExtraction(request, control)
-    let result = response.result
-    this.unsettled = response.settled
-    this.active = undefined
-    if (
-      this.disposed ||
-      file.path !== path ||
-      !this.app.vault.getFileByPath(path) ||
-      file.stat.mtime !== stamp.mtime ||
-      file.stat.size !== stamp.size ||
-      !shouldIndexSource(file, this.settings)
-    )
-      return
-    if (
-      result.status === 'extractor_unavailable' &&
-      previous?.status === 'ok' &&
-      previous.sourceStamp.mtime === stamp.mtime &&
-      previous.sourceStamp.size === stamp.size
-    )
-      return
-    if (
-      result.status === 'ok' &&
-      (result.sourceStamp.mtime !== stamp.mtime ||
-        result.sourceStamp.size !== stamp.size)
-    )
-      return
-    if (
-      !force &&
-      result.status === 'ok' &&
-      (result.pageCount ?? 0) > documentSettings(this.settings).autoMaxPages
-    )
-      result = {
-        status: 'too_large_auto',
-        message: 'Manual extraction required',
-        pageCount: result.pageCount ?? undefined,
-        quality: result.quality,
-      }
-    if (
-      result.status === 'ok' &&
-      sourceHash &&
-      sourceHash !== result.sourceSha256
-    )
-      result = {
-        status: 'corrupted',
-        message: 'Source changed during extraction',
-      }
-    const unchanged =
-      result.status === 'ok' &&
-      previous?.status === 'ok' &&
-      previous.sourceSha256 === result.sourceSha256 &&
-      previous.chunkSize === chunkSize &&
-      sameSource(previous, result.extractor, sourcePluginId(source))
-    const projection = unchanged
-      ? { ...previous, sourceStamp: stamp }
-      : buildProjection(path, stamp, result, chunkSize)
-    projection.sourceSha256 = sourceHash || projection.sourceSha256
-    stampSource(projection, sourcePluginId(source), identity)
-    await this.store.write(projection)
-    if (projection.sourceSha256)
-      this.reusable.set(projection.sourceSha256, projection)
-    this.notify()
-    await new Promise<void>((resolve) => runtimeTimers.setTimeout(resolve, 0))
+    await this.runner.run({
+      file,
+      path,
+      stamp,
+      source,
+      previous,
+      force,
+      chunkSize,
+      sourceHash,
+      ocr,
+      tooLarge:
+        !force && stamp.size > documentSettings(this.settings).autoMaxBytes,
+      maxPages: () => documentSettings(this.settings).autoMaxPages,
+      allowed: () => shouldIndexSource(file, this.settings),
+      publish: async (projection) => {
+        await this.store.write(projection)
+        if (projection.sourceSha256)
+          this.reusable.set(projection.sourceSha256, projection)
+        this.notify()
+        await new Promise<void>((resolve) =>
+          runtimeTimers.setTimeout(resolve, 0),
+        )
+      },
+    })
   }
 }
 

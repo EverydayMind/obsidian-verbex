@@ -6,8 +6,8 @@ import type { VerbexSettings } from '../settings/schema/setting.types'
  * (modelContextBudgets.ts), cut to a floor and to a user ceiling. The shares
  * are chosen so that the shipped state (sample vault, default settings and an
  * unknown model: I = 24,000) never reaches them.
- * The provider tool-definition limit is a separate fixed 8,000 (DECISIONS D14)
- * and is not derived from these.
+ * Native tool definitions have a fixed first-request limit of 8,000 tokens.
+ * Model-requested re-exposure allows 10% of I, bounded to 8,000–16,000 (D14).
  */
 export const BUDGET_SHARES = {
   selector: 0.25,

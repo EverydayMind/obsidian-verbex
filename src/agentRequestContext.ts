@@ -27,6 +27,7 @@ import { resolveExecutionRoute } from './core/batch/executionRouter'
 import { MIN_INPUT_BUDGET } from './core/llm/contextWindow'
 import { providerTurnContext } from './provider/companionPrompt'
 import { prepareAgentProviderTools } from './provider/prepareAgentProviderTools'
+import { systemWithToolFacts } from './provider/turnNoteMessages'
 import { buildContextDelivery } from './runstate/contextDelivery'
 import { TurnRecord } from './runstate/turnLedger'
 import type { VerbexSettings } from './settings/schema/setting.types'
@@ -57,6 +58,7 @@ export async function assembleAgentContext({
   formatSources,
   providerCompanionScope,
   providerNotes,
+  toolFacts,
   turnRecord,
   priorHistory,
   history,
@@ -76,6 +78,7 @@ export async function assembleAgentContext({
   formatSources: Prepared['formatSources']
   providerCompanionScope: Prepared['companionScope']
   providerNotes: Prepared['providerNotes']
+  toolFacts?: string
   turnRecord: TurnRecord
   readOnly?: boolean
 }) {
@@ -214,18 +217,24 @@ export async function assembleAgentContext({
   } catch {
     console.warn('[Verbex] Could not build the vault conventions layer')
   }
-  const { prompt: systemPrompt, commonPrompt } =
-    await ports.systemPromptBuilder.build({
-      includeCommon: readOnly,
-      conventions,
-      now: input.now,
-      skillInstructions: largeDocumentGuidance,
-      currentFilePath: plan.effectiveCurrentFile?.path ?? null,
-      promptLevel: model.promptLevel,
-      toolsEnabled,
-      exposedToolNames,
-      modelInstructions: model.extraInstructions,
-    })
+  const { prompt, commonPrompt } = await ports.systemPromptBuilder.build({
+    includeCommon: readOnly,
+    conventions,
+    now: input.now,
+    skillInstructions: largeDocumentGuidance,
+    currentFilePath: plan.effectiveCurrentFile?.path ?? null,
+    promptLevel: model.promptLevel,
+    toolsEnabled,
+    exposedToolNames,
+    modelInstructions: model.extraInstructions,
+  })
+
+  // The host's discovery facts are a system block. Plugin guidance stays in
+  // the original packed turn context and is never promoted to system text.
+  const systemPrompt = systemWithToolFacts(
+    prompt,
+    toolsEnabled ? toolFacts : undefined,
+  )
 
   // Token budget 계산
   // Tool schemas were already removed from messageInputBudget above. Count

@@ -583,6 +583,7 @@ export function useChatStreamManager({
         })
 
         if (
+          result.evidence.discoveredPaths.length > 0 ||
           result.evidence.inspectedPaths.length > 0 ||
           result.documentReadSummary?.length
         ) {
@@ -598,7 +599,10 @@ export function useChatStreamManager({
                   t(
                     'ui.useChatStreamManager.evidenceLedgerSearchCandidatesSourceDocumentsReturned',
                     { p0: discovered, p1: inspected.length },
-                  ),
+                  ) +
+                    (result.mutations.length === 0
+                      ? t('ui.useChatStreamManager.noRecordedApply')
+                      : ''),
                   ...inspected.map((path) => `- ${inlineCode(path)}`),
                   ...(result.documentReadSummary ?? []),
                 ].join('\n'),

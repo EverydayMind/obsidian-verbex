@@ -55,6 +55,8 @@ export function recordTurnToolOutcome(
     ...(outcome.mutationScope ? { mutationScope: outcome.mutationScope } : {}),
     completeness: facts?.completeness,
     errorCode: facts?.errorCode,
+    ...(outcome.notExecuted ? { notExecuted: outcome.notExecuted } : {}),
+    ...(outcome.recoveryRecordFailed ? { recoveryRecordFailed: true } : {}),
     ...(outcome.status === 'succeeded' && facts?.sample
       ? {
           sample: { ...facts.sample, capability: canonicalToolName(call.name) },

@@ -4283,3 +4283,23 @@ body .cm-tooltip.verbex-link-suggest-tooltip {
   background: var(--text-selection);
   border-radius: var(--radius-s);
 }
+
+.verbex-plan-image {
+  max-width: 320px;
+  max-height: 220px;
+}
+
+.verbex-plan-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--size-4-3);
+}
+
+.verbex-plan-pair pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.verbex-rewrite-text {
+  white-space: pre-wrap;
+}

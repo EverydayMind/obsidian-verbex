@@ -25,8 +25,10 @@ import {
   snapshotNativeToolArgs,
   validateNativeToolArgs,
 } from './nativeToolArgs'
+import { rejectedPlanShapeProblems } from './planShapeProblems'
 import { providerCallCancelled } from './providerCallError'
 import type { ProviderRuntimeState } from './providerRuntimeState'
+import { schemaMismatchMessage } from './schemaSubset'
 import type { SessionGrantStore } from './sessionGrants'
 
 type NativeExecutionHost = {
@@ -83,8 +85,17 @@ export async function executeNativeCall(
         }),
       )
     if (host.hiddenTools?.().has(name)) return failed(hiddenToolRefusal(name))
-    const { args, problem } = validateNativeToolArgs(input.args, entry.tool)
-    if (problem) return failed(problem, true)
+    const { args, problem, rawProblem } = validateNativeToolArgs(
+      input.args,
+      entry.tool,
+      true,
+    )
+    if (problem) {
+      const lines = rejectedPlanShapeProblems(entry.tool, args.operations)
+      if (lines && rawProblem)
+        return failed(schemaMismatchMessage(`${rawProblem}\n${lines}`), true)
+      return failed(problem, true)
+    }
     const providerId = entry.providerId
     if (host.busy.has(providerId))
       return failed(

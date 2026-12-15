@@ -95,6 +95,8 @@ export const ui3 = {
   Chat: {
     appliedResult: 'Applied: {p0}{p1}',
     notAppliedResult: 'Not applied: {p0}{p1}',
+    recoveryRecordFailed:
+      'The change was applied, but the recovery record could not be saved, so the change is excluded from automatic rollback.',
     chat: 'Chat',
     newChat: 'New Chat',
     promptTemplates: 'Prompt Templates',

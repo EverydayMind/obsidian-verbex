@@ -3,12 +3,14 @@ import type { ProviderBudgetDecision } from '../providerBudgetPlan'
 import type { ProviderRegistrySnapshot } from '../providerTurnTypes'
 import { toolDefinitionTokenCount } from '../toolDefinitionTokenCount'
 
-import { MAX_NATIVE_DEFINITION_TOKENS } from './exposurePolicy'
+import { reexposureDefinitionLimit } from './exposurePolicy'
 import type { NativeToolEntry } from './NativeProviderHost'
 import type { ObservationLedger } from './observationLedger'
+import { isHostOnlyTool } from './protocol'
 
 export type Reexposure = {
   names: readonly string[]
+  failedNames?: readonly string[]
   observations: ObservationLedger
   providerTurnId: string
   snapshot?: ProviderRegistrySnapshot
@@ -22,6 +24,7 @@ export async function addReexposure(
   excluded: readonly string[],
   jobExcluded: ReadonlySet<string>,
   selection: { definitions: RequestTool[]; tokens: number },
+  inputBudget?: number,
 ) {
   const addition = await reexposeNative(
     entries,
@@ -29,6 +32,7 @@ export async function addReexposure(
     new Set([...excluded, ...jobExcluded]),
     selection.definitions,
     selection.tokens,
+    inputBudget,
   )
   selection.definitions.push(...addition.definitions)
   selection.tokens += addition.tokens
@@ -41,8 +45,11 @@ export async function reexposeNative(
   excluded: ReadonlySet<string>,
   definitions: readonly RequestTool[],
   tokens: number,
+  inputBudget?: number,
 ) {
-  const eligible = entries.filter((entry) => !excluded.has(entry.name))
+  const eligible = entries.filter(
+    (entry) => !isHostOnlyTool(entry.tool) && !excluded.has(entry.name),
+  )
   const requested = eligible.filter((entry) => names.includes(entry.name))
   const providers = new Set(requested.map((entry) => entry.providerId))
   const selected = new Set(definitions.map((item) => item.function.name))
@@ -56,7 +63,7 @@ export async function reexposeNative(
   let cost = 0
   for (const entry of fresh)
     cost += await toolDefinitionTokenCount(entry.definition)
-  if (tokens + cost > MAX_NATIVE_DEFINITION_TOKENS)
+  if (tokens + cost > reexposureDefinitionLimit(inputBudget))
     return { definitions: [], names: [], tokens: 0, budgetExceeded: true }
   return {
     definitions: fresh.map((entry) => entry.definition),

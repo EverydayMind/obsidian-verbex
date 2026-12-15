@@ -43,7 +43,9 @@ export async function listRestorableRuns(
     )
     const remaining = items.flatMap((item) => {
       if (item.kind === 'text')
-        return [{ createdAt: item.createdAt, paths: item.paths }]
+        return item.record.applyTracking === 1 && !item.paths.length
+          ? []
+          : [{ createdAt: item.createdAt, paths: item.paths }]
       if (item.kind === 'binary')
         return isRestorableBinary(item.record)
           ? [

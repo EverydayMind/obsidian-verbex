@@ -26,8 +26,10 @@ export type TurnRecord = {
     status: string
     mutation?: import('../core/llm/toolOutcome').AgentToolOutcome['mutation']
     mutationScope?: import('../core/llm/toolOutcome').AgentToolOutcome['mutationScope']
+    recoveryRecordFailed?: true
     completeness?: string
     errorCode?: string
+    notExecuted?: import('../core/llm/toolOutcome').AgentToolOutcome['notExecuted']
     sample?: { unit: 'notes'; shown: number; capability: string }
     target?: string
     commit?: TurnCommitFact

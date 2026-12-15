@@ -1,13 +1,10 @@
 import { type ModelLocale, getModelLocale } from '../../i18n/modelLocale'
 import type { RequestTool } from '../../types/llm/request'
 
-import {
-  DOCUMENT_JOB_TOOL_REGISTRY,
-  getDocumentJobToolDefinitions,
-} from './documentJobTools'
 import { FAMILY_TOOL_REGISTRY, getFamilyToolDefinitions } from './familyTools'
 import { FILE_TOOL_REGISTRY, getFileToolDefinitions } from './fileTools'
 import { INDEX_TOOL_REGISTRY, getIndexToolDefinitions } from './indexTools'
+import { JOB_TOOL_REGISTRY, getJobToolDefinitions } from './jobTools'
 import {
   REPORT_STYLE_TOOL_REGISTRY,
   getReportStyleToolDefinitions,
@@ -21,7 +18,7 @@ const baseRegistry: Record<string, Omit<ToolRegistryEntry, 'definition'>> = {
   ...SEARCH_TOOL_REGISTRY,
   ...INDEX_TOOL_REGISTRY,
   ...REPORT_STYLE_TOOL_REGISTRY,
-  ...DOCUMENT_JOB_TOOL_REGISTRY,
+  ...JOB_TOOL_REGISTRY,
   ...FAMILY_TOOL_REGISTRY,
   llm: { category: 'read', agentCallable: false, workflowCallable: true },
   web_search: {
@@ -56,7 +53,7 @@ export function getToolCatalog(
     ...getSearchToolDefinitions(locale),
     ...getIndexToolDefinitions(locale),
     ...getReportStyleToolDefinitions(locale),
-    ...getDocumentJobToolDefinitions(locale),
+    ...getJobToolDefinitions(locale),
     ...getFamilyToolDefinitions(locale),
   ]
   const registry = Object.fromEntries(

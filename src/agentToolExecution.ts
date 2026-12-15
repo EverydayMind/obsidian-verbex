@@ -30,8 +30,14 @@ import {
 } from './core/tools/unknownToolArgs'
 import * as toolBatches from './provider/executeSelectedCalls'
 import type { ProviderRegistrySnapshot } from './provider/providerTurnTypes'
+import type { ReexposureResult } from './provider/reexposureCheck'
 import {
-  classifyToolExposure,
+  REQUEST_TOOLS,
+  executeRequestTools,
+  requestExposure,
+} from './provider/requestTools'
+import {
+  type ExposureRefusal,
   refusedTool,
 } from './provider/toolExposureRefusal'
 import type { TurnRecord } from './runstate/turnLedger'
@@ -53,7 +59,12 @@ export type Context = {
   providerSnapshot?: ProviderRegistrySnapshot
   isPrivateTool: (name: string) => boolean
   onUnexposedTool?: (name: string) => void
-  reexposeTool?: (name: string) => Promise<boolean>
+  definedNames?: ReadonlySet<string>
+  reexposeTool?: (
+    name: string,
+    reason: ExposureRefusal,
+  ) => Promise<ReexposureResult>
+  visibleNames?: readonly string[]
 }
 
 /** The actual execution boundary owns facts; UI result publication may never run. */
@@ -69,26 +80,7 @@ export function createAgentToolExecution(ctx: Context): Required<
   const rejectedCalls = new UserRejectedCalls()
   const rejectionNotes = new RejectedChangeNotes()
   const refuse = async (name: string) => {
-    const fixed = [
-      ...(input.activeSkills ?? []).flatMap((skill) => skill.tools ?? []),
-      ...(input.workflowContext ?? [])
-        .filter((workflow) => workflow.included)
-        .flatMap(
-          (workflow) =>
-            workflow.steps?.flatMap((step) => (step.tool ? [step.tool] : [])) ??
-            [],
-        ),
-    ]
-    const reason = classifyToolExposure(
-      name,
-      ports.providerRegistry,
-      ctx.providerSnapshot,
-      input.excludedToolNames ?? [],
-      fixed,
-      toolsEnabled,
-    )
-    const reexposed =
-      reason === 'not_exposed' && !!(await ctx.reexposeTool?.(name))
+    const { reason, reexposed } = await requestExposure(ctx, name)
     if (reason === 'not_exposed' && !reexposed) ctx.onUnexposedTool?.(name)
     const outcome = refusedTool(name, reason, reexposed)
     if (!reexposed) return outcome
@@ -112,6 +104,8 @@ export function createAgentToolExecution(ctx: Context): Required<
   }
   const execute = async (call: ToolCallRequest, openOutput?: boolean) => {
     assertWorkActive(input.signal)
+    if (call.name === REQUEST_TOOLS)
+      return record(call, await executeRequestTools(ctx, call.arguments))
     if (rejectedCalls.blocked(call))
       return record(call, blockedUserRejectedCall())
     const outcome = await tracker.execute(
@@ -157,7 +151,11 @@ export function createAgentToolExecution(ctx: Context): Required<
       assertWorkActive(input.signal)
       if (
         !toolsEnabled ||
-        !ctx.callableToolNames.has(CANONICAL_TOOL_MAP[call.name] ?? call.name)
+        !(call.name === REQUEST_TOOLS
+          ? ctx.visibleNames?.length
+          : ctx.callableToolNames.has(
+              CANONICAL_TOOL_MAP[call.name] ?? call.name,
+            ))
       )
         return repeats.observe(call, record(call, await refuse(call.name)))
       return repeats.observe(
@@ -167,6 +165,7 @@ export function createAgentToolExecution(ctx: Context): Required<
     },
     executeToolBatch: async (calls) => {
       const callableToolNames = new Set(ctx.callableToolNames)
+      if (ctx.visibleNames?.length) callableToolNames.add(REQUEST_TOOLS)
       const providerSnapshot = ctx.providerSnapshot
       calls = calls.map((call) =>
         normalizeLocalToolCall(
@@ -175,6 +174,7 @@ export function createAgentToolExecution(ctx: Context): Required<
         ),
       )
       if (
+        calls.some((c) => c.name === REQUEST_TOOLS) ||
         hasDuplicateCalls(calls) ||
         toolBatches.requiresSequentialExecutor(
           calls,

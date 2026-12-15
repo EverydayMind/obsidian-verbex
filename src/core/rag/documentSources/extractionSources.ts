@@ -61,6 +61,7 @@ export function documentExtension(pathOrExtension: string): string {
 export function resolveExtractionSource(
   app: App,
   pathOrExtension: string,
+  legacy = true,
 ): ResolvedSource {
   const extension = documentExtension(pathOrExtension)
   const declared = (hosts.get(app)?.providers() ?? []).filter((item) =>
@@ -97,7 +98,7 @@ export function resolveExtractionSource(
       },
     }
   }
-  const api = kordocIndexApi(app)
+  const api = legacy && kordocIndexApi(app)
   if (!api) return { extension, approvalNeeded, source: { kind: 'none' } }
   const version = api.indexTextExtractor
   return {
@@ -124,7 +125,6 @@ export function sourceIdentity(source: ExtractionSource) {
     : undefined
 }
 
-/** The plugin a new projection from this source is attributed to. */
 export function sourcePluginId(source: ExtractionSource): string | undefined {
   if (source.kind === 'provider') return source.pluginId
   return source.kind === 'legacy' ? KORDOC_PROVIDER_ID : undefined

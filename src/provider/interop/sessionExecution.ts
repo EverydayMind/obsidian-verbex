@@ -16,12 +16,13 @@ import { ownershipErrorText, ownershipRetryable } from '../ownershipTypes'
 import { withTimeout } from './discoveryLifecycle'
 import { ownershipHostBlock } from './hostBlockState'
 import { copyNativeToolArgs } from './nativeToolArgs'
+import { planReview } from './planReview'
 import type { Caller } from './protocol'
 import { ProviderCallInterrupted, callProvider } from './providerCall'
-import type { NativeCall } from './readExecution'
 import { readToolResult } from './resultReader'
+import { type SessionCall, matchesHostTarget } from './sessionCall'
 import * as wording from './sessionExecutionText'
-import type { SessionGrant, SessionGrantStore } from './sessionGrants'
+import type { SessionGrant } from './sessionGrants'
 import { sessionOutcome } from './sessionOutcome'
 import {
   isPlanningResolve,
@@ -41,26 +42,11 @@ import { copyTurnScope, turnScopeFor } from './turnScope'
 
 export { RESOLVE_TIMEOUT_MS, SESSION_CALL_TIMEOUT_MS } from './sessionTimeouts'
 
-export type SessionApprovalRequest = {
-  providerId: string
-  providerName: string
-  pluginVersion: string
-  toolTitle: string
-  path: string
-  /** Whether a person can see the document right now. Unknown when the provider cannot tell. */
-  visible?: boolean
-}
-export type SessionApprovalHandler = (
-  request: SessionApprovalRequest,
-  signal?: AbortSignal,
-) => Promise<'allow' | 'reject'>
-
-export type SessionCall = NativeCall & {
-  providerName: string
-  grants: SessionGrantStore
-  approve?: SessionApprovalHandler
-  resolveTimeoutMs?: number
-}
+export type {
+  SessionCall,
+  SessionApprovalRequest,
+  SessionApprovalHandler,
+} from './sessionCall'
 
 const errorText = (error: unknown, fallback: string): string =>
   ownershipErrorText(error, fallback, 500)
@@ -82,7 +68,9 @@ export async function executeSessionTool(
   const { handle, ctx, tool, args } = call
   ctx.snapshot?.observations?.invalidateRepeatedRead()
   const providerId = handle.pluginId
-  const planningResolve = isPlanningResolve(providerId, tool.name, args.mode)
+  const planningResolve = call.hostPlan
+    ? args.mode === 'resolve'
+    : isPlanningResolve(providerId, tool.name, args.mode)
   const runId = ctx.runId ?? 'native'
   const caller: Caller = {
     pluginId: call.selfId,
@@ -158,7 +146,7 @@ export async function executeSessionTool(
       revisionBefore: target.revision,
     })
     path = call.vaultPath(target.document.path)
-    if (path !== target.document.path)
+    if (!matchesHostTarget(call, target, path))
       return notApplied(wording.invalidPath(), false)
     await call.assertOwnership?.(path)
   } catch (error) {
@@ -210,6 +198,10 @@ export async function executeSessionTool(
     call.grants.add(grant)
   }
   if (call.busy.has(providerId)) return notApplied(wording.busy(), true)
+
+  const review = planReview(call, grant, target, key())
+  const blocked = await review.request()
+  if (blocked) return blocked
 
   // 3. Permit bound to the exact call and the pinned target.
   const destination = `plugin://${providerId}/agentinterop/session/${target.document.sessionId}`
@@ -273,6 +265,7 @@ export async function executeSessionTool(
             actor: { kind: 'agent', label: 'Verbex' },
             scope: copyTurnScope(scope),
             target: parseResolvedTarget(target),
+            ...review.proof(),
             observations: [...(ctx.snapshot?.observations?.current() ?? [])],
             grant: { kind: 'document', path },
           },
@@ -340,6 +333,10 @@ export async function executeSessionTool(
       return paused(wording.planningMismatch())
     if (receipt.applied === 'unknown' || (receipt.applied === 'yes' && isError))
       return paused(wording.unconfirmed())
+    if (!review.valid(result, receipt)) return paused(wording.invalidReceipt())
+    review.collect(result, tokens)
+    if (!result.isError && !result.truncated)
+      call.hostPlan?.receive(result.structuredContent, receipt)
     text = L({
       ko: `${modelMarker('pluginResult', 'ko')} ${providerId}/${tool.name}, v${handle.pluginVersion}]\n${result.text}${vaultEvents ? `\n호출 중 Vault 변경 ${vaultEvents}건 관측, 원인 미확정` : ''}`,
       en: `${modelMarker('pluginResult', 'en')} ${providerId}/${tool.name}, v${handle.pluginVersion}]\n${result.text}${vaultEvents ? `\nObserved ${vaultEvents} Vault changes during the call; cause unconfirmed` : ''}`,
@@ -361,7 +358,11 @@ export async function executeSessionTool(
     return paused(wording.changedDuringReadback())
   if (planningResolve && !isError) {
     const outcome = planningOutcome(text, key, argsDigest, disclosure())
-    ctx.snapshot?.observations?.record(requestId, outcome.displayText, tokens)
+    ctx.snapshot?.observations?.record(
+      call.hostPlan?.observationId ?? requestId,
+      outcome.displayText,
+      tokens,
+    )
     return outcome
   }
   const outcome = sessionOutcome({

@@ -1,5 +1,8 @@
 export const ui4 = {
   DocumentIndexSettings: {
+    previousUnfinished:
+      'Automatic extraction was paused because the previous extraction could not be confirmed as finished.',
+    retryDocument: 'Retry',
     kORDOCLastChecked: 'KORDOC {p0} · {p1} · {p2} · last checked {p3}',
     noExtractor: 'No extractor',
     none: 'None',

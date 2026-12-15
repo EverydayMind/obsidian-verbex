@@ -5,9 +5,25 @@ import { requestScore } from './exposureRanking'
 import { availableExposureReasons } from './exposureReasons'
 import type { SkillReservation } from './exposureReservations'
 import type { NativeToolEntry } from './NativeProviderHost'
+import { isHostOnlyTool } from './protocol'
 import { NativeTurnScope } from './turnScope'
 
 export const MAX_NATIVE_DEFINITION_TOKENS = 8000
+const REEXPOSURE_INPUT_SHARE = 0.1
+const MAX_REEXPOSURE_DEFINITION_TOKENS = 16000
+
+/** D14: only model-requested additions can raise the total native limit. */
+export function reexposureDefinitionLimit(inputBudget = 0): number {
+  if (!Number.isFinite(inputBudget)) return MAX_NATIVE_DEFINITION_TOKENS
+  return Math.max(
+    MAX_NATIVE_DEFINITION_TOKENS,
+    Math.min(
+      Math.floor(inputBudget * REEXPOSURE_INPUT_SHARE),
+      MAX_REEXPOSURE_DEFINITION_TOKENS,
+    ),
+  )
+}
+
 export type NativeExposure = {
   text: string
   simple: boolean
@@ -49,6 +65,7 @@ export async function selectNativeTools(
   entries: readonly NativeToolEntry[],
   policy: NativeExposure,
 ) {
+  entries = entries.filter(({ tool }) => !isHostOnlyTool(tool))
   const groups = nativeExposureGroups(entries, policy)
   const allocation = await allocateNativeGroups(
     groups,

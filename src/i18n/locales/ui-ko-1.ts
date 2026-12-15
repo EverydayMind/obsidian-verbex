@@ -119,6 +119,7 @@ export const ui1 = {
     allApprovalStatuses: '전체 승인 상태',
   },
   useChatStreamManager: {
+    noRecordedApply: ' · 기록된 적용 없음',
     wholeDocumentConversion: '전체 문서 변환',
     wholeDocumentAnalysis: '전체 문서 분석',
     confirmLargeDocumentOperation: '대용량 작업 확인',

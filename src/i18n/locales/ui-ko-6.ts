@@ -1,5 +1,15 @@
 export const ui6 = {
   changeLedger: {
+    scope: {
+      vault: '파일',
+      provider_session: '작업본',
+      browser: '브라우저',
+      unspecified: '범위 미상',
+    },
+    appliedScopes: '적용 호출 {p0}({p1})',
+    recoveryRecordMissing:
+      '복원 기록 없는 적용 호출 {p0}건 — 자동 복원 대상에서 빠집니다.',
+    sessionNotSaved: '작업본 편집은 파일 저장이 아닙니다.',
     changeLedgerNoMutationCallsExecutedIn:
       '변경 장부: 이 턴에서 실행된 변경 호출이 없습니다.',
     applied: '적용',

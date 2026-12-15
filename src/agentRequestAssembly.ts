@@ -142,7 +142,8 @@ export async function assembleAgentRequest(
     modelSupportsTools,
     formatSources: prepared.formatSources,
     providerCompanionScope: prepared.companionScope,
-    providerNotes: prepared.providerNotes,
+    providerNotes: prepared.baseProviderNotes,
+    toolFacts: prepared.toolFacts,
     turnRecord: beginTurnRecord(runInput, model.id),
     readOnly: true,
   })

@@ -189,6 +189,7 @@ export async function analyzeJobDecomposition(
           model,
           decompositionEditPath(host, options),
           model.blocks,
+          structure,
         ),
       },
       ...(!pair

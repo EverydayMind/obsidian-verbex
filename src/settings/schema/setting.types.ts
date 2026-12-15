@@ -426,9 +426,6 @@ export const verbexSettingsSchema = z.object({
       includeCurrentFileContent: z.boolean(),
       enableTools: z.boolean(),
       maxAutoIterations: z.number(),
-      // Minimum source-note reads required before an evidence-synthesis task
-      // may finish. Zero disables the evidence completion guard.
-      minEvidenceReads: z.number().int().min(0).max(20).default(3),
       // Message sent by the "NEXT" button to advance the agent without the
       // user typing "진행하세요" / "go ahead" each time.
       nextButtonMessage: z.string().default(() => t('runtimeR5.nextMessage')),
@@ -437,7 +434,6 @@ export const verbexSettingsSchema = z.object({
       includeCurrentFileContent: true,
       enableTools: true,
       maxAutoIterations: 16,
-      minEvidenceReads: 3,
       nextButtonMessage: t('runtimeR5.nextMessage'),
     })),
 })

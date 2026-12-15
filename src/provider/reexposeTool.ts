@@ -1,6 +1,12 @@
 import { assertWorkActive } from '../runtime/PluginRuntimeLifecycle'
 
 import { prepareAgentProviderTools } from './prepareAgentProviderTools'
+import {
+  type ReexposureResult,
+  failed,
+  reexposureProblem,
+} from './reexposureCheck'
+import type { ExposureRefusal } from './toolExposureRefusal'
 
 type Prepared = Awaited<ReturnType<typeof prepareAgentProviderTools>>
 type Input = Parameters<typeof prepareAgentProviderTools>[1]
@@ -13,69 +19,66 @@ export function createReexposeTool(
   get: () => Prepared,
   set: (prepared: Prepared) => void,
 ) {
-  const attempts = new Map<string, Promise<boolean>>()
+  const attempts = new Map<string, Promise<ReexposureResult>>()
+  const failedNames: string[] = []
   const names: string[] = []
   let pending = Promise.resolve()
-  return (name: string) => {
+  return (name: string, reason: ExposureRefusal = 'not_exposed') => {
     const previous = attempts.get(name)
-    if (previous) return previous
-    const attempt = pending.then(async () => {
-      assertWorkActive(input.signal)
-      const current = get()
-      const snapshot = current.providerSnapshot
-      if (!snapshot?.observations) return false
-      try {
-        const next = await prepareAgentProviderTools(
-          ports,
-          {
-            ...input,
-            reexpose: {
-              names: [...names, name],
-              observations: snapshot.observations,
-              providerTurnId: current.providerTurnId,
-              snapshot,
-              budget: current.budgetDecision,
+    if (previous)
+      return previous.then(
+        (r): ReexposureResult =>
+          r.status === 'added' ? { status: 'already_exposed' } : r,
+      )
+    const attempt = pending
+      .then(async (): Promise<ReexposureResult> => {
+        assertWorkActive(input.signal)
+        if (reason !== 'not_exposed') return failed(reason)
+        const current = get()
+        const snapshot = current.providerSnapshot
+        if (!snapshot?.observations) return failed('preparation_failed')
+        if (snapshot.toolNames.includes(name))
+          return { status: 'already_exposed' }
+        try {
+          const next = await prepareAgentProviderTools(
+            ports,
+            {
+              ...input,
+              reexpose: {
+                names: [...names, name],
+                failedNames: [...failedNames],
+                observations: snapshot.observations,
+                providerTurnId: current.providerTurnId,
+                snapshot,
+                budget: current.budgetDecision,
+              },
             },
-          },
-          simple,
-          toolsEnabled,
-        )
-        assertWorkActive(input.signal)
-        if (!next.reexposed.includes(name)) return false
-        if (
-          next.reexposed.some(
-            (added) =>
-              !snapshot.nativeIdentities?.[added] ||
-              snapshot.nativeIdentities[added] !==
-                next.providerSnapshot?.nativeIdentities?.[added],
+            simple,
+            toolsEnabled,
           )
-        )
-          return false
-        if (
-          current.exposure.definitions.some(
-            (definition) =>
-              !next.exposure.definitions.some(
-                (item) => item.function.name === definition.function.name,
-              ),
-          )
-        )
-          return false
-        if (
-          Object.entries(snapshot.nativeIdentities ?? {}).some(
-            ([key, identity]) =>
-              snapshot.toolNames.includes(key) &&
-              next.providerSnapshot?.nativeIdentities?.[key] !== identity,
-          )
-        )
-          return false
-        names.push(name)
-        set(next)
-        return true
-      } catch {
-        assertWorkActive(input.signal)
-        return false
-      }
-    })
+          assertWorkActive(input.signal)
+          const problem = reexposureProblem(current, next, name)
+          if (problem) return failed(problem)
+          names.push(name)
+          set(next)
+          return { status: 'added' }
+        } catch {
+          assertWorkActive(input.signal)
+          return failed('preparation_failed')
+        }
+      })
+      .then(async (ok) => {
+        if (ok.status === 'not_added') {
+          failedNames.push(name)
+          const current = get()
+          if (current.visibleNames?.includes(name)) {
+            const updated = await current.withoutFailedTools(failedNames)
+            assertWorkActive(input.signal)
+            set({ ...current, ...updated })
+          }
+        }
+        return ok
+      })
     attempts.set(name, attempt)
     pending = attempt.then(
       () => undefined,

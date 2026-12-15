@@ -1,10 +1,10 @@
 import { App, TFile, normalizePath } from 'obsidian'
 
 import { assertUserVaultPath } from '../../security/vaultPathPolicy'
-import { stringifyUnknown } from '../../utils/stringifyUnknown'
 import { fileMinuteTie } from '../vault-facts/minuteTie'
 
 import { alternateExtensionHint, nameMatches } from './fileListingAlternate'
+import { fileListingFilters } from './fileListingFilters'
 import { fileRows } from './fileListingRows'
 import { fileSortArgs, sortFiles } from './fileListingSort'
 import * as modelText from './fileListingText'
@@ -49,30 +49,18 @@ export function executeFileListing(
   args: ToolArgs,
   ctx: ToolExecutionContext,
 ): ToolResult {
-  const name = str(args, 'name')?.trim()
-  if (
-    (args.name !== undefined && typeof args.name !== 'string') ||
-    (name &&
-      args.name_match !== undefined &&
-      !['exact', 'contains'].includes(stringifyUnknown(args.name_match))) ||
-    (name && /[/\\]/.test(name))
+  const filters = fileListingFilters(tool, args)
+  if (typeof filters === 'string') return { kind: 'error', message: filters }
+  const { name, folder } = filters
+  let files = listedFiles(ctx, folder, str(args, 'extension')).filter((file) =>
+    nameMatches(file, name, args),
   )
-    return {
-      kind: 'error',
-      message:
-        'list_files name must be a filename; name_match must be exact or contains when name is provided.',
-    }
-  let files = listedFiles(
-    ctx,
-    str(args, 'folder'),
-    str(args, 'extension'),
-  ).filter((file) => nameMatches(file, name, args))
   const alternateHint = alternateExtensionHint(
     tool,
     args,
     name,
     str(args, 'extension'),
-    (extension) => listedFiles(ctx, str(args, 'folder'), extension),
+    (extension) => listedFiles(ctx, folder, extension),
   )
   if (tool === 'folder_tree' && typeof args.max_depth === 'number')
     files = files.filter(

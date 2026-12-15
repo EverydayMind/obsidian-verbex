@@ -3,17 +3,15 @@ import { dropNullOptionalArgs } from './nullOptionalArgs'
 import type { JsonObject, ToolDescriptor } from './protocol'
 import * as schema from './schemaSubset'
 
-export function snapshotNativeToolArgs(input: Record<string, unknown>): {
-  args: JsonObject
-  problem?: string
-} {
+type CheckedArgs = { args: JsonObject; problem?: string }
+const limits = { maxDepth: 12, maxNodes: 5000, maxBytes: 64 * 1024 }
+
+export function snapshotNativeToolArgs(
+  input: Record<string, unknown>,
+): CheckedArgs {
   let args: JsonObject
   try {
-    args = copyJson(input, {
-      maxDepth: 12,
-      maxNodes: 5000,
-      maxBytes: 64 * 1024,
-    }) as JsonObject
+    args = copyJson(input, limits) as JsonObject
   } catch {
     return { args: {}, problem: schema.argumentSizeMessage() }
   }
@@ -30,7 +28,7 @@ export function copyNativeToolArgs(args: JsonObject): JsonObject {
 export function nativeToolArgs(
   input: Record<string, unknown>,
   tool: ToolDescriptor,
-): { args: JsonObject; problem?: string } {
+): CheckedArgs {
   const snapshot = snapshotNativeToolArgs(input)
   if (snapshot.problem) return snapshot
   return validateNativeToolArgs(snapshot.args, tool)
@@ -38,12 +36,13 @@ export function nativeToolArgs(
 
 /** Validate a private snapshot returned by snapshotNativeToolArgs. */
 export function validateNativeToolArgs(
-  args: JsonObject,
+  input: JsonObject,
   tool: ToolDescriptor,
-): { args: JsonObject; problem?: string } {
-  const normalized = dropNullOptionalArgs(args, tool.inputSchema)
-  const problem = schema.argumentProblem(tool.inputSchema, normalized)
-  return problem
-    ? { args: normalized, problem: schema.schemaMismatchMessage(problem) }
-    : { args: normalized }
+  includeRawProblem = false,
+): CheckedArgs & { rawProblem?: string } {
+  const args = dropNullOptionalArgs(input, tool.inputSchema)
+  const rawProblem = schema.argumentProblem(tool.inputSchema, args)
+  if (!rawProblem) return { args }
+  const problem = schema.schemaMismatchMessage(rawProblem)
+  return includeRawProblem ? { args, problem, rawProblem } : { args, problem }
 }

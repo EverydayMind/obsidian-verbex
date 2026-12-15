@@ -1,5 +1,15 @@
 export const ui6 = {
   changeLedger: {
+    scope: {
+      vault: 'file',
+      provider_session: 'working copy',
+      browser: 'browser',
+      unspecified: 'scope unspecified',
+    },
+    appliedScopes: 'Applied calls {p0} ({p1})',
+    recoveryRecordMissing:
+      'Applied calls without a recovery record: {p0} — excluded from automatic rollback.',
+    sessionNotSaved: 'Working-copy edits are not file saves.',
     changeLedgerNoMutationCallsExecutedIn:
       'Change ledger: no mutation calls executed in this turn.',
     applied: 'Applied',

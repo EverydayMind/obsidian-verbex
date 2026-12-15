@@ -172,11 +172,15 @@ export type CheckpointEntry = {
   beforeHash: string | null
   /** Snapshot file (checkpoint-relative); null for a create (nothing to keep). */
   snapshotRef: string | null
-  /** Present only when this entry was successfully applied; null means deletion. */
+  /** Observed or known post-apply hash. Null means the destination is absent. */
   afterHash?: string | null
+  applyStartedAt?: string
+  restoredAt?: string
 }
 
 export type CheckpointRecord = {
+  applyTracking?: 1
+  composite?: true
   appliedAt?: string
   restoredAt?: string
   id: string

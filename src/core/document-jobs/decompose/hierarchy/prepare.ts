@@ -54,6 +54,8 @@ export async function prepareHierarchy(input: ModelInput) {
     semantics,
   )
   const model: Model = {
+    // The fixed range starts at index 1. Keep the first block for source counts.
+    ...(start > 0 ? { leadingBlock: blocks[0] } : {}),
     blocks: projected,
     fixedBlocks: fixed,
     facts: [],

@@ -55,13 +55,14 @@ import { resolveChatModelId } from './core/llm/modelSelection'
 import { assertAgentModelApi } from './core/llm/openAIRequestPolicy'
 import {
   type OutputLimits,
-  createOutputLimitRetry,
+  createCompletionRetry,
 } from './core/llm/outputLimitRetry'
+import { toolEffectClassifier } from './core/llm/toolEffectClass'
 import { withBrowserImages } from './core/llm/toolImages'
 import { wrapsToolResultsForModel } from './core/llm/toolResultEnvelope'
 import { chatModelSupportsTools } from './core/llm/toolSupport'
 import { ToolSupportRequiredError } from './core/llm/ToolSupportRequiredError'
-import { emptyAggregateUsage } from './core/llm/usageObserver'
+import { addChatUsage, emptyAggregateUsage } from './core/llm/usageObserver'
 import { WikiTargetConfirm } from './core/review-index/ReviewIndexCoordinator'
 import {
   AGENT_WRITE_TOOL_NAMES,
@@ -75,6 +76,7 @@ import { DOCUMENT_JOB_TOOL_NAMES } from './provider/interop/documentJobTurnPolic
 import { checkAnswerWithProviders } from './provider/interop/hostCapabilities/answerCheckCall'
 import { prepareAgentProviderTools } from './provider/prepareAgentProviderTools'
 import { createReexposeTool } from './provider/reexposeTool'
+import { refreshTurnNotes } from './provider/turnNoteMessages'
 import { documentReadSummaries } from './runstate/documentReadFacts'
 import { RunArtifactStore } from './runstate/RunArtifactStore'
 import {
@@ -194,13 +196,13 @@ export class AgentRunExecution {
       const {
         formatSources,
         exposure,
-        providerNotes,
+        baseProviderNotes: providerNotes,
         omittedProviders,
         companionScope: providerCompanionScope,
       } = prepared
       const toolMetadata: typeof prepared.toolMetadata = (name) =>
         prepared.toolMetadata(name)
-      let currentProviderNotes = providerNotes
+      let currentProviderNotes = prepared
       assertWorkActive(input.signal)
       this.budgetNotices.show(
         input.conversationId ?? input.runId,
@@ -346,6 +348,7 @@ export class AgentRunExecution {
         formatSources,
         providerCompanionScope,
         providerNotes,
+        toolFacts: prepared.toolFacts,
         turnRecord,
         priorHistory,
         history,
@@ -369,13 +372,22 @@ export class AgentRunExecution {
       let summarizerUnavailable = false
       const aggregateUsage = emptyAggregateUsage()
 
+      let definedNames = new Set<string>()
+      let visibleNames: string[] = []
+      let callable = prepared.callableToolNames
       const toolExecution = createAgentToolExecution({
+        get definedNames() {
+          return definedNames
+        },
+        get visibleNames() {
+          return visibleNames
+        },
         ports: this.ports,
         input,
         turnRecord,
         toolsEnabled,
         get callableToolNames() {
-          return prepared.callableToolNames
+          return callable
         },
         workflowRuntime,
         plan,
@@ -427,11 +439,22 @@ export class AgentRunExecution {
               : 'chat'
       const answerCheckHost =
         this.ports.providerRegistry?.native?.hostContext?.()
-      const withOutputLimitRetry = createOutputLimitRetry({
+      const withCompletionRetry = createCompletionRetry({
         route: coverageFinalNoticeRoute,
         contextWindow: resolveContextWindow(model),
         modelLimit: model.maxOutputTokens,
         assertActive: () => assertWorkActive(input.signal),
+        onEmptyFinish: (outcome) => {
+          if (runSettings.verbex.privacy.auditLogging)
+            emitAgentAuditEvent(
+              input.onAuditEvent,
+              input.runId,
+              'retry',
+              `Empty response retry (${outcome})`,
+              undefined,
+              { reason: 'empty_response', outcome },
+            )
+        },
         onStart: (maxTokens) =>
           input.onStatusChange?.({ type: 'output_limit_retry', maxTokens }),
         onFinish: (event) => {
@@ -496,33 +519,29 @@ export class AgentRunExecution {
             executeHumanSeed: toolExecution.executeHumanSeed,
             isPrivateTool: (name) =>
               toolMetadata(name)?.privateTranscript === true,
+            toolEffect: toolEffectClassifier(
+              toolMetadata,
+              (name) =>
+                this.ports.providerRegistry?.mcp?.hasTool(name) === true,
+            ),
+            onResponseCallPlanAudit: (counts) => {
+              if (runSettings.verbex.privacy.auditLogging)
+                emitAgentAuditEvent(
+                  input.onAuditEvent,
+                  input.runId,
+                  'tool_call',
+                  'Tool calls not executed in one response',
+                  undefined,
+                  { ...counts },
+                )
+            },
             complete: async (messages, directive) => {
               assertWorkActive(input.signal)
-              if (currentProviderNotes !== prepared.providerNotes) {
-                let replaced = false
-                for (const message of messages) {
-                  if (
-                    currentProviderNotes &&
-                    typeof message.content === 'string' &&
-                    message.content.includes(currentProviderNotes)
-                  ) {
-                    message.content = message.content.replace(
-                      currentProviderNotes,
-                      prepared.providerNotes,
-                    )
-                    replaced = true
-                  }
-                }
-                if (
-                  !replaced &&
-                  prepared.providerNotes &&
-                  typeof messages[0]?.content === 'string'
-                )
-                  messages[0].content += `\n\n${prepared.providerNotes}`
-                currentProviderNotes = prepared.providerNotes
-              }
+              refreshTurnNotes(messages, currentProviderNotes, prepared)
+              currentProviderNotes = prepared
               const {
                 request: completionRequest,
+                visibleNames: sentNames,
                 canonicalSelectedName,
                 selectedTools,
                 messageInputBudget: fittedBudget,
@@ -548,6 +567,9 @@ export class AgentRunExecution {
                     input.onAuditEvent,
                   ),
               })
+              definedNames = new Set(selectedTools.map((t) => t.function.name))
+              visibleNames = sentNames
+              callable = prepared.callableToolNames
               messageInputBudget = fittedBudget
               let toolChoice = completionRequest.toolChoice
               const send = async (limits: OutputLimits) => {
@@ -588,15 +610,10 @@ export class AgentRunExecution {
                 this.ports.providerRegistry?.recordExposure?.(
                   selectedTools.map((tool) => tool.function.name),
                 )
-                aggregateUsage.prompt_tokens += stepResult.usage.prompt_tokens
-                aggregateUsage.completion_tokens +=
-                  stepResult.usage.completion_tokens
-                aggregateUsage.total_tokens += stepResult.usage.total_tokens
-                aggregateUsage.completion_calls += 1
-                aggregateUsage.estimated ||= stepResult.usageEstimated
+                addChatUsage(aggregateUsage, stepResult)
                 return stepResult
               }
-              return withOutputLimitRetry(
+              return withCompletionRetry(
                 {
                   inputBudget: completionRequest.inputBudget,
                   maxTokens: completionRequest.maxTokens,
@@ -605,7 +622,12 @@ export class AgentRunExecution {
               )
             },
             get availableToolNames() {
-              return toolsEnabled ? [...prepared.callableToolNames] : []
+              return toolsEnabled
+                ? [
+                    ...callable,
+                    ...(visibleNames.length ? ['request_tools'] : []),
+                  ]
+                : []
             },
             jobStepToolNames: DOCUMENT_JOB_TOOL_NAMES,
             workflowGoal: workflowRuntime?.workflowGoal,
@@ -719,7 +741,6 @@ export class AgentRunExecution {
             executeToolBatch: toolExecution.executeToolBatch,
             toolCallIdPrefix: input.runId,
             maxIterations: modelLimits.maxIterations,
-            minEvidenceReads: runSettings.chatOptions.minEvidenceReads,
             validateFinalOutput:
               workflowRuntime?.activeStepId === 'detailed_review' &&
               workflowCoverage?.sourceText

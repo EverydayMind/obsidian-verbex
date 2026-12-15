@@ -121,6 +121,7 @@ export const ui1 = {
     allApprovalStatuses: 'All approval statuses',
   },
   useChatStreamManager: {
+    noRecordedApply: ' · no recorded application',
     wholeDocumentConversion: 'Whole-document conversion',
     wholeDocumentAnalysis: 'Whole-document analysis',
     confirmLargeDocumentOperation: 'Confirm large document operation',

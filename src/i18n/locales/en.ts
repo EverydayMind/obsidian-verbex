@@ -377,10 +377,6 @@ export const en = {
         name: 'NEXT button message',
         desc: "Configure the message template sent automatically when clicking the 'NEXT' button to advance the agent (e.g., 'continue', 'go ahead').",
       },
-      minEvidenceReads: {
-        name: 'Minimum evidence reads',
-        desc: 'Enforce the minimum number of discovered source notes the agent must read before finalizing review reports or evidence synthesis. Set to 0 to skip this safety boundary.',
-      },
     },
     agent: {
       title: 'Verbex Workspace',
@@ -572,6 +568,8 @@ export const en = {
         desc: 'Controls whether this model may receive OpenAI-style tool/function definitions. Inherit uses the provider setting, currently {status}.',
       },
       toolProbe: {
+        structured_invalid_args:
+          'The tool call was structured, but the required argument had an invalid format: {message}',
         name: 'Check tool calling',
         structured: 'A structured tool call was returned.',
         text_call:
@@ -778,6 +776,8 @@ export const en = {
           reasoningSummary:
             'default: {defaultVal} / none: {noneVal} / low: {lowVal}',
           toolStructured: 'Structured call confirmed',
+          toolInvalidArgs:
+            'The tool call was structured, but the required argument had an invalid format: {message}',
           toolTextCall: 'Text tool call (not structured)',
           toolNoCall: 'No tool call',
           toolRejected: 'Rejected: {message}',

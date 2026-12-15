@@ -65,6 +65,13 @@ import {
   publishToolResult,
   toolResultMessage,
 } from './privateToolTranscript'
+import {
+  type ResponseCallPlanCounts,
+  type ToolEffectSource,
+  planResponseCalls,
+  responseCallPlanCounts,
+  runPlannedCalls,
+} from './responseCallPlan'
 import { publicAgentMessages } from './responsesReplay'
 import {
   type AgentToolOutcome,
@@ -131,6 +138,9 @@ export type AgentLoopDeps = {
     | import('../../context/repeatedToolCalls').RepeatedToolSummary
     | undefined
   isPrivateTool?: (name: string) => boolean
+  /** Effect class used to skip repeated reads within one response; absent means unknown. */
+  toolEffect?: ToolEffectSource
+  onResponseCallPlanAudit?: (counts: ResponseCallPlanCounts) => void
   onToolOutcome?: (outcome: AgentToolOutcome) => void
   complete: (
     messages: RequestMessage[],
@@ -165,11 +175,6 @@ export type AgentLoopDeps = {
     results: AgentToolOutcome[],
   ) => Promise<AgentToolOutcome[]>
   maxIterations?: number
-  /**
-   * Deprecated Phase-2 no-op. Evidence coverage is now a caller/reporting
-   * concern, not a prose-completion guard inside the agent loop.
-   */
-  minEvidenceReads?: number
   /** Notified after each tool call resolves (for logs / status). */
   onToolResult?: (
     call: ToolCallRequest,
@@ -226,7 +231,13 @@ export type AgentLoopDeps = {
 }
 
 export type AgentLoopResult = {
-  mutations: { tool: string; target?: string; status: string }[]
+  mutations: {
+    tool: string
+    target?: string
+    status: string
+    scope: 'vault' | 'provider_session' | 'browser' | 'unspecified'
+    recoveryRecordFailed?: true
+  }[]
   repeatedTool?: import('../../context/repeatedToolCalls').RepeatedToolSummary
   messages: RequestMessage[]
   finalText: string
@@ -670,11 +681,22 @@ async function runAgentLoopInternal(
       })
     })
 
-    let results = seed?.length
-      ? await executeHumanSeedCalls(toolCalls, deps)
-      : toolCalls.length > 1 && deps.executeToolBatch
-        ? await deps.executeToolBatch(toolCalls)
-        : await sequential(toolCalls, deps.executeTool)
+    const runCalls = (calls: ToolCallRequest[]) =>
+      seed?.length
+        ? executeHumanSeedCalls(calls, deps)
+        : calls.length > 1 && deps.executeToolBatch
+          ? deps.executeToolBatch(calls)
+          : sequential(calls, deps.executeTool)
+    const callPlan = seed?.length
+      ? undefined
+      : planResponseCalls(toolCalls, deps.toolEffect)
+    if (callPlan) {
+      const counts = responseCallPlanCounts(callPlan)
+      if (counts.notExecuted) deps.onResponseCallPlanAudit?.(counts)
+    }
+    let results = callPlan
+      ? await runPlannedCalls(toolCalls, callPlan, deps.toolEffect, runCalls)
+      : await runCalls(toolCalls)
 
     if (deps.prepareToolResults)
       results = await deps.prepareToolResults(results)
@@ -683,6 +705,15 @@ async function runAgentLoopInternal(
     let pausedToolResult: string | null = null
     toolCalls.forEach((call, callIndex) => {
       const executionResult = results[callIndex] ?? missingToolExecutionResult()
+      if (executionResult.notExecuted) {
+        // The harness skipped this call: it is shown and answered by id, but
+        // never counted as executed, failed, verified or evidence.
+        deps.onToolOutcome?.(executionResult)
+        notApplied.record(call, executionResult, mutationLog.length)
+        publishToolResult(deps.onToolResult, call, executionResult)
+        messages.push(toolResultMessage(call, executionResult))
+        return
+      }
       if (deps.isPrivateTool?.(call.name))
         executionResult.privateTranscript = true
       finalAnswer.recordOutcome(executionResult)
@@ -738,11 +769,15 @@ async function runAgentLoopInternal(
       if (executionResult.mutationScope !== 'none')
         mutations.push({
           tool: call.name,
+          scope: executionResult.mutationScope ?? 'unspecified',
           ...(!executionResult.privateTranscript &&
           executionResult.mutationScope !== 'browser'
             ? { target: mutationCallTarget(call) }
             : {}),
           status: mutationStatus,
+          ...(executionResult.recoveryRecordFailed
+            ? { recoveryRecordFailed: true as const }
+            : {}),
         })
       publishToolResult(deps.onToolResult, call, executionResult)
       messages.push(

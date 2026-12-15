@@ -18,6 +18,7 @@ import {
 export const DEFAULT_RESULT_CHARS = 8000
 
 export type NativeToolResult = {
+  structuredContent?: JsonObject
   text: string
   isError: boolean
   retryable: boolean
@@ -103,6 +104,10 @@ export function readToolResult(
       ? readProgress(meta, paths, !truncated && !result.isError)
       : undefined
   return {
+    structuredContent:
+      tool.name === 'plan_edits' || tool.name === 'plan_edits_at'
+        ? result.structuredContent
+        : undefined,
     documentRead: progress?.fact,
     readProgressInvalid: progress?.invalid,
     text: truncated ? truncatedResult(full, limit) : full,

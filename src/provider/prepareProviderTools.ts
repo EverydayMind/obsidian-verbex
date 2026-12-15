@@ -2,6 +2,8 @@ import { splitAgentHistory } from '../context/agentSourcePolicy'
 import type { ContextBudgets } from '../context/contextBudgets'
 import type { DocumentJobPending } from '../context/documentJobPendingFacts'
 import { extractUserRequest, requestMessageText } from '../context/taskPinning'
+import { rememberRewriteRequest } from '../core/rewrite/rewriteTools'
+import { jobTurnTools } from '../core/tools/jobToolDispatch'
 import {
   AGENT_CALLABLE_TOOL_NAMES,
   TOOL_REGISTRY,
@@ -24,12 +26,10 @@ import {
   browserContextNote,
   trustedBrowserContext,
 } from './interop/browserContext'
-import { budgetExposureFacts } from './interop/budgetExposureFacts'
 import { assistantChoiceFromHistory } from './interop/choiceIntent'
 import { currentNoteCodeBlockLanguages } from './interop/currentNoteCodeBlockLanguages'
 import { documentJobExposure } from './interop/documentJobExposure'
 import { currentDocumentJobTools } from './interop/documentJobToolProjection'
-import { DOCUMENT_JOB_TOOL_NAMES } from './interop/documentJobTurnPolicy'
 import {
   nativeExposureTrace,
   snapshotNativeExposure,
@@ -48,7 +48,7 @@ import {
   formatReuseHostNote,
   sessionDisabledHostNote,
 } from './providerCapabilityNotes'
-import { assembleProviderNotes } from './providerNoteAssembly'
+import { providerExposureFacts } from './providerExposureFacts'
 import { providerNoteRenderer } from './providerNoteRenderer'
 import {
   assertRequiredToolBudget,
@@ -268,20 +268,20 @@ export async function prepareProviderTools(
     [...(input.excludedToolNames ?? []), ...budgetDecision.demotedTools],
     jobExposure.excluded,
     nativeSelection,
+    input.contextBudgets?.input,
   )
   const nativeNames = nativeSelection.definitions.map(
     (tool) => tool.function.name,
   )
-  const budgetFacts = budgetExposureFacts(
-    nativeInputs.entries,
-    nativeSelection.availableReasons,
-    nativeSelection.automaticProviderIds,
+  const budgetFacts = providerExposureFacts(
+    nativeEntries,
+    nativeSelection,
     reservedNames,
-    (id) =>
-      registry?.native
-        ?.getStatuses?.()
-        .find((status) => status.providerId === id)?.descriptor?.provider
-        .name ?? id,
+    registry?.native,
+    budgetDecision,
+    input.contextBudgets,
+    selected.tokens + mcpSelection.tokens,
+    input.reexpose?.failedNames,
   )
   const providerNotes = notesFor(
     nativeSelection,
@@ -306,6 +306,14 @@ export async function prepareProviderTools(
   const availableNative = getAgentToolDefinitions().filter(
     (tool) => registry?.nativeToolReady?.(tool.function.name) !== false,
   )
+  const jobs = await jobTurnTools(
+    registry?.native,
+    input.request,
+    toolsEnabled,
+    jobTurn.policy.expose,
+    jobExposure.excluded,
+    availableNative,
+  )
   const selection = {
     pinned: input.pinnedConnectorTools,
     excluded: input.excludedToolNames,
@@ -329,6 +337,8 @@ export async function prepareProviderTools(
     observations: input.reexpose?.observations,
     budgetDemoted: budgetDecision.demotedTools,
   })
+  if (snapshot && jobs.some((t) => t.function.name === 'rewrite_start'))
+    rememberRewriteRequest(snapshot, input.request)
   const metadata = new Map(
     names.map((name) => [name, registry?.getToolMetadata?.(name)]),
   )
@@ -371,7 +381,7 @@ export async function prepareProviderTools(
         required: [...required, ...reservedNames],
       }),
     },
-    providerNotes: assembleProviderNotes([
+    ...(await budgetFacts.notes([
       jobTurn.policy.suppress ? formatReuseHostNote() : '',
       providerNotes,
       reservationNote(
@@ -386,12 +396,12 @@ export async function prepareProviderTools(
         : '',
       pluginOffNote(pluginOffBuiltins),
       hiddenToolsNote(nativeInputs.hiddenRequested),
-    ]),
+    ])),
     approvedConnectorVaultRead:
       selected.definitions.length + nativeSelection.definitions.length > 0,
     projectTools: (tools: RequestTool[]) =>
       currentDocumentJobTools(
-        tools,
+        tools.filter((tool) => !jobExposure.excluded.has(tool.function.name)),
         registry?.native,
         caller.conversationId,
         input.signal,
@@ -401,16 +411,7 @@ export async function prepareProviderTools(
       assertRequiredToolBudget(nativeSelection.missingExplicit)
       const tools = [
         ...applyConversationToolSelection(
-          [
-            ...native,
-            ...(jobTurn.policy.expose
-              ? getAgentToolDefinitions().filter((tool) =>
-                  DOCUMENT_JOB_TOOL_NAMES.some(
-                    (name) => name === tool.function.name,
-                  ),
-                )
-              : []),
-          ],
+          [...native, ...jobs],
           availableNative,
           selection,
           required,

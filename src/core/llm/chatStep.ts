@@ -78,6 +78,8 @@ export type RunChatStepInput = {
   /** Internal observation only; never sent to a provider. */
   callObservation?: ObservedCall
   onWireMessages?: (messages: RequestMessage[]) => void
+  /** Structured job ledgers retain the unannotated non-streaming response. */
+  preserveResponseText?: boolean
   settings: VerbexSettings
   messages: RequestMessage[]
   alias?: ModelAlias
@@ -398,6 +400,7 @@ export async function runChatStep(
   const choice = response.choices[0]
   const originalText = choice?.message.content ?? ''
   const repeated =
+    !input.preserveResponseText &&
     !choice?.message.tool_calls?.length &&
     new DegenerateRepetitionDetector().add(originalText)
   const text = repeated

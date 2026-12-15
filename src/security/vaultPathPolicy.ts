@@ -39,6 +39,7 @@ export function isAllowedHiddenConfigPath(
     [
       'runs',
       'batch',
+      'evaluation',
       'index',
       'checkpoints',
       'binary-checkpoints',

@@ -9,7 +9,7 @@ import { tokenCount } from '../utils/llm/token'
 
 import { findPinnedTaskIndex } from './taskPinning'
 
-const SAFETY_MARGIN_TOKENS = 64
+export const SAFETY_MARGIN_TOKENS = 64
 const MIN_TOOL_RESULT_TOKENS = 128
 const TOOL_RESULT_BUDGET_RATIO = 0.15
 const TRUNCATION_MARKER =
@@ -38,7 +38,7 @@ export type RequestPreflightResult = {
 
 type TokenCounter = (text: string) => Promise<number>
 
-async function countMessages(
+export async function countMessages(
   messages: readonly RequestMessage[],
   countTokens: TokenCounter,
   wrapToolResults: boolean,

@@ -46,6 +46,10 @@ import {
   InputActivityTracker,
 } from './core/background/inputActivity'
 import {
+  installEvaluation,
+  stopEvaluation,
+} from './core/evaluation/evaluationRuntime'
+import {
   ModelDiscoveryCache,
   createModelDiscoveryCache,
 } from './core/llm/modelDiscovery'
@@ -98,6 +102,7 @@ import {
   semanticAvailability,
 } from './core/rag/semanticPreparation'
 import { SourceTextReader } from './core/rag/sourceTextReader'
+import { installRewrite } from './core/rewrite/rewriteRuntime'
 import { registerVaultConventionsEvents } from './core/vault-conventions/VaultConventionsService'
 import { DatabaseManager } from './database/DatabaseManager'
 import { PGLiteAbortedException } from './database/exception'
@@ -476,6 +481,8 @@ export default class VerbexPlugin extends Plugin {
       },
     )
     installDiagnosticRecording(this, this.nativeProviderHost.diagnostics)
+    installEvaluation(this)
+    installRewrite(this, requestSessionEditApproval)
     setExtractionHost(
       this.app,
       nativeExtractionHost(
@@ -1274,6 +1281,7 @@ export default class VerbexPlugin extends Plugin {
 
   onunload(): void
   async onunload() {
+    stopEvaluation(this.nativeProviderHost)
     try {
       releaseAllPluginReactDocuments()
     } catch (error) {

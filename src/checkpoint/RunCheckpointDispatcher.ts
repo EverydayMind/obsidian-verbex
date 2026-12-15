@@ -24,17 +24,15 @@ import {
   isRestorableProviderEntry,
 } from './restorableCheckpoint'
 import { restoreLatestText } from './restoreLatestText'
-import {
-  type ApproveTextRollback,
-  TextRollbackSkipped,
-  restoreTextWithApproval,
-} from './TextRollbackGuard'
+import { rollbackTextCheckpoint } from './rollbackTextCheckpoint'
+import type { ApproveTextRollback } from './TextRollbackGuard'
 
 export type RollbackSkipReason =
   /** A commit whose outcome was never established. Nothing is overwritten on a guess. */
   | 'approval-rejected'
   | 'changed-during-approval'
   | 'unsettled'
+  | 'apply-unconfirmed'
   | 'in-progress'
   /** The file no longer holds what the commit wrote. */
   | 'changed-after-save'
@@ -164,33 +162,16 @@ export class RunCheckpointDispatcher {
         await this.restoreProvider(item.record, report, kept)
       else if (item.kind === 'binary')
         await this.restoreBinary(item.record, report, kept)
-      else if (item.paths.some((path) => kept.has(path)))
-        item.paths.forEach((path) => {
-          kept.add(path)
-          report.skipped.push({ path, reason: 'newer-change-kept' })
-        })
-      else
-        try {
-          await restoreTextWithApproval(
-            this.app,
-            this.text,
-            item.record,
-            this.locked,
-            this.approveText,
-            this.config?.folders(),
-          )
-          this.config?.restored(...item.paths)
-          report.restored.push(...item.paths)
-        } catch (error) {
-          item.paths.forEach((path) => {
-            kept.add(path)
-            if (error instanceof TextRollbackSkipped)
-              report.skipped.push({ path, reason: error.reason })
-            else report.failed.push({ path, reason: message(error) })
-          })
-          // Never apply older checkpoints over a half-restored newer one.
-          if (!(error instanceof TextRollbackSkipped)) break
-        }
+      else if (
+        (await rollbackTextCheckpoint(item.record, report, kept, {
+          app: this.app,
+          text: this.text,
+          locked: this.locked,
+          approve: this.approveText,
+          config: this.config,
+        })) === 'stop'
+      )
+        break
     }
     return report
   }

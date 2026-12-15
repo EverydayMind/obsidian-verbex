@@ -101,6 +101,7 @@ export type Projection = Block & {
   omittedObjects: { ref: string; kind: string }[]
 }
 export type Model = {
+  leadingBlock?: Block
   blocks: Projection[]
   fixedBlocks: Block[]
   facts: Fact[]

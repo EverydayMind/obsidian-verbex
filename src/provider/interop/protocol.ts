@@ -36,6 +36,10 @@ export const META_RESOURCE = 'dev.agentinterop/resource'
 export const META_ERROR = 'dev.agentinterop/error'
 export const META_EVIDENCE_PATHS = 'dev.agentinterop/evidencePaths'
 
+// Reserved descriptor group. Host reads use the approved descriptor directly.
+export const isHostOnlyTool = (tool: ToolDescriptor) =>
+  tool.group === 'internal'
+
 export type ToolDescriptor = {
   name: string
   title?: string

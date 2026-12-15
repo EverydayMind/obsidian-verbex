@@ -50,6 +50,10 @@ function formatToolCallValue(report: ModelDiagnosticsReport): string {
   switch (res.kind) {
     case 'structured':
       return t('settings.chatModels.diagnostics.values.toolStructured')
+    case 'structured_invalid_args':
+      return t('settings.chatModels.diagnostics.values.toolInvalidArgs', {
+        message: res.message,
+      })
     case 'text_call':
       return t('settings.chatModels.diagnostics.values.toolTextCall')
     case 'no_call':

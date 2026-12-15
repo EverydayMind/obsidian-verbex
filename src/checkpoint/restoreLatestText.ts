@@ -5,6 +5,12 @@ import type { ConfigFolders } from '../security/vaultPathPolicy'
 import type { CheckpointItem } from './checkpointListing'
 import type { CheckpointManager } from './CheckpointManager'
 import {
+  checkpointEntryPaths,
+  classifyCheckpointEntries,
+  isUntouchedRecord,
+  textRestoreEntries,
+} from './classifyCheckpointEntries'
+import {
   isRestorableBinary,
   isRestorableProviderEntry,
 } from './restorableCheckpoint'
@@ -32,16 +38,16 @@ function summarizeRemainingChanges(earlier: CheckpointItem[]): {
   const remainingPaths = new Set<string>()
   for (const item of earlier) {
     if (item.kind === 'text') {
-      if (item.record.restoredAt || !item.record.appliedAt) continue
-      const applied = item.record.entries.filter(
-        (entry) => entry.afterHash !== undefined,
+      if (
+        item.record.restoredAt ||
+        (item.record.applyTracking !== 1 && !item.record.appliedAt)
       )
+        continue
+      const applied = textRestoreEntries(item.record, 'latest')
       if (!applied.length) continue
       remainingCount += 1
-      for (const entry of applied) {
-        remainingPaths.add(entry.path)
-        if (entry.originalPath) remainingPaths.add(entry.originalPath)
-      }
+      for (const path of applied.flatMap(checkpointEntryPaths))
+        remainingPaths.add(path)
     } else if (item.kind === 'provider') {
       if (item.record.state === 'pending' || item.record.state === 'unknown')
         continue
@@ -70,9 +76,15 @@ export async function restoreLatestText(
     }
   },
 ): Promise<Result> {
-  const latest = items[0]
+  // A record that never changed the vault must not shadow the change before it.
+  const first = items.findIndex(
+    (item) => item.kind !== 'text' || !isUntouchedRecord(item.record),
+  )
+  const latest = items[first]
   if (!latest) return { state: 'none' }
-  if (latest.kind !== 'text' || !latest.record.appliedAt)
+  if (latest.kind !== 'text') return { state: 'unsupported' }
+  const classified = classifyCheckpointEntries(latest.record)
+  if (classified.kind === 'legacy' && !latest.record.appliedAt)
     return { state: 'unsupported' }
   if (
     latest.record.batchId &&
@@ -83,13 +95,14 @@ export async function restoreLatestText(
   )
     return { state: 'unsupported' }
   if (latest.record.restoredAt) return { state: 'none' }
-  const entries = latest.record.entries.filter(
-    (entry) => entry.afterHash !== undefined,
+  if (
+    classified.kind === 'tracked' &&
+    (latest.record.composite || classified.unconfirmed.length)
   )
+    return { state: 'unsupported' }
+  const entries = textRestoreEntries(latest.record, 'latest')
   if (!entries.length) return { state: 'unsupported' }
-  const paths = entries.flatMap((entry) =>
-    entry.originalPath ? [entry.path, entry.originalPath] : [entry.path],
-  )
+  const paths = [...new Set(entries.flatMap(checkpointEntryPaths))]
   const report: RollbackReport = {
     runId: latest.record.runId,
     checkpointId: latest.id,
@@ -111,12 +124,12 @@ export async function restoreLatestText(
         return deps.approve(request)
       },
       deps.config?.folders(),
-      true,
+      'latest',
       deps.signal,
     )
     deps.config?.restored(...paths)
     report.restored.push(...paths)
-    const remaining = summarizeRemainingChanges(items.slice(1))
+    const remaining = summarizeRemainingChanges(items.slice(first + 1))
     return {
       state: 'restored',
       report,

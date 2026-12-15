@@ -8,6 +8,7 @@ import { gatedChatStep } from './budgetGate'
 
 export type ToolCallProbeResult =
   | { kind: 'structured' | 'text_call' | 'no_call'; provider?: string }
+  | { kind: 'structured_invalid_args'; message: string; provider?: string }
   | { kind: 'rejected' | 'error'; message: string }
 
 export type ToolCallProbeOptions = {
@@ -77,16 +78,26 @@ export async function probeToolCall(
     const providerField = response.provider
       ? { provider: response.provider }
       : {}
+    let invalidArgs: string | undefined
     for (const call of response.toolCalls) {
       if (call.function.name !== name) continue
       try {
         const args: unknown = JSON.parse(call.function.arguments ?? '')
-        if (args !== null && typeof args === 'object' && !Array.isArray(args))
-          return { kind: 'structured', ...providerField }
+        if (args !== null && typeof args === 'object' && !Array.isArray(args)) {
+          if ('value' in args && typeof args.value === 'string')
+            return { kind: 'structured', ...providerField }
+          invalidArgs ??= (call.function.arguments ?? '').slice(0, 200)
+        }
       } catch {
         /* Try text proposals below. */
       }
     }
+    if (invalidArgs !== undefined)
+      return {
+        kind: 'structured_invalid_args',
+        message: invalidArgs,
+        ...providerField,
+      }
     return {
       kind: parseToolProposals(response.text, new Set([name])).length
         ? 'text_call'

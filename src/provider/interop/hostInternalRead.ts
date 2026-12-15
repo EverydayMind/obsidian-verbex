@@ -27,18 +27,17 @@ export class HostInternalReadError extends HostReadFailure {
     readonly vaultEvents = 0,
     readonly stale = false,
   ) {
-    super('invalid_response')
-    this.message = `Read tool failed: ${code}`
+    super('invalid_response', `Read tool failed: ${code}`)
   }
 }
-/** Host validation read: no model tool exposure or body transcript. The caller
- * must validate the returned untrusted structuredContent against its contract. */
+/** Host-only. Callers must validate untrusted structuredContent. */
 export async function hostInternalRead(
   host: HostContext,
   providerId: string,
   toolName: string,
   input: Record<string, unknown>,
   signal?: AbortSignal,
+  binding?: { conversationId: string; resource(value: unknown): void },
 ): Promise<JsonObject> {
   assertNoAiPrivateArg(input)
   await host.refresh(signal)
@@ -113,7 +112,7 @@ export async function hostInternalRead(
         {
           caller: {
             pluginId: host.selfId,
-            conversationId: requestId,
+            conversationId: binding?.conversationId ?? requestId,
             runId: requestId,
             turnId: requestId,
           },
@@ -144,6 +143,7 @@ export async function hostInternalRead(
       Array.isArray(copy.structuredContent)
     )
       throw new HostReadFailure('invalid_response')
+    binding?.resource(result.meta['dev.agentinterop/resource'])
     structured = copy.structuredContent
   } catch (error) {
     rethrowHostReadFailure(error, (failure) =>

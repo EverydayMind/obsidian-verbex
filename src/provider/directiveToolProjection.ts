@@ -2,7 +2,7 @@ import {
   CANONICAL_TOOL_MAP,
   getAgentToolDefinitions,
 } from '../core/tools/toolDefinitions'
-import type { RequestTool } from '../types/llm/request'
+import type { RequestMessage, RequestTool } from '../types/llm/request'
 
 /** Narrow to the directed tool (built in, else this turn's own); never send none. */
 export async function directiveToolDefinitions(
@@ -23,4 +23,17 @@ export async function directiveToolDefinitions(
     canonicalSelectedName,
     selectedTools: selectedTools.length ? selectedTools : tools,
   }
+}
+
+export function projectedMessages(
+  messages: RequestMessage[],
+  facts: string,
+  narrowed: boolean,
+) {
+  if (!facts || !narrowed) return messages
+  return messages.map((m) =>
+    m.role === 'system' && typeof m.content === 'string'
+      ? { ...m, content: m.content.replace(facts, '') }
+      : m,
+  )
 }

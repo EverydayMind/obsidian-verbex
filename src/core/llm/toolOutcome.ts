@@ -4,6 +4,7 @@ import { ChangeOutcome } from '../../workflow/StepExecutor'
 
 export type AgentToolOutcome = {
   userRejected?: true
+  recoveryRecordFailed?: true
   repeatOriginalText?: string
   /** Runtime host boundary only. Never persist or send this state identity. */
   hostBlock?: { code: 'ownership_unverifiable'; stateKey: string }
@@ -73,6 +74,8 @@ export type AgentToolOutcome = {
   mutationScope?: 'none' | 'vault' | 'provider_session' | 'browser'
   /** Structural marker for non-applied mutating calls; unrelated to model prose. */
   notApplied?: 'not_executed' | 'observation_step'
+  /** The harness did not run this call (same call in one response, or over the per-response limit). */
+  notExecuted?: 'duplicate_in_response' | 'per_response_limit'
   /**
    * Ledger identity of one provider operation. A later result with the same
    * key replaces the entry; without it the loop keys by tool name and path.
@@ -195,6 +198,53 @@ export function toolOutcomeFromChange(
   outcome: ChangeOutcome,
   displayText: string,
   terminal = false,
+  options?: { deferRecoveryFact: true },
+): AgentToolOutcome {
+  const result = baseToolOutcomeFromChange(outcome, displayText, terminal)
+  if (!outcome.recoveryRecordFailed) return result
+  result.recoveryRecordFailed = true
+  return options?.deferRecoveryFact ? result : appendRecoveryRecordFact(result)
+}
+
+export function appendRecoveryRecordFact(
+  result: AgentToolOutcome,
+  recoveryRecordFailed = result.recoveryRecordFailed,
+): AgentToolOutcome {
+  if (!recoveryRecordFailed) return result
+  const fact = L({
+    ko: `${modelMarker('harnessFact', 'ko')} 변경은 적용했지만 복원 기록을 남기지 못해 자동 복원 대상에서 빠집니다.`,
+    en: `${modelMarker('harnessFact', 'en')} The change was applied, but the recovery record could not be saved, so the change is excluded from automatic rollback.`,
+  })
+  return {
+    ...result,
+    recoveryRecordFailed: true,
+    displayText: `${result.displayText}\n${fact}`,
+  }
+}
+
+/** Directly assembled vault write result: vault scope plus the recovery fact. */
+export function vaultWriteOutcome(
+  displayText: string,
+  outcomes: readonly ChangeOutcome[],
+  options: Partial<Omit<AgentToolOutcome, 'status' | 'displayText'>> = {},
+): AgentToolOutcome {
+  return appendRecoveryRecordFact(
+    toolSucceeded(displayText, { ...options, mutationScope: 'vault' }),
+    outcomes.some(
+      (outcome) =>
+        (outcome.status === 'applied' ||
+          outcome.status === 'partially_applied') &&
+        outcome.recoveryRecordFailed,
+    )
+      ? true
+      : undefined,
+  )
+}
+
+function baseToolOutcomeFromChange(
+  outcome: ChangeOutcome,
+  displayText: string,
+  terminal: boolean,
 ): AgentToolOutcome {
   switch (outcome.status) {
     case 'applied':

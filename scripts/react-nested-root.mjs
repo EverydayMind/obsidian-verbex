@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import path from 'node:path'
 
 // React DOM keeps the last root that committed with synchronous work left in a
 // module variable (rootWithNestedUpdates, `zk` in the minified build) and never
@@ -98,12 +99,11 @@ export function checkReactNestedRootPatch({ metafile, patchedFiles }) {
     )
   }
   const patched = new Set(
-    [...(patchedFiles ?? [])].map((p) => normalizePath(p)),
+    [...(patchedFiles ?? [])].map((p) => path.resolve(normalizePath(p))),
   )
   for (const file of reactDom) {
-    const isPatched = [...patched].some(
-      (p) => p === file || p.endsWith(`/${file}`) || file.endsWith(`/${p}`),
-    )
+    // Linked dependencies may produce a metafile path beginning with ../.
+    const isPatched = patched.has(path.resolve(file))
     if (!isPatched) {
       problems.push(`react-dom input was not patched: ${file}`)
     }

@@ -54,13 +54,13 @@ export function nativeProviderNotes(
             .map((entry) => entry.name)
             .join(
               ', ',
-            )}. 사용법에 이름이 있어도 이 목록에 없는 도구는 호출할 수 없다.`,
+            )}. 이 목록에 없는 도구는 이번 요청에서 바로 실행되지 않는다.`,
           en: `Tools from this plugin actually exposed in this request: ${exposed
             .filter((entry) => entry.providerId === id)
             .map((entry) => entry.name)
             .join(
               ', ',
-            )}. Tools absent from this list cannot be called even if mentioned in the usage guidance.`,
+            )}. Tools absent from this list have no definition in this request and cannot run immediately.`,
         }),
         ...(text
           ? [omitInstructions.has(id) ? instructionsOmittedLine() : text]

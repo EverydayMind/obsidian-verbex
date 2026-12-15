@@ -21,6 +21,7 @@ import type {
 } from './hostScanTypes'
 import {
   NativeProviderApproval,
+  isHostOnlyTool,
   nativeToolDefinition,
   nativeToolName,
 } from './protocol'
@@ -120,6 +121,7 @@ export async function scanEnabledProviders(options: {
     })
     if (state !== 'active' || !approval) continue
     for (const tool of found.descriptor.tools) {
+      if (isHostOnlyTool(tool)) continue
       if (!nativeEffectAvailable(tool, options, found)) continue
       if (approval.disabledToolNames.includes(tool.name)) continue
       const name = nativeToolName(plugin.id, tool.name)

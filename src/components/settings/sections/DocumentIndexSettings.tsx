@@ -16,11 +16,13 @@ import { ConfirmModal } from '../../modals/ConfirmModal'
 import { DocumentIndexScopeModal } from '../../modals/DocumentIndexScopeModal'
 
 import { DocumentOcrControls } from './DocumentOcrControls'
+import { DocumentUnfinishedControls } from './DocumentUnfinishedControls'
 
 type Props = { app: App; part?: 'basic' | 'advanced' }
 export function DocumentIndexSettings({ app, part }: Props) {
   const { settings, setSettings } = useSettings()
   const [status, setStatus] = useState('')
+  const [unfinished, setUnfinished] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [toggleRevision, setToggleRevision] = useState(0)
   const options = settings.verbex.search.documents
@@ -49,6 +51,7 @@ export function DocumentIndexSettings({ app, part }: Props) {
       }
       const counts = await queue.stats()
       const details = await documentStatus(app, settings)
+      setUnfinished(details.unfinished)
       const engine = kordocIndexApi(app)?.indexTextExtractor?.engineVersion
       setStatus(
         t('ui.DocumentIndexSettings.kORDOCLastChecked', {
@@ -261,6 +264,11 @@ export function DocumentIndexSettings({ app, part }: Props) {
       <div role="status" aria-live="polite">
         {status}
       </div>
+      <DocumentUnfinishedControls
+        app={app}
+        paths={unfinished}
+        refresh={() => inspect(false)}
+      />
     </>
   )
 }

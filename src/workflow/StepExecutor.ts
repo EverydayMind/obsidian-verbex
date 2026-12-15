@@ -3,6 +3,7 @@ import { normalizePath } from 'obsidian'
 import {
   CheckpointInput,
   CheckpointManager,
+  checkpointInput,
 } from '../checkpoint/CheckpointManager'
 import { structuredValidationError } from '../core/obsidian-core/structuredFileValidation'
 import type { CompositeApplier } from '../core/tidy/tidyApply'
@@ -10,10 +11,11 @@ import {
   PermissionDecision,
   PermissionManager,
 } from '../permissions/PermissionManager'
-import { issueApplyPermit } from '../security/promptInjectionBoundary'
 import { DiffBlock } from '../utils/chat/diff'
+import { uuidv4 } from '../utils/uuid'
 import { ChangeApproval, ProposedChange } from '../verbex/types'
 
+import { applyComposite } from './applyComposite'
 import { prepareBatchEntries } from './batchPreparation'
 import {
   binaryDependencyConflict,
@@ -30,6 +32,7 @@ import {
   resolveApprovedContent,
 } from './changeSet'
 import { applyAndRecord } from './recordAppliedChange'
+import { renameDestinationConflict } from './renameDestination'
 
 /**
  * Applies a step's proposed changes through the M5 safety pipeline (PRD §11/§12):
@@ -53,6 +56,7 @@ export type ChangeOutcomeStatus =
 
 export type ChangeOutcome = {
   rejectedByUser?: true
+  recoveryRecordFailed?: true
   change: ProposedChange
   status: ChangeOutcomeStatus
   approval?: ChangeApproval
@@ -312,26 +316,22 @@ export class StepExecutor {
     }
 
     let batchCheckpointId: string | undefined
-    const checkpointedIndices = new Set<number>()
+    const checkpointedIndices = new Map<number, number>()
     const batchCheckpointInputs: CheckpointInput[] = []
 
     for (let i = 0; i < entries.length; i++) {
       const { change, decision } = entries[i]
       const approval = preResolvedApprovals[i]
       if (
+        change.composite ||
         !decision.requiresCheckpoint ||
         !approval ||
         approval.status === 'rejected'
       ) {
         continue
       }
-      checkpointedIndices.add(i)
-      batchCheckpointInputs.push({
-        op: change.op,
-        path: change.path,
-        originalPath: change.originalPath,
-        before: change.before,
-      })
+      checkpointedIndices.set(i, batchCheckpointInputs.length)
+      batchCheckpointInputs.push(checkpointInput(change))
     }
 
     options.signal?.throwIfAborted()
@@ -339,12 +339,12 @@ export class StepExecutor {
       try {
         // Assign a stable batchId so the checkpoint can be identified as part
         // of this batch (vs. an individual single-change checkpoint). Format:
-        // "<runId>-batch-<timestamp>" — unique within a run, human-readable.
-        const batchId = `${runId}-batch-${Date.now()}`
+        // "<runId>-batch-<timestamp>-<random>" — unique within a run, human-readable.
+        const batchId = `${runId}-batch-${Date.now()}-${uuidv4().slice(0, 8)}`
         const record = await this.deps.checkpoints.create(
           runId,
           batchCheckpointInputs,
-          batchId,
+          { batchId, trackApply: true },
         )
         batchCheckpointId = record.id
       } catch (error) {
@@ -394,6 +394,8 @@ export class StepExecutor {
           blocks,
           approval,
           checkpointedIndices.has(i) ? batchCheckpointId : undefined,
+          checkpointedIndices.get(i),
+          options.signal,
         ),
       )
       options.onOutcome?.(outcomes[outcomes.length - 1], i)
@@ -430,6 +432,8 @@ export class StepExecutor {
      * checkpoint creation is skipped.
      */
     prebuiltCheckpointId?: string,
+    checkpointEntryIndex?: number,
+    signal?: AbortSignal,
   ): Promise<ChangeOutcome> {
     if (approval.changeId !== change.id) {
       const rejected = rejectedApproval(
@@ -455,7 +459,14 @@ export class StepExecutor {
       return rejectedChangeOutcome(change, approval)
     }
     if (change.composite)
-      return this.applyComposite(runId, change, decision, approval)
+      return applyComposite(
+        this.deps,
+        runId,
+        change,
+        decision.requiresCheckpoint,
+        approval,
+        signal,
+      )
 
     // Full approval preserves the exact proposal; display Diff blocks can lose
     // blank lines. Only partial approval reconstructs the accepted hunks.
@@ -485,16 +496,16 @@ export class StepExecutor {
     // Use the pre-built batch checkpoint when one was supplied; otherwise create
     // an individual checkpoint for this change alone.
     let checkpointId: string | undefined = prebuiltCheckpointId
+    signal?.throwIfAborted()
     if (!checkpointId && decision.requiresCheckpoint) {
       try {
-        const record = await this.deps.checkpoints.create(runId, [
+        const record = await this.deps.checkpoints.create(
+          runId,
+          [checkpointInput(change)],
           {
-            op: change.op,
-            path: change.path,
-            originalPath: change.originalPath,
-            before: change.before,
+            trackApply: true,
           },
-        ])
+        )
         checkpointId = record.id
       } catch (error) {
         return {
@@ -520,132 +531,36 @@ export class StepExecutor {
       }
     }
 
-    try {
-      await applyAndRecord(this.deps.applier, this.deps.checkpoints, {
+    const result = await applyAndRecord(
+      this.deps.applier,
+      this.deps.checkpoints,
+      {
         runId,
         checkpointId,
         change,
         content,
-      })
-    } catch (error) {
-      return {
-        change,
-        status: 'apply_failed',
-        approval,
-        checkpointId,
-        error: error instanceof Error ? error.message : String(error),
-      }
+        target: checkpointEntryIndex,
+        signal,
+      },
+    )
+    const base = {
+      change,
+      approval,
+      checkpointId,
+      ...(result.recoveryRecordFailed
+        ? { recoveryRecordFailed: result.recoveryRecordFailed }
+        : {}),
     }
+    if (!result.ok)
+      return { ...base, status: result.status, error: result.error }
 
     return {
-      change,
+      ...base,
       status:
         approval.status === 'partial_approved'
           ? 'partially_applied'
           : 'applied',
-      approval,
-      checkpointId,
       appliedContent: content,
-    }
-  }
-
-  /**
-   * A composite change is one approval over a whole predicted write set: every
-   * entry is conflict-checked, checkpointed together, re-checked, and only then
-   * handed to the composite applier under one apply permit.
-   */
-  private async applyComposite(
-    runId: string,
-    change: ProposedChange,
-    decision: PermissionDecision,
-    approval: ChangeApproval,
-  ): Promise<ChangeOutcome> {
-    const composite = change.composite
-    const applier = this.deps.compositeApplier
-    if (!composite || !applier)
-      return {
-        change,
-        status: 'apply_failed',
-        approval,
-        error: 'No composite applier is configured.',
-      }
-    if (approval.rejectedHunks.length > 0)
-      return {
-        change,
-        status: 'rejected',
-        approval,
-        reason: 'Whole-change approval required; partial approval rejected.',
-      }
-    const conflict = async () => {
-      for (const entry of composite.entries) {
-        const path = entry.originalPath ?? entry.path
-        const current = await this.deps.applier.readCurrent(path)
-        if (normalizeLF(current) === normalizeLF(entry.before)) continue
-        return entry.before === null
-          ? `Conflict: "${path}" now exists but the change assumed a new file; not overwriting.`
-          : current === null
-            ? `Conflict: "${path}" was removed since the change was proposed.`
-            : `Conflict: "${path}" was edited since the change was proposed; not overwriting to avoid losing that edit.`
-      }
-      return null
-    }
-    const early = await conflict()
-    if (early) return { change, status: 'conflict', approval, reason: early }
-    let checkpointId: string | undefined
-    if (decision.requiresCheckpoint) {
-      try {
-        const record = await this.deps.checkpoints.create(
-          runId,
-          composite.entries.map((entry) => ({
-            op: entry.op,
-            path: entry.path,
-            originalPath: entry.originalPath,
-            before: entry.before,
-          })),
-          `${runId}-composite-${Date.now()}`,
-        )
-        checkpointId = record.id
-      } catch (error) {
-        return {
-          change,
-          status: 'checkpoint_failed',
-          approval,
-          error: error instanceof Error ? error.message : String(error),
-        }
-      }
-    }
-    const late = await conflict()
-    if (late)
-      return {
-        change,
-        status: 'conflict',
-        approval,
-        checkpointId,
-        reason: late,
-      }
-    try {
-      const execution = await issueApplyPermit(change, runId)
-      const report = await applier.apply(change, execution, {
-        runId,
-        turnId: `apply-${change.id}`,
-      })
-      return {
-        change,
-        status: report.partial ? 'partially_applied' : 'applied',
-        approval,
-        checkpointId,
-        appliedContent: change.after,
-        links: report.links,
-        ...(report.notes.length ? { applyNotes: report.notes } : {}),
-      }
-    } catch (error) {
-      return {
-        change,
-        status: 'apply_failed',
-        approval,
-        checkpointId,
-        error: error instanceof Error ? error.message : String(error),
-      }
     }
   }
 
@@ -671,6 +586,11 @@ export class StepExecutor {
       }
       return `Conflict: "${sourcePath}" was edited since the change was proposed; not overwriting to avoid losing that edit.`
     }
+    const taken = await renameDestinationConflict(
+      (path) => this.deps.applier.readCurrent(path),
+      change,
+    )
+    if (taken) return taken
     for (const dependency of change.sourceDependencies ?? []) {
       const conflict = await this.detectSourceDependencyConflict(
         change,

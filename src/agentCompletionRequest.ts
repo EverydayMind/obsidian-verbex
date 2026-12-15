@@ -7,8 +7,8 @@ import {
   agentToolRoutingText,
   selectAgentToolDefinitions,
 } from './core/tools/toolDefinitions'
-import { directiveToolDefinitions } from './provider/directiveToolDefinitions'
 import type { prepareAgentProviderTools } from './provider/prepareAgentProviderTools'
+import { projectRequestTools } from './provider/requestToolProjection'
 import type { ChatModel } from './types/chat-model.types'
 import type {
   RequestMessage,
@@ -58,11 +58,15 @@ export async function prepareAgentCompletion(input: {
         ),
       )
     : []
-  const { canonicalSelectedName, selectedTools } =
-    await directiveToolDefinitions(
-      directive?.selectedToolName,
+  const { canonicalSelectedName, selectedTools, visibleNames, projected } =
+    await projectRequestTools(
+      prepared,
+      messages,
       turnToolDefinitions,
-      prepared.projectTools,
+      directive,
+      input.inputBudget,
+      wrapsToolResultsForModel(model),
+      input.toolsEnabled,
     )
   const definitionTokens = await tokenCount(JSON.stringify(selectedTools))
   input.onExposure?.(selectedTools, definitionTokens)
@@ -71,15 +75,15 @@ export async function prepareAgentCompletion(input: {
     definitionTokens,
   )
   const fitted = await fitMessagesToTokenBudget(
-    messages,
+    projected,
     messageInputBudget,
     undefined,
     wrapsToolResultsForModel(model),
   )
-  messages.splice(0, messages.length, ...fitted.messages)
+  projected.splice(0, projected.length, ...fitted.messages)
   const request: AssembledAgentRequest = {
     modelId: model.id,
-    messages,
+    messages: projected,
     tools: selectedTools,
     inputBudget: input.inputBudget,
     maxTokens: input.outputBudget,
@@ -91,5 +95,11 @@ export async function prepareAgentCompletion(input: {
       approvedConnectorVaultRead: prepared.approvedConnectorVaultRead,
     },
   }
-  return { request, canonicalSelectedName, messageInputBudget, selectedTools }
+  return {
+    request,
+    visibleNames,
+    canonicalSelectedName,
+    messageInputBudget,
+    selectedTools,
+  }
 }

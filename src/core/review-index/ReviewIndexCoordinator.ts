@@ -17,7 +17,12 @@ import {
   synchronizeBatchCoverageLedger,
 } from '../batch/foregroundBatchRunner'
 import { AgentLoopResult, AgentToolExecutionResult } from '../llm/agentLoop'
-import { toolFailed, toolRejected, toolSucceeded } from '../llm/toolOutcome'
+import {
+  toolFailed,
+  toolRejected,
+  toolSucceeded,
+  vaultWriteOutcome,
+} from '../llm/toolOutcome'
 import { makeCoverageUnitId } from '../routing/coverage'
 import { LocalToolRegistry } from '../tools/localTools'
 import { parseToolArgs } from '../tools/parseToolArgs'
@@ -712,7 +717,7 @@ export class ReviewIndexCoordinator {
         )
       }
       await this.persistWikiFolderArtifact(runId, wikiFolder)
-      return toolSucceeded(
+      return vaultWriteOutcome(
         text.buildApplied(
           wikiFolder,
           typeof args.structure_profile === 'string'
@@ -722,6 +727,7 @@ export class ReviewIndexCoordinator {
           buildResult.termsCount ?? 0,
           buildResult.checklistCount ?? 0,
         ),
+        outcomes,
         {
           terminal: true,
           mutation: 'applied',
@@ -1061,7 +1067,7 @@ export class ReviewIndexCoordinator {
           ? text.validationWarnings(submitResult.validationWarnings)
           : ''
 
-      return toolSucceeded(
+      return vaultWriteOutcome(
         text.findingSubmitted(
           submitResult.canonicalItemId,
           status,
@@ -1070,6 +1076,7 @@ export class ReviewIndexCoordinator {
           submitResult.progress.processed,
           submitResult.progress.total,
         ),
+        outcomes,
         { terminal: true, mutation: 'applied' },
       )
     } catch (error) {
@@ -1137,7 +1144,7 @@ export class ReviewIndexCoordinator {
           applied > 0,
         )
       }
-      return toolSucceeded(text.auditApplied(outputPath), {
+      return vaultWriteOutcome(text.auditApplied(outputPath), outcomes, {
         terminal: true,
         mutation: 'applied',
       })
@@ -1194,10 +1201,11 @@ export class ReviewIndexCoordinator {
       const warning = reportResult.mismatches.length
         ? text.reportWarning(reportResult.mismatches)
         : ''
-      return toolSucceeded(text.reportApplied(outputPath, warning), {
-        terminal: true,
-        mutation: 'applied',
-      })
+      return vaultWriteOutcome(
+        text.reportApplied(outputPath, warning),
+        outcomes,
+        { terminal: true, mutation: 'applied' },
+      )
     } catch (error) {
       return this.terminalToolFailure(text.reviewError(error))
     }

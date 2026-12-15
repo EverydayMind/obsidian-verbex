@@ -8,6 +8,7 @@ import type { NativeProviderHost } from './NativeProviderHost'
 import {
   NATIVE_TOOL_PREFIX,
   type NativeProviderApproval,
+  isHostOnlyTool,
   nativeToolName,
 } from './protocol'
 import type { NativeTurnScope, ScopeCaptureStatus } from './turnScope'
@@ -36,6 +37,7 @@ export function exposureGateReasons(input: {
     for (const tool of status.descriptor?.tools ?? []) {
       const name = nativeToolName(status.providerId, tool.name)
       known.add(name)
+      if (isHostOnlyTool(tool)) continue
       if (matches.length > 1) {
         reasons.push({ name, reason: 'not_ready', detail: 'error' })
       } else if (status.state !== 'active') {

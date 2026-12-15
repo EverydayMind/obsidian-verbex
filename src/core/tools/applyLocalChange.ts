@@ -1,6 +1,9 @@
 import { processLocalChange } from '../../context/rejectedChangeNotes'
 import { summarizeOutcome } from '../../utils/changeOutcome'
-import { toolOutcomeFromChange } from '../llm/toolOutcome'
+import {
+  appendRecoveryRecordFact,
+  toolOutcomeFromChange,
+} from '../llm/toolOutcome'
 
 import type { ApplyLocalChangeInput } from './applyLocalChangeInput'
 import { appendChangeText } from './frontmatterRemovalFact'
@@ -26,7 +29,14 @@ export async function applyLocalChange(input: ApplyLocalChangeInput) {
   await input.outcomes.recordToolOutcome(input.runId, outcome, {
     openAppliedNotes: input.openAppliedNotes,
   })
-  const base = toolOutcomeFromChange(outcome, summarizeOutcome(outcome))
+  const base = toolOutcomeFromChange(
+    outcome,
+    summarizeOutcome(outcome),
+    false,
+    {
+      deferRecoveryFact: true,
+    },
+  )
   if (input.verificationWarning)
     base.displayText = `${input.verificationWarning}\n${base.displayText}`
   let finalized = input.finalize
@@ -41,7 +51,7 @@ export async function applyLocalChange(input: ApplyLocalChangeInput) {
     outcome,
     typeof observation === 'string' ? observation : observation?.text,
   )
-  return appendLocalChangeFacts(finalized, input.facts, {
+  const withFacts = await appendLocalChangeFacts(finalized, input.facts, {
     observation:
       typeof observation === 'object' ? observation.observation : undefined,
     status: outcome.status,
@@ -49,4 +59,5 @@ export async function applyLocalChange(input: ApplyLocalChangeInput) {
     conversationId: input.conversationId,
     signal: input.signal,
   })
+  return appendRecoveryRecordFact(withFacts, outcome.recoveryRecordFailed)
 }

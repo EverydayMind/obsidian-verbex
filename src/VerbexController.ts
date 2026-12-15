@@ -12,7 +12,10 @@ import {
 } from './agentRequestOnce'
 import { AgentRunCoordinator } from './AgentRunCoordinator'
 import { CatalogService } from './catalog/CatalogService'
-import { CheckpointManager } from './checkpoint/CheckpointManager'
+import {
+  CheckpointManager,
+  checkpointInput,
+} from './checkpoint/CheckpointManager'
 import { restoreLastChangeOutcome } from './checkpoint/restoreLastChangeOutcome'
 import { AgentContextPresenter } from './context/AgentContextPresenter'
 import { AgentContextRetrieval } from './context/AgentContextRetrieval'
@@ -72,7 +75,6 @@ import { RunLifecycle, StatusListener } from './runstate/RunLifecycle'
 import { RunStateRepository } from './runstate/RunStateRepository'
 import { ToolOutcomeRecorder } from './runstate/ToolOutcomeRecorder'
 import type { PluginRuntimeLifecycle } from './runtime/PluginRuntimeLifecycle'
-import { issueApplyPermit } from './security/promptInjectionBoundary'
 import { assertUserVaultPath } from './security/vaultPathPolicy'
 import { VerbexSettings } from './settings/schema/setting.types'
 import { StatusSnapshotService } from './status/StatusSnapshotService'
@@ -101,6 +103,7 @@ import { slugifyId } from './verbex/vault'
 import { AgentWriteVerifier } from './verification/AgentWriteVerifier'
 import { VaultChangeApplier } from './workflow/changeApplier'
 import { buildApproval, computeChangeBlocks } from './workflow/changeSet'
+import { applyAndRecord } from './workflow/recordAppliedChange'
 import { ChangeOutcome, StepExecutor } from './workflow/StepExecutor'
 import { WorkflowCoordinator } from './workflow/WorkflowCoordinator'
 export type { LargeOperationConfirmation } from './core/large-document/LargeDocumentCoordinator'
@@ -714,27 +717,28 @@ export class VerbexController {
       // If one appeared meanwhile (user or another agent), abort rather than
       // clobbering it.
       const applier = new VaultChangeApplier(this.app)
-      if ((await applier.readCurrent(change.path)) !== null) {
+      const checkCreateConflict = async (checkpointId?: string) => {
+        if ((await applier.readCurrent(change.path)) === null) return
         const outcome: ChangeOutcome = {
           change,
           status: 'conflict',
+          ...(checkpointId ? { checkpointId } : {}),
           reason: `Conflict: "${change.path}" already exists since the change was proposed; not overwriting.`,
         }
         await this.recordToolOutcome(input.runId, outcome)
         return outcome
       }
+      const early = await checkCreateConflict()
+      if (early) return early
 
       let checkpointId: string | undefined
       if (decision.requiresCheckpoint) {
         try {
-          const checkpoint = await this.checkpointManager.create(input.runId, [
-            {
-              op: change.op,
-              path: change.path,
-              originalPath: change.originalPath,
-              before: change.before,
-            },
-          ])
+          const checkpoint = await this.checkpointManager.create(
+            input.runId,
+            [checkpointInput(change)],
+            { trackApply: true },
+          )
           checkpointId = checkpoint.id
         } catch (error) {
           const outcome: ChangeOutcome = {
@@ -746,6 +750,10 @@ export class VerbexController {
           return outcome
         }
       }
+      if (checkpointId) {
+        const late = await checkCreateConflict(checkpointId)
+        if (late) return late
+      }
 
       const blocks = computeChangeBlocks(change)
       const approval = buildApproval(
@@ -754,30 +762,23 @@ export class VerbexController {
         [],
         'Apply target confirmed by user.',
       )
-      try {
-        const execution = await issueApplyPermit(change, input.runId)
-        await applier.apply(change, change.after ?? '', execution, {
-          runId: input.runId,
-          turnId: `apply-${change.id}`,
-        })
-      } catch (error) {
-        const outcome: ChangeOutcome = {
-          change,
-          status: 'apply_failed',
-          approval,
-          checkpointId,
-          error: error instanceof Error ? error.message : String(error),
-        }
-        await this.recordToolOutcome(input.runId, outcome)
-        return outcome
-      }
-
+      const appliedContent = change.after ?? ''
+      const result = await applyAndRecord(applier, this.checkpointManager, {
+        runId: input.runId,
+        checkpointId,
+        change,
+        content: appliedContent,
+      })
       const outcome: ChangeOutcome = {
         change,
-        status: 'applied',
         approval,
         checkpointId,
-        appliedContent: change.after ?? '',
+        ...(result.recoveryRecordFailed
+          ? { recoveryRecordFailed: result.recoveryRecordFailed }
+          : {}),
+        ...(result.ok
+          ? { status: 'applied', appliedContent }
+          : { status: result.status, error: result.error }),
       }
       await this.recordToolOutcome(input.runId, outcome)
       return outcome

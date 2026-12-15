@@ -26,7 +26,8 @@ export async function selectConnectorTools(
           ? 1
           : !policy.simple &&
               entry.tool.routeKeywords.some((keyword) =>
-                matchesRequestKeyword(policy.text, keyword),
+                // Ignore padding in imported JSON without changing the approved manifest.
+                matchesRequestKeyword(policy.text, keyword.trim()),
               )
             ? 2
             : 3

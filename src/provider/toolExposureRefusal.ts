@@ -8,7 +8,7 @@ import { L } from '../i18n/modelText'
 
 import { hiddenToolRefusal } from './interop/hostCapabilities/toolAvailabilityText'
 import { bridgeForRetiredTool, retiredToolFact } from './interop/knownBridges'
-import { nativeToolName } from './interop/protocol'
+import { isHostOnlyTool, nativeToolName } from './interop/protocol'
 import {
   retiredReplacementFact,
   retiredToolReplacement,
@@ -17,6 +17,7 @@ import type { ProviderRegistrySnapshot } from './providerTurnTypes'
 import type { ProviderRuntime } from './ToolProviderHub'
 
 export type ExposureRefusal =
+  | 'host_only'
   | 'unknown'
   | 'not_ready'
   | 'excluded'
@@ -50,11 +51,15 @@ export function classifyToolExposure(
           name in (snapshot.connectorIdentities ?? {}) ||
           name in (snapshot.mcpIdentities ?? {}))
     const statuses = registry?.native?.getStatuses()
-    const knownNative = statuses?.some((status) =>
-      status.descriptor?.tools.some(
-        (tool) => nativeToolName(status.providerId, tool.name) === name,
-      ),
-    )
+    let knownNative = false
+    for (const status of statuses ?? []) {
+      const tool = status.descriptor?.tools.find(
+        (item) => nativeToolName(status.providerId, item.name) === name,
+      )
+      if (!tool) continue
+      if (isHostOnlyTool(tool)) return 'host_only'
+      knownNative = true
+    }
     if (!builtin && !ready && knownNative)
       return snapshot ? 'not_ready' : 'undetermined'
     if (!builtin && !ready)
@@ -101,6 +106,11 @@ export function exposureRefusalMessage(
       : undefined
   if (replaced) return retiredReplacementFact(name, replaced)
   switch (reason) {
+    case 'host_only':
+      return L({
+        ko: `${name} 도구는 호스트 전용이므로 실행하지 않았습니다.`,
+        en: `Tool ${name} was not executed because it is reserved for the host.`,
+      })
     case 'unknown':
       return L({
         ko: `${name} 도구는 등록되지 않아 실행하지 않았습니다.`,

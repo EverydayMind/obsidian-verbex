@@ -66,6 +66,7 @@ export function publicToolOutcome(outcome: AgentToolOutcome): AgentToolOutcome {
     mutation: outcome.mutation,
     mutationScope: outcome.mutationScope,
     mutationKey: outcome.mutationKey,
+    ...(outcome.recoveryRecordFailed ? { recoveryRecordFailed: true } : {}),
     retry: { allowed: outcome.retry?.allowed ?? false },
     displayText: `${PRIVATE_TOOL_TEXT()} (${outcome.status}, ${outcome.mutation})`,
   }

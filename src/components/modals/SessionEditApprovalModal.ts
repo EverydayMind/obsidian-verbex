@@ -4,6 +4,8 @@ import { t } from '../../i18n'
 import { pluginLabelWithId } from '../../provider/interop/pluginDisplayName'
 import type { SessionApprovalRequest } from '../../provider/interop/sessionExecution'
 
+import { PlanReviewModal } from './PlanReviewModal'
+
 type Decision = 'allow' | 'reject'
 
 class SessionEditApprovalModal extends Modal {
@@ -84,9 +86,20 @@ export function requestSessionEditApproval(
   app: App,
   request: SessionApprovalRequest,
   signal?: AbortSignal,
+  batch?: string,
 ): Promise<Decision> {
   if (signal?.aborted) return Promise.resolve('reject')
   return new Promise((resolve) =>
-    new SessionEditApprovalModal(app, request, resolve, signal).open(),
+    (request.plan
+      ? new PlanReviewModal(
+          app,
+          request.path,
+          request.plan,
+          resolve,
+          signal,
+          batch,
+        )
+      : new SessionEditApprovalModal(app, request, resolve, signal)
+    ).open(),
   )
 }

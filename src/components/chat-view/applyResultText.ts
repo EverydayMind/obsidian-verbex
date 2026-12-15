@@ -7,8 +7,11 @@ export function applyResultText(outcome: ChangeOutcome): string {
       ? 'ui.Chat.appliedResult'
       : 'ui.Chat.notAppliedResult'
   const reason = outcome.reason ?? outcome.error ?? ''
-  return t(key, {
+  const text = t(key, {
     p0: outcome.change.path,
     p1: reason ? ` (${reason})` : '',
   })
+  return outcome.recoveryRecordFailed
+    ? `${text}\n${t('ui.Chat.recoveryRecordFailed')}`
+    : text
 }

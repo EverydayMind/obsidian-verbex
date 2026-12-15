@@ -8,7 +8,12 @@ import {
 import type { ConfigFolders } from '../security/vaultPathPolicy'
 import type { CheckpointRecord } from '../verbex/types'
 
+import { changedAfterApply } from './changedAfterApply'
 import type { CheckpointManager } from './CheckpointManager'
+import {
+  type TextRestoreMode,
+  textRestoreEntries,
+} from './classifyCheckpointEntries'
 
 export type TextRollbackApproval = {
   runId: string
@@ -34,8 +39,7 @@ export class TextRollbackSkipped extends Error {
   }
 }
 
-/** Legacy text checkpoints have no after hash. Consent covers the observed disk
- * state, not a claim that those bytes still belong to the agent. */
+/** Consent covers the observed disk state, including legacy entries without hashes. */
 export async function restoreTextWithApproval(
   app: App,
   manager: CheckpointManager,
@@ -43,38 +47,33 @@ export async function restoreTextWithApproval(
   locked: (path: string) => boolean,
   approve: ApproveTextRollback,
   folders?: ConfigFolders,
-  appliedOnly = false,
+  mode: TextRestoreMode = 'full',
   signal?: AbortSignal,
 ): Promise<void> {
   const targets = new Map<string, string | null>()
-  const entries = appliedOnly
-    ? record.entries.filter((entry) => entry.afterHash !== undefined)
-    : record.entries
+  const entries = textRestoreEntries(record, mode)
+  if (!entries.length) return
+  const checkedPath = (value: string) => {
+    const path = assertUserVaultPath(app, value)
+    const lower = path.toLowerCase()
+    if (
+      (lower === '.verbex' || lower.startsWith('.verbex/')) &&
+      !isAllowedHiddenRollbackPath(app, path, folders)
+    )
+      throw new Error('Internal checkpoint path denied.')
+    return path
+  }
   for (const entry of entries) {
     if (
       entry.snapshotRef !== null &&
       (!/^files\/\d+\.snap$/.test(entry.snapshotRef) || !entry.beforeHash)
     )
       throw new Error('Invalid text rollback snapshot.')
-    const path = assertUserVaultPath(app, entry.path)
-    if (
-      (path.toLowerCase() === '.verbex' ||
-        path.toLowerCase().startsWith('.verbex/')) &&
-      !isAllowedHiddenRollbackPath(app, path, folders)
-    )
-      throw new Error('Internal checkpoint path denied.')
-    targets.set(path, null)
+    targets.set(checkedPath(entry.path), null)
   }
   for (const entry of entries) {
-    const path = assertUserVaultPath(app, entry.originalPath ?? entry.path)
-    if (
-      (path.toLowerCase() === '.verbex' ||
-        path.toLowerCase().startsWith('.verbex/')) &&
-      !isAllowedHiddenRollbackPath(app, path, folders)
-    )
-      throw new Error('Internal checkpoint path denied.')
-    if (entry.snapshotRef === null) continue
-    targets.set(path, entry.beforeHash)
+    const path = checkedPath(entry.originalPath ?? entry.path)
+    if (entry.snapshotRef !== null) targets.set(path, entry.beforeHash)
   }
   const ensureUnlocked = () => {
     signal?.throwIfAborted()
@@ -92,14 +91,12 @@ export async function restoreTextWithApproval(
       const paths: TextRollbackApproval['paths'] = []
       for (const [path, restoreHash] of targets) {
         const currentHash = await diskHash(app, path)
-        const entry = entries.find((item) => item.path === path)
+        const changed = changedAfterApply(entries, path, currentHash)
         paths.push({
           path,
           restoreHash,
           currentHash,
-          ...(entry?.afterHash !== undefined
-            ? { changedAfterApply: currentHash !== entry.afterHash }
-            : {}),
+          ...(changed !== undefined ? { changedAfterApply: changed } : {}),
         })
       }
       ensureUnlocked()
@@ -118,11 +115,11 @@ export async function restoreTextWithApproval(
           throw new TextRollbackSkipped('changed-during-approval')
       ensureUnlocked()
     },
-    appliedOnly,
+    mode,
     signal,
   )
   for (const [path, expected] of targets)
     if ((await diskHash(app, path)) !== expected)
       throw new Error(`Rollback readback mismatch: ${path}`)
-  await manager.markRestored(record)
+  await manager.markRestored(record, mode)
 }

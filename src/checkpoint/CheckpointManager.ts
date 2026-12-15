@@ -2,12 +2,24 @@ import { App, normalizePath } from 'obsidian'
 
 import { VERBEX_DIR } from '../constants'
 import { sha256Hex } from '../utils/hash'
+import { uuidv4 } from '../utils/uuid'
 import {
   CheckpointEntry,
   CheckpointRecord,
   FileChangeOp,
 } from '../verbex/types'
 import { ensureVaultDir, nowIso } from '../verbex/vault'
+
+import {
+  type TextRestoreMode,
+  classifyCheckpointEntries,
+  textRestoreEntries,
+} from './classifyCheckpointEntries'
+import { type ApplyExpectation, observeEntry } from './observedApply'
+import {
+  readTextCheckpointManifest,
+  writeTextCheckpointManifest,
+} from './textCheckpointManifest'
 
 /**
  * Snapshots vault files before they are mutated so a run can be rolled back
@@ -30,6 +42,15 @@ export type CheckpointInput = {
   before: string | null
 }
 
+export function checkpointInput({
+  op,
+  path,
+  originalPath,
+  before,
+}: CheckpointInput): CheckpointInput {
+  return { op, path, originalPath, before }
+}
+
 export type RetentionPolicy = {
   maxAgeDays: number
   maxBytes: number
@@ -41,8 +62,29 @@ export const DEFAULT_RETENTION: RetentionPolicy = {
 }
 
 type Hasher = (text: string) => Promise<string>
+type CreateOptions = { trackApply: true; composite?: true; batchId?: string }
+export type CheckpointTarget = string | number
+
+function findEntry(
+  record: CheckpointRecord,
+  candidates: CheckpointEntry[],
+  target: CheckpointTarget,
+) {
+  const entry =
+    typeof target === 'number'
+      ? candidates.find((item) => item === record.entries[target])
+      : candidates.find((item) => item.path === target)
+  if (!entry)
+    throw new Error(
+      `Checkpoint entry ${target} is not in the expected apply state`,
+    )
+  return entry
+}
 
 export class CheckpointManager {
+  private readonly updates = new Map<string, Promise<void>>()
+  private lastCreatedAt = -Infinity
+
   constructor(
     private app: App,
     private hasher: Hasher = sha256Hex,
@@ -60,6 +102,12 @@ export class CheckpointManager {
     return `${this.runDir(runId)}/${checkpointId}`
   }
 
+  private manifestPath(runId: string, checkpointId: string): string {
+    return normalizePath(
+      `${this.checkpointDir(runId, checkpointId)}/manifest.json`,
+    )
+  }
+
   /**
    * Snapshot the pre-change state of every file in `inputs`. Returns the
    * persisted record; throws (so the caller aborts the write) on any failure.
@@ -68,9 +116,10 @@ export class CheckpointManager {
     runId: string,
     inputs: CheckpointInput[],
     /** Optional batch identifier. Set by processBatch to group batch checkpoints. */
-    batchId?: string,
+    options?: string | CreateOptions,
   ): Promise<CheckpointRecord> {
-    const checkpointId = `cp-${nowIso().replace(/[:.]/g, '-')}`
+    const suffix = uuidv4().slice(0, 12)
+    const checkpointId = `cp-${nowIso().replace(/[:.]/g, '-')}-${suffix}`
     const dir = this.checkpointDir(runId, checkpointId)
     await ensureVaultDir(this.app, `${dir}/files`)
 
@@ -106,16 +155,23 @@ export class CheckpointManager {
       })
     }
 
+    const tracking = typeof options === 'object' && options.trackApply
+    const batchId = typeof options === 'string' ? options : options?.batchId
+    this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
     const record: CheckpointRecord = {
       id: checkpointId,
       runId,
-      createdAt: nowIso(),
+      createdAt: new Date(this.lastCreatedAt).toISOString(),
       entries,
       sizeBytes,
       ...(batchId !== undefined ? { batchId } : {}),
+      ...(tracking ? { applyTracking: 1 } : {}),
+      ...(tracking && options.composite ? { composite: true } : {}),
     }
+    // First manifest: nothing older to protect, so write it in place. A torn
+    // write fails JSON parsing and reads as "no checkpoint", never a stray .next.
     await this.app.vault.adapter.write(
-      normalizePath(`${dir}/manifest.json`),
+      this.manifestPath(runId, checkpointId),
       JSON.stringify(record, null, 2),
     )
     return record
@@ -142,7 +198,7 @@ export class CheckpointManager {
     runId: string,
     checkpointId: string,
     beforeApply?: (record: CheckpointRecord) => Promise<void>,
-    appliedOnly = false,
+    mode: TextRestoreMode = 'full',
     signal?: AbortSignal,
   ): Promise<void> {
     const record = await this.read(runId, checkpointId)
@@ -150,9 +206,7 @@ export class CheckpointManager {
       throw new Error(`Checkpoint ${checkpointId} not found for run ${runId}`)
     }
     const dir = this.checkpointDir(runId, checkpointId)
-    const entries = appliedOnly
-      ? record.entries.filter((entry) => entry.afterHash !== undefined)
-      : record.entries
+    const entries = textRestoreEntries(record, mode)
 
     // Pre-flight: load and validate every snapshot up front. Any failure here
     // throws before the vault is mutated, so restore is all-or-nothing.
@@ -222,51 +276,119 @@ export class CheckpointManager {
     }
   }
 
-  async markRestored(record: CheckpointRecord): Promise<void> {
-    await this.app.vault.adapter.write(
-      normalizePath(
-        `${this.checkpointDir(record.runId, record.id)}/manifest.json`,
-      ),
-      JSON.stringify({ ...record, restoredAt: nowIso() }, null, 2),
-    )
+  async markRestored(
+    record: CheckpointRecord,
+    mode: TextRestoreMode = 'full',
+  ): Promise<void> {
+    await this.update(record.runId, record.id, (current) => {
+      if (JSON.stringify(current) !== JSON.stringify(record))
+        throw new Error('Checkpoint changed during rollback.')
+      const classified = classifyCheckpointEntries(current)
+      const restoredAt = nowIso()
+      if (classified.kind === 'tracked' && classified.unconfirmed.length) {
+        for (const entry of textRestoreEntries(current, mode))
+          entry.restoredAt = restoredAt
+      } else current.restoredAt = restoredAt
+    })
   }
 
-  /** Record only successfully applied entries; recording failure must not undo an apply. */
+  async markApplyStarted(
+    runId: string,
+    checkpointId: string,
+    targets: readonly CheckpointTarget[],
+  ) {
+    await this.update(runId, checkpointId, (record) => {
+      const startedAt = nowIso()
+      for (const target of targets) {
+        const entries = classifyCheckpointEntries(record)
+        findEntry(
+          record,
+          entries.kind === 'tracked' ? entries.unapplied : [],
+          target,
+        ).applyStartedAt = startedAt
+      }
+    })
+  }
+
   async recordApplied(
     runId: string,
     checkpointId: string,
-    path: string,
+    target: CheckpointTarget,
     afterHash: string | null,
   ): Promise<void> {
-    const record = await this.read(runId, checkpointId)
-    if (!record) throw new Error(`Checkpoint ${checkpointId} not found`)
-    const entry = record.entries.find((item) => item.path === path)
-    if (!entry) throw new Error(`Checkpoint entry ${path} not found`)
-    entry.afterHash = afterHash
-    record.appliedAt = nowIso()
-    await this.app.vault.adapter.write(
-      normalizePath(`${this.checkpointDir(runId, checkpointId)}/manifest.json`),
-      JSON.stringify(record, null, 2),
-    )
+    await this.update(runId, checkpointId, (record) => {
+      const classified = classifyCheckpointEntries(record)
+      const entries =
+        classified.kind === 'tracked'
+          ? classified.unconfirmed
+          : classified.entries
+      findEntry(record, entries, target).afterHash = afterHash
+      record.appliedAt = nowIso()
+    })
+  }
+
+  async recordObservedApply(
+    runId: string,
+    checkpointId: string,
+    targets: readonly CheckpointTarget[],
+    readCurrent: (path: string) => Promise<string | null>,
+    /** One expectation per target; see {@link observeEntry}. */
+    expected: readonly ApplyExpectation[],
+    /** True when the apply itself finished without throwing. */
+    succeeded = false,
+  ): Promise<void> {
+    await this.update(runId, checkpointId, async (record) => {
+      const classified = classifyCheckpointEntries(record)
+      const entries =
+        classified.kind === 'tracked' ? classified.unconfirmed : []
+      for (const [index, target] of targets.entries()) {
+        const entry = findEntry(record, entries, target)
+        const verdict = await observeEntry(
+          entry,
+          expected[index],
+          succeeded,
+          readCurrent,
+          this.hasher,
+        )
+        if (verdict === 'unapplied') delete entry.applyStartedAt
+        else if (verdict !== 'unconfirmed') entry.afterHash = verdict.afterHash
+      }
+    })
+  }
+
+  private async update(
+    runId: string,
+    checkpointId: string,
+    mutate: (record: CheckpointRecord) => void | Promise<void>,
+  ): Promise<void> {
+    const path = this.manifestPath(runId, checkpointId)
+    const adapter = this.app.vault.adapter
+    const next = (this.updates.get(path) ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(async () => {
+        const manifest = await readTextCheckpointManifest(adapter, path)
+        if (!manifest) throw new Error(`Checkpoint ${checkpointId} not found`)
+        const { record, fromNext } = manifest
+        await mutate(record)
+        await writeTextCheckpointManifest(adapter, path, record, fromNext)
+      })
+    this.updates.set(path, next)
+    try {
+      await next
+    } finally {
+      if (this.updates.get(path) === next) this.updates.delete(path)
+    }
   }
 
   async read(
     runId: string,
     checkpointId: string,
   ): Promise<CheckpointRecord | null> {
-    const path = normalizePath(
-      `${this.checkpointDir(runId, checkpointId)}/manifest.json`,
+    const manifest = await readTextCheckpointManifest(
+      this.app.vault.adapter,
+      this.manifestPath(runId, checkpointId),
     )
-    if (!(await this.app.vault.adapter.exists(path))) {
-      return null
-    }
-    try {
-      return JSON.parse(
-        await this.app.vault.adapter.read(path),
-      ) as CheckpointRecord
-    } catch {
-      return null
-    }
+    return manifest?.record ?? null
   }
 
   /** All checkpoint records (optionally for one run), newest first. */
