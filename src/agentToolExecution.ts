@@ -8,7 +8,6 @@ import { RejectedChangeNotes } from './context/rejectedChangeNotes'
 import { RepeatedToolCalls } from './context/repeatedToolCalls'
 import {
   UserRejectedCalls,
-  blockedUserRejectedCall,
   hasDuplicateCalls,
 } from './context/userRejectedCall'
 import type { AgentLoopDeps, AgentToolOutcome } from './core/llm/agentLoop'
@@ -107,7 +106,7 @@ export function createAgentToolExecution(ctx: Context): Required<
     if (call.name === REQUEST_TOOLS)
       return record(call, await executeRequestTools(ctx, call.arguments))
     if (rejectedCalls.blocked(call))
-      return record(call, blockedUserRejectedCall())
+      return record(call, rejectedCalls.outcome(call))
     const outcome = await tracker.execute(
       call,
       () =>
@@ -286,7 +285,7 @@ export function createAgentToolExecution(ctx: Context): Required<
         const outcome = outcomes[outcomeIndex++]
         const base = toolOutcomeFromChange(outcome, summarizeOutcome(outcome))
         if (item.verificationFailure)
-          base.displayText = `${ports.tools.formatVerificationWarning(item.verificationFailure)}\n${base.displayText}`
+          base.displayText = `${base.displayText}\n${ports.tools.formatVerificationWarning(item.verificationFailure)}`
         return base
       })
       const observed: AgentToolOutcome[] = []

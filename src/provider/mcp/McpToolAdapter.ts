@@ -16,6 +16,8 @@ import { L } from '../../i18n/modelText'
 import { ToolCallResponseStatus } from '../../types/tool-call.types'
 import type { ProviderExecutionContext } from '../providerTurnTypes'
 
+import { mcpArgumentPrecheck } from './mcpArgumentPrecheck'
+
 export type McpApprovalRequest = {
   mode: 'call' | 'automatic'
   entry: McpAgentEntry
@@ -93,10 +95,12 @@ export class McpToolAdapter {
     const active = this.active.get(runId) ?? new Set<AbortController>()
     active.add(controller)
     this.active.set(runId, active)
+    let dispatched = false
     const paused = (): AgentToolOutcome => ({
       status: 'paused',
       terminal: true,
-      mutation: 'none',
+      mutation: dispatched ? 'unknown' : 'none',
+      ...(!dispatched ? { mutationScope: 'none' as const } : {}),
       displayText: L({
         ko: 'MCP 호출을 중단했습니다. 이미 시작된 외부 작업은 완료됐을 수 있으므로 재실행 전에 결과를 확인하세요.',
         en: 'The MCP call was stopped. External work that already started may have completed; check the result before running it again.',
@@ -117,6 +121,7 @@ export class McpToolAdapter {
             ko: 'MCP 인자는 객체여야 하며 64 KiB 이하여야 합니다.',
             en: 'MCP arguments must be an object no larger than 64 KiB.',
           }),
+          { mutationScope: 'none' },
         )
       const args = freezeMcpValue(JSON.parse(serialized)) as Record<
         string,
@@ -133,6 +138,7 @@ export class McpToolAdapter {
             ko: 'MCP 도구가 이번 턴 snapshot에 없습니다. 다시 요청하세요.',
             en: "The MCP tool is not in this turn's snapshot. Submit the request again.",
           }),
+          { mutationScope: 'none' },
         )
       const manager = await this.getManager()
       if (controller.signal.aborted) return paused()
@@ -143,7 +149,15 @@ export class McpToolAdapter {
             ko: 'MCP 서버·연결·스키마가 바뀌었습니다. 다시 요청하세요.',
             en: 'The MCP server, connection, or schema changed. Submit the request again.',
           }),
+          { mutationScope: 'none' },
         )
+      const problem = mcpArgumentPrecheck(entry.tool.inputSchema, args)
+      if (problem)
+        return toolFailed(problem, {
+          terminal: false,
+          mutationScope: 'none',
+          retry: { allowed: true },
+        })
       const automatic = manager.automaticApprovalMatches(name, entry.identity)
       if (!automatic) {
         const decision = await this.approve(
@@ -167,6 +181,7 @@ export class McpToolAdapter {
               ko: '승인 대기 중 MCP 대상이 바뀌어 실행하지 않았습니다.',
               en: 'The MCP target changed while approval was pending; the call was not executed.',
             }),
+            { mutationScope: 'none' },
           )
         if (decision === 'automatic')
           await this.saveAutomatic(name, entry.identity)
@@ -178,6 +193,7 @@ export class McpToolAdapter {
             ko: 'MCP 대상이 바뀌어 실행하지 않았습니다.',
             en: 'The MCP target changed; the call was not executed.',
           }),
+          { mutationScope: 'none' },
         )
       const authorization = await manager.issueToolPermit({
         name,
@@ -194,7 +210,10 @@ export class McpToolAdapter {
             ko: 'MCP permit의 대상이 이번 턴과 다릅니다.',
             en: 'The MCP permit target does not match this turn.',
           }),
+          { mutationScope: 'none' },
         )
+      if (controller.signal.aborted) return paused()
+      dispatched = true
       const result = await manager.callTool({
         name,
         args,

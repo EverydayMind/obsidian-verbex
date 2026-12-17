@@ -1,15 +1,14 @@
 import type { ToolArgs, ToolResult } from '../tools/localToolCommon'
 
-import { calculate } from './calculate'
+import { calculateBatch } from './calculateBatch'
 import { expressionError } from './calculationArgumentText'
 
 export function calculateTool(args: ToolArgs): ToolResult {
   if (
     Object.keys(args).some((key) => key !== 'expression') ||
     typeof args.expression !== 'string' ||
-    !args.expression.trim() ||
-    args.expression.length > 500
+    !args.expression.trim()
   )
     throw new Error(expressionError())
-  return { kind: 'read', text: calculate(args.expression) }
+  return { kind: 'read', text: calculateBatch(args.expression) }
 }

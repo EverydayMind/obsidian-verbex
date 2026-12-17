@@ -29,6 +29,7 @@ import {
   reportsMutationFailure,
 } from './agentLoopEvidence'
 import {
+  REQUIRED_ANY_TOOL_CALL_NOTICE,
   REQUIRED_TOOL_CALL_NOTICE,
   invalidDirectedCallNotice,
 } from './agentLoopNotices'
@@ -39,16 +40,16 @@ import {
   mergeDirectedArguments,
   recordUnexecutedCalls,
   seedChatStepResult,
-  withInvalidArgsFact,
 } from './agentProtocol'
-import { executeHumanSeedCalls, sequential } from './agentSeedCalls'
 import type { AnswerSyntaxAudit } from './answerSyntaxCheck'
 import { ChatStepResult } from './chatStep'
 import type {
   CoverageFinalNoticeAudit,
   CoverageFinalNoticeRoute,
 } from './coverageFinalNotice'
+import { executePreparedCalls } from './executeValidatedCalls'
 import { createFinalAnswerSession } from './finalAnswerSession'
+import { invalidToolArguments } from './invalidToolArguments'
 import {
   type MutationLogEntry,
   laterAppliedMutationCount,
@@ -68,9 +69,6 @@ import {
 import {
   type ResponseCallPlanCounts,
   type ToolEffectSource,
-  planResponseCalls,
-  responseCallPlanCounts,
-  runPlannedCalls,
 } from './responseCallPlan'
 import { publicAgentMessages } from './responsesReplay'
 import {
@@ -78,6 +76,7 @@ import {
   recordMutationResult,
   vaultMutated,
 } from './toolOutcome'
+import { stopsToolSequence } from './toolSequence'
 
 /**
  * Agentic tool-calling loop (PRD §13). The model is given the Local Tool set
@@ -271,7 +270,7 @@ export type AgentLoopResult = {
   }
 }
 
-const DEFAULT_MAX_ITERATIONS = 16
+export const DEFAULT_MAX_ITERATIONS = 16
 
 /** IDs from the latest assistant tool-call batch. Older reads may be evicted,
  * but this batch must survive the next completion. */
@@ -494,6 +493,9 @@ async function runAgentLoopInternal(
     const toolCalls = result.toolCalls.map((call) =>
       toToolCallRequest(call, `${fallbackPrefix}call_${fallbackToolCallSeq++}`),
     )
+    const invalidArguments = new Map(
+      toolCalls.map((call) => [call, invalidToolArguments(call.arguments)]),
+    )
     messages.push(assistantProtocolMessage(result, toolCalls))
     const incomplete = incompleteAgentResult(
       result,
@@ -524,7 +526,9 @@ async function runAgentLoopInternal(
       nextCompletionDirective = directive
       messages.push({
         role: 'user',
-        content: REQUIRED_TOOL_CALL_NOTICE(),
+        content: directive.selectedToolName
+          ? REQUIRED_TOOL_CALL_NOTICE()
+          : REQUIRED_ANY_TOOL_CALL_NOTICE(),
       })
       continue
     }
@@ -681,31 +685,26 @@ async function runAgentLoopInternal(
       })
     })
 
-    const runCalls = (calls: ToolCallRequest[]) =>
-      seed?.length
-        ? executeHumanSeedCalls(calls, deps)
-        : calls.length > 1 && deps.executeToolBatch
-          ? deps.executeToolBatch(calls)
-          : sequential(calls, deps.executeTool)
-    const callPlan = seed?.length
-      ? undefined
-      : planResponseCalls(toolCalls, deps.toolEffect)
-    if (callPlan) {
-      const counts = responseCallPlanCounts(callPlan)
-      if (counts.notExecuted) deps.onResponseCallPlanAudit?.(counts)
-    }
-    let results = callPlan
-      ? await runPlannedCalls(toolCalls, callPlan, deps.toolEffect, runCalls)
-      : await runCalls(toolCalls)
-
-    if (deps.prepareToolResults)
-      results = await deps.prepareToolResults(results)
+    const results = await executePreparedCalls(
+      toolCalls,
+      invalidArguments,
+      Object.keys(directive?.requiredArguments ?? {}).length > 0,
+      Boolean(seed?.length),
+      deps,
+    )
 
     let repeatedVerificationFailure: string | null = null
     let pausedToolResult: string | null = null
     toolCalls.forEach((call, callIndex) => {
       const executionResult = results[callIndex] ?? missingToolExecutionResult()
+      if (deps.isPrivateTool?.(call.name))
+        executionResult.privateTranscript = true
       if (executionResult.notExecuted) {
+        if (
+          executionResult.notExecuted === 'after_pause' &&
+          pausedToolResult === null
+        )
+          pausedToolResult = publicToolOutcome(executionResult).displayText
         // The harness skipped this call: it is shown and answered by id, but
         // never counted as executed, failed, verified or evidence.
         deps.onToolOutcome?.(executionResult)
@@ -714,8 +713,6 @@ async function runAgentLoopInternal(
         messages.push(toolResultMessage(call, executionResult))
         return
       }
-      if (deps.isPrivateTool?.(call.name))
-        executionResult.privateTranscript = true
       finalAnswer.recordOutcome(executionResult)
       deps.onToolOutcome?.(publicToolOutcome(executionResult))
       const toolResult = executionResult.displayText
@@ -748,7 +745,10 @@ async function runAgentLoopInternal(
       )
         recordEvidenceProgress(evidenceProgress, call, toolResult)
       const mutationStatus = mutationResultStatus(executionResult)
-      if (executionResult.status === 'paused') {
+      if (
+        pausedToolResult === null &&
+        stopsToolSequence(call, executionResult)
+      ) {
         pausedToolResult = publicToolOutcome(executionResult).displayText
       }
       recordMutationResult(
@@ -780,9 +780,7 @@ async function runAgentLoopInternal(
             : {}),
         })
       publishToolResult(deps.onToolResult, call, executionResult)
-      messages.push(
-        toolResultMessage(call, withInvalidArgsFact(call, executionResult)),
-      )
+      messages.push(toolResultMessage(call, executionResult))
       const followUpDirective = deps.nextDirectiveAfterToolResult?.(
         call,
         toolResult,
@@ -807,7 +805,7 @@ async function runAgentLoopInternal(
         }
       }
     })
-    if (pausedToolResult) {
+    if (pausedToolResult !== null) {
       return {
         messages,
         finalText: pausedToolResult,

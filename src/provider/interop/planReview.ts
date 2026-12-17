@@ -165,7 +165,9 @@ export function planReview(
     }
     store.set(k, entry)
   }
-  async function request() {
+  let validated: Entry | undefined
+  let validatedSnapshot: string | undefined
+  function validate() {
     if (!applying) return
     // A malformed apply neither opens the approval window nor spends the plan
     // record: the provider rejects its shape first, refuses an apply without
@@ -253,6 +255,40 @@ export function planReview(
       (_, i) => !entry.tokens[i]?.some((t) => current.has(t)),
     )
     if (stale >= 0) return refuse('observation_stale', { page: stale + 1 })
+    validated = entry
+    validatedSnapshot = JSON.stringify(entry)
+  }
+  async function request() {
+    const prior = validated
+    const priorSnapshot = validatedSnapshot
+    const failure = validate()
+    if (failure) return failure
+    if (!applying || !validated) return
+    if (prior && (prior !== validated || priorSnapshot !== validatedSnapshot))
+      return toolFailed(planFailure('approval_binding_changed'), {
+        terminal: false,
+        retry: { allowed: false },
+        mutationScope: 'provider_session',
+        mutationKey,
+      })
+    const entry = validated
+    const first = entry.pages[0]
+    const refuse = (...args: Parameters<typeof planFailure>) =>
+      toolFailed(planFailure(...args), {
+        terminal: false,
+        retry: { allowed: false },
+        mutationScope: 'provider_session',
+        mutationKey,
+      })
+    const operations = assemble(entry.pages)
+    if (!operations) return refuse('plan_malformed')
+    const invalid = (message: string) =>
+      toolFailed(message, {
+        terminal: false,
+        retry: { allowed: false },
+        mutationScope: 'provider_session',
+        mutationKey,
+      })
     store.delete(index)
     const pictures = new Map<string, LocalPicture>()
     for (const o of operations)
@@ -286,7 +322,7 @@ export function planReview(
     if (problem) return invalid(problem)
     if (decision !== 'allow')
       return toolRejected(wording.rejected(wording.userRejected(grant.path)), {
-        ...(decision === 'reject' && !call.ctx.signal?.aborted
+        ...(decision === 'reject' && !call.ctx.signal?.aborted && call.current()
           ? { userRejected: true as const }
           : {}),
         mutationScope: 'provider_session',
@@ -355,5 +391,5 @@ export function planReview(
       },
     }
   }
-  return { collect, request, valid, proof }
+  return { collect, validate, request, valid, proof }
 }

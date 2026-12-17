@@ -10,16 +10,18 @@ import type {
 } from '../tools/localToolCommon'
 
 import { noteMinuteTie } from './minuteTie'
-import { matches, queryNotes, values } from './noteQuery'
+import { matches, queryNotes } from './noteQuery'
 import type { Note } from './noteQuery'
 import { parseNoteArgs } from './noteQueryArgs'
 import { formatNoteQueryGroups } from './noteQueryCrossGroup'
 import { displayFields, missingFieldFacts, tieFact } from './noteQueryFacts'
+import { fallbackNotes } from './noteQueryFrontmatterFallback'
+import { numericText } from './noteQueryNumericText'
+import { rowValue } from './noteQueryRowValue'
+import { sortFact } from './noteQuerySortFact'
 import * as modelText from './noteQueryToolsText'
 import { taskResult } from './taskQueryResult'
 
-const cut = (s: string, max: number) =>
-  s.length > max ? `${s.slice(0, max - 1)}…` : s
 const abort = (ctx: ToolExecutionContext) => {
   if (ctx.signal?.aborted) throw new Error(modelText.aborted())
 }
@@ -54,6 +56,8 @@ export async function executeNoteQuery(
       if (!cache) unindexed++
       return {
         path: f.path,
+        indexed: !!cache,
+        frontmatterKnown: cache ? true : undefined,
         stat: f.stat,
         frontmatter: cache?.frontmatter ?? {},
         tags: cache
@@ -64,6 +68,9 @@ export async function executeNoteQuery(
         read: () => ctx.app.vault.cachedRead(f),
       }
     })
+    const fallback = await fallbackNotes(notes, q, tasks, over, () =>
+      abort(ctx),
+    )
     const warnings = missingFieldFacts(notes, q, tasks)
     const pre = notes.filter((n) =>
       q.where
@@ -125,12 +132,14 @@ export async function executeNoteQuery(
     }
     const result = queryNotes(candidates, q)
     let text = modelText.scope(
-      unindexed ? modelText.unindexed(unindexed) : '',
+      fallback.header,
       q.folder ?? modelText.all(),
       files.length,
       result.notes.length,
     )
     if (warnings.length) text = `${warnings.join('\n')}\n${text}`
+    if (q.numeric_field)
+      text += `\n${numericText(result.notes, q.numeric_field)}`
     if (q.text) text += modelText.occurrences(q.text, result.textTotal)
     if (
       [...q.where.map((c) => c.field), q.sort_by, ...q.fields].some((f) =>
@@ -146,6 +155,7 @@ export async function executeNoteQuery(
     )
     const groupPartial = grouped.partial
     text += grouped.text
+    text += sortFact(result.notes, q.sort_by)
     if (result.notes.length)
       text += modelText.page(
         q.offset + 1,
@@ -156,12 +166,9 @@ export async function executeNoteQuery(
     let returned = 0
     for (const n of result.notes.slice(q.offset, q.offset + q.limit)) {
       const line = `\n${n.path}${displayFields(q)
-        .map(
-          (f) =>
-            `\t${f}=${cut(values(n, f)[0]?.text ?? modelText.noValue(), 120)}`,
-        )
+        .map((f) => `\t${f}=${rowValue(n, f)}`)
         .join('')}`
-      if (text.length + line.length > 11700) break
+      if (returned && text.length + line.length > 11700) break
       text += line
       returned++
     }
@@ -181,7 +188,7 @@ export async function executeNoteQuery(
         returned,
         ...(next !== undefined ? { nextOffset: next } : {}),
         completeness:
-          unindexed || groupPartial || next !== undefined
+          fallback.incomplete || groupPartial || next !== undefined
             ? 'partial'
             : 'complete',
       },

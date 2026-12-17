@@ -110,7 +110,14 @@ export function readToolResult(
         : undefined,
     documentRead: progress?.fact,
     readProgressInvalid: progress?.invalid,
-    text: truncated ? truncatedResult(full, limit) : full,
+    text: truncated
+      ? truncatedResult(
+          full,
+          limit,
+          tool.name === 'plan_edits' || tool.name === 'plan_edits_at',
+          progress?.invalid ? undefined : progress?.fact?.page,
+        )
+      : full,
     isError: result.isError,
     retryable: isRecord(error) && error.retryable === true,
     truncated,

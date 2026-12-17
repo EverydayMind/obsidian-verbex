@@ -1,3 +1,4 @@
+import { suggestion } from '../../core/tools/argumentSuggestion'
 import { L } from '../../i18n/modelText'
 
 import type { JsonObject, JsonValue } from './protocol'
@@ -100,7 +101,8 @@ const same = (left: JsonValue, right: JsonValue): boolean =>
 
 // A refused call names what would have been accepted, so the model can fix the argument instead of guessing again.
 const MAX_LISTED = 40
-function listed(values: string[]) {
+/** The allowed field names once per object, or nothing when the list is too long. */
+export function listed(values: string[]) {
   if (!values.length || values.length > MAX_LISTED) return ''
   const list = ` (allowed: ${values.join(', ')})`
   return list.length <= 800 ? list : ''
@@ -110,83 +112,109 @@ function listed(values: string[]) {
  * Validates arguments with no coercion, defaults or unknown-key removal.
  * Returns the first problem, or undefined when the value conforms.
  */
+export function argumentProblems(
+  schema: JsonObject,
+  value: unknown,
+  limit = 20,
+  path = '$',
+): string[] {
+  const problems: string[] = []
+  const add = (message: string) => {
+    if (problems.length < limit) problems.push(message)
+  }
+  function visit(
+    node: JsonObject,
+    input: unknown,
+    at: string,
+    one = false,
+  ): void {
+    if (problems.length >= limit) return
+    const before = problems.length
+    const emit = (message: string) => add(message)
+    const type = node.type as string
+    const actual =
+      input === null
+        ? 'null'
+        : Array.isArray(input)
+          ? 'array'
+          : typeof input === 'number' && Number.isInteger(input)
+            ? 'integer'
+            : typeof input
+    if (actual !== type && !(type === 'number' && actual === 'integer')) {
+      emit(`${at}: expected ${type}, received ${actual}`)
+      return
+    }
+    if (
+      Array.isArray(node.enum) &&
+      !node.enum.some((e) => same(e, input as JsonValue))
+    )
+      emit(
+        `${at}: not an allowed value${listed(node.enum.map((e) => JSON.stringify(e)))}`,
+      )
+    if (node.const !== undefined && !same(node.const, input as JsonValue))
+      emit(`${at}: not the required value`)
+    if (typeof input === 'number') {
+      if (!Number.isFinite(input)) emit(`${at}: not a finite number`)
+      if (typeof node.minimum === 'number' && input < node.minimum)
+        emit(`${at}: below minimum ${node.minimum}`)
+      if (typeof node.maximum === 'number' && input > node.maximum)
+        emit(`${at}: above maximum ${node.maximum}`)
+    }
+    if (typeof input === 'string') {
+      if (typeof node.minLength === 'number' && input.length < node.minLength)
+        emit(`${at}: too short (min ${node.minLength})`)
+      if (typeof node.maxLength === 'number' && input.length > node.maxLength)
+        emit(`${at}: too long (max ${node.maxLength})`)
+    }
+    if (one && problems.length > before) {
+      problems.splice(before + 1)
+      return
+    }
+    if (Array.isArray(input)) {
+      if (typeof node.minItems === 'number' && input.length < node.minItems)
+        emit(`${at}: too few items (min ${node.minItems})`)
+      if (typeof node.maxItems === 'number' && input.length > node.maxItems)
+        emit(`${at}: too many items (max ${node.maxItems})`)
+      for (const [index, item] of input.entries()) {
+        if (one && problems.length > before) break
+        visit(node.items as JsonObject, item, `${at}[${index}]`, true)
+      }
+    }
+    if (type === 'object') {
+      const record = input as Record<string, unknown>
+      const properties = (node.properties ?? {}) as Record<string, JsonObject>
+      let listedKeys = false
+      for (const key of Object.keys(record))
+        if (!has(properties, key)) {
+          const valid = Object.keys(properties)
+          const near = suggestion(key, valid)
+          emit(
+            `${at}: unknown field ${key.slice(0, 64)}${!listedKeys ? listed(valid) : ''}${near ? ` (suggestion: ${near})` : ''}`,
+          )
+          listedKeys = true
+        }
+      for (const name of (node.required ?? []) as string[])
+        if (!has(record, name)) emit(`${at}: missing field ${name}`)
+      for (const [name, child] of Object.entries(properties)) {
+        if (one && problems.length > before) break
+        if (has(record, name)) visit(child, record[name], `${at}.${name}`, one)
+      }
+    }
+    if (one && problems.length > before + 1) problems.splice(before + 1)
+  }
+  visit(schema, value, path)
+  return problems
+}
+
 export function argumentProblem(
   schema: JsonObject,
   value: unknown,
   path = '$',
 ): string | undefined {
-  const type = schema.type as string
-  const actual =
-    value === null
-      ? 'null'
-      : Array.isArray(value)
-        ? 'array'
-        : typeof value === 'number' && Number.isInteger(value)
-          ? 'integer'
-          : typeof value
-  if (actual !== type && !(type === 'number' && actual === 'integer'))
-    return `${path}: expected ${type}`
-  if (
-    Array.isArray(schema.enum) &&
-    !schema.enum.some((e) => same(e, value as JsonValue))
-  )
-    return `${path}: not an allowed value${listed(schema.enum.map((e) => JSON.stringify(e)))}`
-  if (schema.const !== undefined && !same(schema.const, value as JsonValue))
-    return `${path}: not the required value`
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return `${path}: not a finite number`
-    if (typeof schema.minimum === 'number' && value < schema.minimum)
-      return `${path}: below minimum ${schema.minimum}`
-    if (typeof schema.maximum === 'number' && value > schema.maximum)
-      return `${path}: above maximum ${schema.maximum}`
-  }
-  if (typeof value === 'string') {
-    if (typeof schema.minLength === 'number' && value.length < schema.minLength)
-      return `${path}: too short (min ${schema.minLength})`
-    if (typeof schema.maxLength === 'number' && value.length > schema.maxLength)
-      return `${path}: too long (max ${schema.maxLength})`
-  }
-  if (Array.isArray(value)) {
-    if (typeof schema.minItems === 'number' && value.length < schema.minItems)
-      return `${path}: too few items (min ${schema.minItems})`
-    if (typeof schema.maxItems === 'number' && value.length > schema.maxItems)
-      return `${path}: too many items (max ${schema.maxItems})`
-    for (const [index, item] of value.entries()) {
-      const problem = argumentProblem(
-        schema.items as JsonObject,
-        item,
-        `${path}[${index}]`,
-      )
-      if (problem) return problem
-    }
-  }
-  if (type === 'object') {
-    const record = value as Record<string, unknown>
-    const properties = (schema.properties ?? {}) as Record<string, JsonObject>
-    for (const key of Object.keys(record))
-      if (!has(properties, key))
-        return `${path}: unknown field ${key}${listed(Object.keys(properties))}`
-    for (const name of (schema.required ?? []) as string[])
-      if (!has(record, name)) return `${path}: missing field ${name}`
-    for (const [name, child] of Object.entries(properties)) {
-      if (!has(record, name)) continue
-      const problem = argumentProblem(child, record[name], `${path}.${name}`)
-      if (problem) return problem
-    }
-  }
-  return undefined
+  return argumentProblems(schema, value, 1, path)[0]
 }
 
-/**
- * Model-facing argument error. The retry instruction keeps small models from
- * asking the user how to proceed after a copy typo in a hash or path.
- */
-export function schemaMismatchMessage(problem: string): string {
-  return L({
-    ko: `인자가 입력 스키마와 다릅니다: ${problem}. 인자를 고쳐 같은 도구를 다시 호출하십시오. 해시와 경로는 앞선 도구 결과의 값을 글자 그대로 복사하며, 사용자에게 묻지 않습니다.`,
-    en: `Arguments do not match the input schema: ${problem}. Correct the arguments and call the same tool again. Copy hashes and paths exactly from the preceding tool results, without asking the user.`,
-  })
-}
+export { schemaMismatchMessage } from './schemaMismatchMessage'
 
 export function argumentSizeMessage(): string {
   return L({

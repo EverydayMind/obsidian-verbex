@@ -7,11 +7,16 @@ import {
   isEvaluationTool,
 } from '../evaluation/evaluationTools'
 import { evaluationTurnNames } from '../evaluation/evaluationTurnPolicy'
+import { toolFailed } from '../llm/toolOutcome'
 import {
   dispatchRewrite,
   isRewriteTool,
   rewriteTurnNames,
 } from '../rewrite/rewriteTools'
+
+import { jobArgumentProblem } from './jobArgumentValidation'
+import { getToolCatalog } from './toolDefinitions'
+import { unknownToolArgs } from './unknownToolArgs'
 export function isJobTool(name: string) {
   return (
     isRewriteTool(name) ||
@@ -22,6 +27,23 @@ export function isJobTool(name: string) {
 
 export function dispatchJob(...params: Parameters<typeof dispatchDocumentJob>) {
   const [host, name, args, , , , signal] = params
+  if (isRewriteTool(name) || isEvaluationTool(name)) {
+    const unknown = unknownToolArgs(
+      name,
+      args,
+      getToolCatalog().registry[name]?.definition,
+    )
+    if (unknown)
+      return Promise.resolve(toolFailed(unknown, { mutationScope: 'none' }))
+    const problem = jobArgumentProblem(name, args)
+    if (problem)
+      return Promise.resolve(
+        toolFailed(
+          JSON.stringify({ reason: 'invalid_input', detail: problem }),
+          { mutationScope: 'none' },
+        ),
+      )
+  }
   if (isRewriteTool(name))
     return dispatchRewrite(host, name, args, params[5], signal)
   return isEvaluationTool(name)

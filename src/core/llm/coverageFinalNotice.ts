@@ -135,8 +135,8 @@ export function formatCoverageFinalNotice(
     ...headerLines,
     L(
       {
-        ko: '원래 요청이 빠짐없이 모으는 요청이면 이 cursor로 이어 받은 뒤 답하십시오. 처음부터 다시 시작하지 말고, 완료된 조회와 변경 작업을 반복하지 마십시오.',
-        en: 'If the original request asks to collect items exhaustively, continue with this cursor before answering. Do not restart from the beginning, and do not repeat completed queries or changes.',
+        ko: '원래 요청이 빠짐없이 모으는 요청이면 obsidian_query에 {"cursor":"…"}를 주어 이 cursor로 이어 받은 뒤 답하십시오. 처음부터 다시 시작하지 말고, 완료된 조회와 변경 작업을 반복하지 마십시오.',
+        en: 'If the original request asks to collect items exhaustively, continue with this cursor using obsidian_query {"cursor":"…"} before answering. Do not restart from the beginning, and do not repeat completed queries or changes.',
       },
       locale,
     ),

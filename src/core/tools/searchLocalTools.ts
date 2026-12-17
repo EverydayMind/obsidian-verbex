@@ -66,10 +66,10 @@ const DEFAULT_ITERATIVE_CANDIDATE_LIMIT = 40
 const ITERATIVE_LEXICAL_RELATIVE_FLOOR = 0.15
 const ITERATIVE_SEMANTIC_RELATIVE_FLOOR = 0.35
 const DEFAULT_GRAPH_DEPTH = 1
-const MAX_GRAPH_DEPTH = 3
+export const MAX_GRAPH_DEPTH = 3
 const DEFAULT_GRAPH_NODE_LIMIT = 50
 const MAX_GRAPH_NODE_LIMIT = 200
-const MAX_GRAPH_EDGE_LIMIT = 500
+export const MAX_GRAPH_EDGE_LIMIT = 500
 const DEFAULT_PATH_DEPTH = 4
 const MAX_PATH_DEPTH = 6
 const DEFAULT_PATH_LIMIT = 3
@@ -193,12 +193,31 @@ export async function executeSearchTool(
             })
           }
         } else semanticFact = semanticAvailabilityFact(ctx)
-        const candidates = rankContextCandidates(
+        const rankedCandidates = rankContextCandidates(
           lexical,
           semantic,
           normalizedFolder,
+          lexical.length + semantic.length,
+        )
+        const candidates = rankedCandidates.slice(
+          0,
           Math.min(limit, MAX_SEARCH_VAULT_RESULTS),
         )
+        const candidateNotice =
+          rankedCandidates.length > candidates.length
+            ? L({
+                ko: `후보 상위 ${rankedCandidates.length}개 중 ${candidates.length}개 표시`,
+                en: `Showing ${candidates.length} of the top ${rankedCandidates.length} candidates`,
+              })
+            : ''
+        const limitNotice =
+          typeof args.limit === 'number' &&
+          args.limit > MAX_SEARCH_VAULT_RESULTS
+            ? L({
+                ko: `limit 요청 ${args.limit} → 적용 ${MAX_SEARCH_VAULT_RESULTS}`,
+                en: `limit requested ${args.limit} → applied ${MAX_SEARCH_VAULT_RESULTS}`,
+              })
+            : ''
         const displayScore = (score: number) =>
           Number.isFinite(score) ? score.toFixed(3) : 'n/a'
         const rows = await Promise.all(
@@ -257,6 +276,8 @@ export async function executeSearchTool(
                     'context',
                   ),
                   ...rows,
+                  ...(candidateNotice ? [candidateNotice] : []),
+                  ...(limitNotice ? [limitNotice] : []),
                 ].join('\n')
               : [
                   sampleHeading(0),
@@ -283,6 +304,7 @@ export async function executeSearchTool(
                       : undefined,
                     'context',
                   ),
+                  ...(limitNotice ? [limitNotice] : []),
                 ].join('\n'),
         }
       }
@@ -367,6 +389,23 @@ export async function executeSearchTool(
         ),
         80,
       )
+      const appliedNotices = (
+        [
+          ['rounds', rounds],
+          ['per_round', perRound],
+          ['limit', limit],
+        ] as const
+      )
+        .filter(
+          ([key, applied]) =>
+            typeof args[key] === 'number' && args[key] !== applied,
+        )
+        .map(([key, applied]) =>
+          L({
+            ko: `${key} 요청 ${String(args[key])} → 적용 ${applied}`,
+            en: `${key} requested ${String(args[key])} → applied ${applied}`,
+          }),
+        )
       const includeSemantic = args.include_semantic !== false
       const retrievalLimitPerQuery = Math.min(
         limit,
@@ -599,6 +638,7 @@ export async function executeSearchTool(
               en: `(No iterative search candidates: "${query}")`,
             }),
             ...factLine,
+            ...appliedNotices,
           ].join('\n'),
         }
       const rows = await Promise.all(
@@ -638,6 +678,7 @@ export async function executeSearchTool(
             en: 'Combined BM25 and semantic candidates and searched again using links, backlinks, titles, aliases, tags and heading clues from the top candidates. Candidates are not evidence; read the relevant sources directly to verify them.',
           }),
           ...rows,
+          ...appliedNotices,
         ].join('\n'),
       }
     }
@@ -690,7 +731,10 @@ export async function executeSearchTool(
         )
       const omitted =
         files.length > limit
-          ? `\n... omitted ${files.length - limit} note(s)`
+          ? L({
+              ko: `\n... 노트 ${files.length - limit}개 생략`,
+              en: `\n... omitted ${files.length - limit} note(s)`,
+            })
           : ''
       return {
         kind: 'read',
@@ -783,12 +827,23 @@ export async function executeSearchTool(
         }
         const omitted =
           total > edges.length
-            ? `\n... omitted ${total - edges.length} edge(s)`
+            ? L({
+                ko: `\n... 간선 ${total - edges.length}개 생략`,
+                en: `\n... omitted ${total - edges.length} edge(s)`,
+              })
             : ''
+        const groupNotice = str(args, 'group_by')
+          ? L({
+              ko: '\ngroup_by는 이 분기에서 적용되지 않았습니다.',
+              en: '\ngroup_by was not applied in this branch.',
+            })
+          : ''
         return {
           kind: 'read',
           text:
-            edges.length > 0 ? `${edges.join('\n')}${omitted}` : '(no links)',
+            (edges.length > 0
+              ? `${edges.join('\n')}${omitted}`
+              : '(no links)') + groupNotice,
         }
       }
 
@@ -879,10 +934,17 @@ export async function executeSearchTool(
       if (total > edges.length || queue.length > 0) truncated = true
       return {
         kind: 'read',
-        text: boundedGraphText(
-          edges,
-          `truncated=${String(truncated)}\tvisited_nodes=${visited.size}\tdepth=${depth}`,
-        ),
+        text:
+          boundedGraphText(
+            edges,
+            `truncated=${String(truncated)}\tvisited_nodes=${visited.size}\tdepth=${depth}`,
+          ) +
+          (str(args, 'group_by')
+            ? L({
+                ko: '\ngroup_by는 이 분기에서 적용되지 않았습니다.',
+                en: '\ngroup_by was not applied in this branch.',
+              })
+            : ''),
       }
     }
 

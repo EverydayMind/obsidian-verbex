@@ -57,6 +57,10 @@ import {
   type OutputLimits,
   createCompletionRetry,
 } from './core/llm/outputLimitRetry'
+import {
+  iterationLimitFact,
+  withSimpleIterationNotice,
+} from './core/llm/simpleIterationLimit'
 import { toolEffectClassifier } from './core/llm/toolEffectClass'
 import { withBrowserImages } from './core/llm/toolImages'
 import { wrapsToolResultsForModel } from './core/llm/toolResultEnvelope'
@@ -935,8 +939,17 @@ export class AgentRunExecution {
       // turn actually ran a whole-document map-reduce, so the user can see the
       // review scope without the internal chunk/tool events being spelled out.
       assertWorkActive(input.signal)
+      const iterationLimit = iterationLimitFact(
+        model.promptLevel,
+        input.maxIterations,
+        modelLimits.maxIterations,
+        input.request,
+      )
       const result: AgentRunResult = finalizeAgentResult(
-        { ...loopResult, usage: aggregateUsage },
+        {
+          ...withSimpleIterationNotice(loopResult, iterationLimit),
+          usage: aggregateUsage,
+        },
         executionPlan,
         executionRoute.executor,
         input.runId,
@@ -945,6 +958,8 @@ export class AgentRunExecution {
           plan.scopeDecision,
         ),
       )
+      if (loopResult.failureReason === 'iteration_budget')
+        result.iterationLimit = iterationLimit
 
       result.censusReport = await finishRunCensus(
         turnRecord,

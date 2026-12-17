@@ -199,8 +199,8 @@ export async function executeDailyNoteTool(
           }),
         ]
     const taskHint = L({
-      ko: `할 일을 모으려면 list_tasks(folder: "${folder}", where: date >= "${startIso}" and date <= "${endIso}")를 사용하세요.`,
-      en: `To collect tasks, use list_tasks(folder: "${folder}", where: date >= "${startIso}" and date <= "${endIso}").`,
+      ko: `할 일을 모으려면 list_tasks(${folder ? `folder: ${JSON.stringify(folder)}, ` : ''}where: [{field: "date", op: "gte", value: "${startIso}"}, {field: "date", op: "lte", value: "${endIso}"}])를 사용하세요. date frontmatter가 없는 노트는 이 조건에 잡히지 않습니다.`,
+      en: `To collect tasks, use list_tasks(${folder ? `folder: ${JSON.stringify(folder)}, ` : ''}where: [{field: "date", op: "gte", value: "${startIso}"}, {field: "date", op: "lte", value: "${endIso}"}]). Notes without date frontmatter do not match this filter.`,
     })
     return {
       kind: 'read',
@@ -305,6 +305,7 @@ export async function executeDailyNoteTool(
   }
 
   let body = ''
+  let templateNotice: string | undefined
   let sourceDependencies: { path: string; beforeContent: string }[] | undefined
   const templateOpt = options.template?.trim() ?? ''
   if (templateOpt) {
@@ -324,7 +325,11 @@ export async function executeDailyNoteTool(
         date: startDate,
         now: baseNow,
       })
-    }
+    } else
+      templateNotice = L({
+        ko: `설정된 일일노트 템플릿을 찾지 못했습니다: ${tplPath}. 템플릿 없이 생성합니다.`,
+        en: `The configured daily note template was not found: ${tplPath}. Creating without a template.`,
+      })
   }
 
   let fallbackNotice: string | undefined
@@ -341,6 +346,12 @@ export async function executeDailyNoteTool(
     before: null,
     after: body,
     ...(sourceDependencies ? { sourceDependencies } : {}),
-    ...(fallbackNotice ? { approvalNotes: [fallbackNotice] } : {}),
+    ...(fallbackNotice || templateNotice
+      ? {
+          approvalNotes: [templateNotice, fallbackNotice].filter(
+            (notice): notice is string => !!notice,
+          ),
+        }
+      : {}),
   })
 }

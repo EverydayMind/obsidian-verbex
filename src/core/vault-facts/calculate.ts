@@ -1,5 +1,7 @@
 import { functionError, round } from './calculateErrors'
+import { statisticalFunction } from './calculateFunctions'
 import * as calculationText from './calculationText'
+import { formatNumber } from './numberText'
 
 class Parser {
   private pos = 0
@@ -85,6 +87,10 @@ class Parser {
 }
 
 function call(name: string, v: number[]): number {
+  if (v.some((value) => !Number.isFinite(value)))
+    throw new Error(calculationText.nonfiniteError())
+  const statistical = statisticalFunction(name, v)
+  if (statistical !== undefined) return statistical
   if (['sum', 'avg', 'min', 'max'].includes(name) && v.length >= 1) {
     if (name === 'min') return Math.min(...v)
     if (name === 'max') return Math.max(...v)
@@ -110,9 +116,5 @@ function call(name: string, v: number[]): number {
 
 export function calculate(expression: string): string {
   const value = new Parser(expression).parse()
-  const normalized = Number(value.toPrecision(15))
-  let text = `${expression} = ${Object.is(normalized, -0) ? 0 : normalized}`
-  if (!Number.isInteger(value)) text += calculationText.displayValue(value)
-  if (Math.abs(value) > 2 ** 53) text += calculationText.precisionLimit()
-  return text
+  return `${expression} = ${formatNumber(value)}`
 }

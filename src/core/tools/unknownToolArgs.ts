@@ -2,6 +2,10 @@ import { L } from '../../i18n/modelText'
 import type { RequestTool } from '../../types/llm/request'
 import type { ToolCallRequest } from '../../types/tool-call.types'
 
+import { suggestion } from './argumentSuggestion'
+import { localArgumentProblem } from './localArgumentValidation'
+import { normalizeLinesCursor } from './obsidianQueryLinesSession'
+import { obsidianQueryLimitProblem } from './obsidianQueryMode'
 import { parseToolArgs } from './parseToolArgs'
 import { CANONICAL_TOOL_MAP, getToolCatalog } from './toolDefinitions'
 
@@ -19,70 +23,44 @@ export function normalizeLocalToolCall(
   ) {
     const parsed = parseToolArgs(args)
     if (parsed.wiki_folder !== undefined) {
-      parsed.index_folder = parsed.wiki_folder
-      delete parsed.wiki_folder
+      if (parsed.index_folder === undefined)
+        parsed.index_folder = parsed.wiki_folder
+      if (parsed.index_folder === parsed.wiki_folder) delete parsed.wiki_folder
     }
     args = JSON.stringify(parsed)
   }
   return { ...call, name, arguments: args }
 }
 
-function normalized(name: string): string {
-  return name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
-}
-
-function distance(a: string, b: string): number {
-  let previous = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const current = [i]
-    for (let j = 1; j <= b.length; j++)
-      current[j] = Math.min(
-        current[j - 1] + 1,
-        previous[j] + 1,
-        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
-      )
-    previous = current
-  }
-  return previous[b.length]
-}
-
-function suggestion(key: string, valid: string[]): string | undefined {
-  const value = normalized(key)
-  if (!value) return undefined
-  const prefixes = valid.filter((name) => {
-    const candidate = normalized(name)
-    return candidate.length >= 3 && value.startsWith(candidate)
-  })
-  if (prefixes.length === 1) return prefixes[0]
-  if (prefixes.length > 1) return undefined
-  const scored = valid
-    .map((name) => {
-      const candidate = normalized(name)
-      const limit = candidate.length >= 6 ? 2 : 1
-      return {
-        name,
-        score:
-          Math.abs(candidate.length - value.length) <= limit &&
-          value.length <= 64
-            ? distance(value, candidate)
-            : Infinity,
-        limit,
-      }
-    })
-    .filter(({ score, limit }) => score <= limit)
-    .sort((a, b) => a.score - b.score)
-  return scored.length && scored[0].score !== scored[1]?.score
-    ? scored[0].name
-    : undefined
-}
+export { suggestion } from './argumentSuggestion'
 
 export function unknownToolArgs(
   name: string,
   args: Record<string, unknown>,
   definition?: RequestTool,
 ): string | undefined {
+  const argumentProblem = localArgumentProblem(name, args)
+  if (argumentProblem) return argumentProblem
+  if (name === 'obsidian_query' && args.limit !== undefined) {
+    const lines =
+      args.lines === true ||
+      (args.lines === undefined &&
+        typeof args.cursor === 'string' &&
+        normalizeLinesCursor(args.cursor).startsWith('ol1:'))
+    return obsidianQueryLimitProblem(args, lines)
+  }
   const schema = definition?.function.parameters
   if (!schema || schema.additionalProperties === true) return undefined
+  if (
+    schema.properties.index_folder &&
+    args.index_folder !== undefined &&
+    args.wiki_folder !== undefined &&
+    args.index_folder !== args.wiki_folder
+  )
+    return L({
+      ko: `${name}: index_folder와 wiki_folder 값이 충돌합니다. 같은 값을 쓰거나 index_folder만 지정하세요.`,
+      en: `${name}: index_folder and wiki_folder conflict. Use the same value or only index_folder.`,
+    })
   const valid = Object.keys(schema.properties)
   const unknown = Object.keys(args).filter(
     (key) => !Object.prototype.hasOwnProperty.call(schema.properties, key),
@@ -99,6 +77,7 @@ export function unknownToolArgs(
         'where',
         'group_by',
         'split_by',
+        'numeric_field',
         'group_date',
         'sort_by',
         'text',

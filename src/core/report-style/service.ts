@@ -10,6 +10,7 @@ import type { AgentToolOutcome } from '../llm/toolOutcome'
 import { type ToolArgs, type ToolResult } from '../tools/localToolCommon'
 import { REPORT_STYLE_TOOL_REGISTRY } from '../tools/reportStyleTools'
 
+import { formatArgumentErrors } from './argumentErrors'
 import { compareProfile, comparisonPage } from './compare'
 import { executeDraftCheck } from './draftCheck'
 import { prepareInterpretedDraft } from './draftInterpretation'
@@ -37,9 +38,7 @@ function validateArgs(tool: string, args: ToolArgs): ToolArgs {
     maxBytes: 256 * 1024,
   })
   if (!validate(copy))
-    throw new Error(
-      `Invalid ${tool} arguments: ${JSON.stringify(validate.errors)}`,
-    )
+    throw new Error(formatArgumentErrors(tool, copy, validate.errors ?? []))
   return copy as ToolArgs
 }
 const string = (args: ToolArgs, key: string) => args[key] as string

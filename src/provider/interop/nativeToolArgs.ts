@@ -1,6 +1,7 @@
 import { copyJson } from './descriptorReader'
 import { dropNullOptionalArgs } from './nullOptionalArgs'
 import type { JsonObject, ToolDescriptor } from './protocol'
+import { MAX_COUNTED_PROBLEMS as MAX } from './schemaMismatchMessage'
 import * as schema from './schemaSubset'
 
 type CheckedArgs = { args: JsonObject; problem?: string }
@@ -34,15 +35,15 @@ export function nativeToolArgs(
   return validateNativeToolArgs(snapshot.args, tool)
 }
 
-/** Validate a private snapshot returned by snapshotNativeToolArgs. */
 export function validateNativeToolArgs(
   input: JsonObject,
   tool: ToolDescriptor,
   includeRawProblem = false,
 ): CheckedArgs & { rawProblem?: string } {
   const args = dropNullOptionalArgs(input, tool.inputSchema)
-  const rawProblem = schema.argumentProblem(tool.inputSchema, args)
+  const problems = schema.argumentProblems(tool.inputSchema, args, MAX + 1)
+  const rawProblem = problems[0]
   if (!rawProblem) return { args }
-  const problem = schema.schemaMismatchMessage(rawProblem)
+  const problem = schema.schemaMismatchMessage(problems)
   return includeRawProblem ? { args, problem, rawProblem } : { args, problem }
 }

@@ -1,5 +1,6 @@
 import type { Context } from '../agentToolExecution'
 import { toolFailed, toolSucceeded } from '../core/llm/toolOutcome'
+import { distance } from '../core/tools/argumentSuggestion'
 import { parseToolArgs } from '../core/tools/parseToolArgs'
 import { L } from '../i18n/modelText'
 import type { RequestTool } from '../types/llm/request'
@@ -13,8 +14,8 @@ export function requestToolsDefinition(names: string[]): RequestTool {
     function: {
       name: REQUEST_TOOLS,
       description: L({
-        ko: '호스트 목록에서 지정한 도구의 승인·준비 상태와 예산을 확인하고 추가된 정의를 다음 요청에 포함한다.',
-        en: 'Checks approval, readiness and budget for tools named from the host list and includes added definitions in the next request.',
+        ko: '호스트 목록에서 지정한 도구의 승인·준비 상태와 예산을 확인하고 추가된 정의를 다음 요청에 포함한다. 결과를 받은 다음 호출부터 같은 작업 안에서 바로 부를 수 있다.',
+        en: 'Checks approval, readiness and budget for tools named from the host list and includes added definitions in the next request. Added tools can be called in the same task from the call after the result.',
       }),
       parameters: {
         type: 'object',
@@ -62,16 +63,23 @@ export async function requestExposure(ctx: Context, name: string) {
 }
 
 export async function executeRequestTools(ctx: Context, args?: string) {
-  const names = parseToolArgs(args).names
+  const parsed = parseToolArgs(args)
+  const names = parsed.names
+  const keys = Object.keys(parsed)
+    .slice(0, 5)
+    .map((key) => key.slice(0, 64))
+    .join(', ')
+  const unknown = Object.keys(parsed).filter((key) => key !== 'names')
   if (
     !Array.isArray(names) ||
     !names.length ||
-    !names.every((n) => typeof n === 'string')
+    !names.every((n) => typeof n === 'string') ||
+    unknown.length > 0
   )
     return toolFailed(
       L({
-        ko: 'names는 문자열이 하나 이상인 배열이다.',
-        en: 'names is an array of one or more strings.',
+        ko: `인자 형식이 잘못되었습니다. 바른 모양: {"names": ["…"]}. 받은 키: ${keys || '(없음)'}.`,
+        en: `Invalid arguments. Correct shape: {"names": ["…"]}. Received keys: ${keys || '(none)'}.`,
       }),
       { mutationScope: 'none' },
     )
@@ -90,10 +98,26 @@ export async function executeRequestTools(ctx: Context, args?: string) {
     else results.set(name, (await requestExposure(ctx, name)).result)
   }
   const rows = names.map((name) => ({ name, ...results.get(name) }))
+  const candidates = names
+    .filter(
+      (name) =>
+        !visible.has(name) &&
+        !(ctx.definedNames ?? ctx.callableToolNames).has(name),
+    )
+    .map((name) => {
+      const nearest = [...visible]
+        .sort(
+          (a, b) =>
+            distance(name.slice(0, 64), a) - distance(name.slice(0, 64), b),
+        )
+        .slice(0, 3)
+      return `${name.slice(0, 64)}: ${nearest.join(', ')}`
+    })
+  const added = [...results.values()].some((row) => row.status === 'added')
   return toolSucceeded(
     L({
-      ko: '도구별 정의 추가 결과다. 이 호출에서 대상 도구는 실행되지 않았다.',
-      en: 'Definition results by tool. No requested tool ran in this call.',
+      ko: `도구별 정의 추가 결과다. 이 호출에서 대상 도구는 실행되지 않았다.${added ? ' 추가된 도구는 결과를 받은 다음 호출부터 같은 작업 안에서 바로 부를 수 있다.' : ''}${candidates.length ? ` 후보: ${candidates.join('; ')}.` : ''}`,
+      en: `Definition results by tool. No requested tool ran in this call.${added ? ' Added tools can be called in the same task from the call after this result.' : ''}${candidates.length ? ` Candidates: ${candidates.join('; ')}.` : ''}`,
     }) +
       '\n' +
       JSON.stringify({ results: rows }),

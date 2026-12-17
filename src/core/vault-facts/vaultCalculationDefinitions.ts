@@ -27,11 +27,11 @@ export function getVaultCalculationDefinitions(
     ),
     tool(
       'calculate',
-      'Evaluate + - * / ^ and parentheses. sum, avg, min, max aggregate values; abs gives absolute value; sqrt gives square root; round(x, n) rounds to n digits; pct_change(a, b) gives percent change from a to b; share(a, total) gives percentage share. Example: avg(99.4, 94.5, 110.3). Do not use thousands separators: commas separate function arguments.',
+      'Evaluate + - * / ^ and parentheses. sum, avg, min, max, median and count aggregate values; stdev gives the sample and stdevp the population standard deviation; abs gives absolute value; sqrt gives square root; round(x, n) rounds to n digits; pct_change(a, b) gives percent change from a to b; share(a, total) gives percentage share. Separate up to 20 expressions with ; to evaluate them in one call. Example: avg(99.4, 94.5, 110.3); median(99.4, 94.5, 110.3). Do not use thousands separators: commas separate function arguments.',
       {
         expression: {
           type: 'string',
-          maxLength: 500,
+          maxLength: 2000,
           description: 'Arithmetic expression.',
         },
       },

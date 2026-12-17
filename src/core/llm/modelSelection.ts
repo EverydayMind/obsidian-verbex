@@ -32,6 +32,14 @@ export function resolveAgentModelLimits(
   if (promptLevel !== PromptLevel.Simple) {
     return { maxIterations: requestedMaxIterations, temperature: undefined }
   }
+  const ceiling = simpleIterationCeiling(request)
+  return {
+    maxIterations: Math.min(requestedMaxIterations ?? ceiling, ceiling),
+    temperature: 0,
+  }
+}
+
+export function simpleIterationCeiling(request: string): 4 | 8 {
   // Evidence-backed writing needs enough completions for discovery, several
   // source reads, the write call, and a final acknowledgement. A hard four-turn
   // cap made the small-model safety profile self-defeating for exactly those
@@ -67,11 +75,7 @@ export function resolveAgentModelLimits(
     exhaustiveCollectionTask ||
     englishEvidenceTask ||
     englishCollectionTask
-  const ceiling = turnHungryTask ? 8 : 4
-  return {
-    maxIterations: Math.min(requestedMaxIterations ?? ceiling, ceiling),
-    temperature: 0,
-  }
+  return turnHungryTask ? 8 : 4
 }
 
 function hasModel(settings: VerbexSettings, modelId: string): boolean {

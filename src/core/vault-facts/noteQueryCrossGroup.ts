@@ -1,6 +1,9 @@
 import type { QueryArgs } from './noteQueryArgs'
 import * as crossText from './noteQueryCrossGroupText'
+import { frontmatter } from './noteQueryFacts'
+import { unknownGroup } from './noteQueryFrontmatterFallbackText'
 import { groupSumFact } from './noteQueryGroupSumText'
+import { numericGroupFacts } from './noteQueryNumericGroups'
 import * as noteText from './noteQueryText'
 import * as toolsText from './noteQueryToolsText'
 import { type Note, values } from './noteQueryValues'
@@ -30,6 +33,8 @@ export function groupAxisKeys(
   field: string,
   groupDate?: string,
 ): string[] {
+  if (note.frontmatterKnown === false && frontmatter(field))
+    return [unknownGroup()]
   const vs = values(note, field).map((v) => v.text)
   const keys = vs.length ? vs : [noteText.noValue()]
   return [
@@ -168,8 +173,17 @@ export function formatNoteQueryGroups(
 
   let shown = 0
   let groupText = ''
+  const numeric = q.numeric_field
+    ? numericGroupFacts(
+        notes,
+        q.group_by,
+        q.group_date,
+        q.numeric_field,
+        groupAxisKeys,
+      )
+    : undefined
   for (const [name, count] of groups.slice(0, 200)) {
-    const line = `\n${cut(name, 80)}\t${count}`
+    const line = `\n${cut(name, 80)}\t${count}${numeric?.lines.get(name) ?? ''}`
     if (groupText.length + line.length > 5900) break
     groupText += line
     shown += 1
@@ -187,7 +201,11 @@ export function formatNoteQueryGroups(
         ? toolsText.partialGroups(groups.length, shown)
         : toolsText.allGroups(groups.length),
       groupText,
-      groupSum !== undefined ? groupSumFact(groupSum, notes.length) : undefined,
+      numeric?.multiFact
+        ? `${groupSum !== undefined ? groupSumFact(groupSum, notes.length) : numeric.defaultFact} ${numeric.multiFact}`
+        : groupSum !== undefined
+          ? groupSumFact(groupSum, notes.length)
+          : undefined,
     ),
     partial,
   }

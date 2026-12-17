@@ -10,6 +10,7 @@ import {
   changeHelper,
   str,
 } from '../tools/localToolCommon'
+import { suggestion } from '../tools/unknownToolArgs'
 
 import {
   type CanvasObject,
@@ -324,6 +325,31 @@ export async function executeEditCanvasTool(
     }
 
     const op = typeof rawOp.op === 'string' ? rawOp.op : ''
+    const fields: Record<string, string[]> = {
+      add_text: ['op', 'text', 'color', 'ref', 'near'],
+      add_file: ['op', 'file', 'color', 'ref', 'near'],
+      add_edge: ['op', 'from', 'to', 'label'],
+      update_text: ['op', 'id', 'text'],
+      remove_node: ['op', 'id'],
+      remove_edge: ['op', 'id'],
+    }
+    const valid = fields[op]
+    if (valid) {
+      const unknown = Object.keys(rawOp).filter((key) => !valid.includes(key))
+      if (unknown.length) {
+        const hints = unknown.flatMap((key) => {
+          const candidate = suggestion(key, valid)
+          return candidate ? [`${key} → ${candidate}`] : []
+        })
+        return {
+          kind: 'error',
+          message: L({
+            ko: `${location}: 모르는 인자 ${unknown.join(', ')}. 유효한 인자: ${valid.join(', ')}. ${hints.join(', ')}`,
+            en: `${location}: unknown arguments ${unknown.join(', ')}. Valid arguments: ${valid.join(', ')}. ${hints.join(', ')}`,
+          }),
+        }
+      }
+    }
     switch (op) {
       case 'add_text': {
         if (typeof rawOp.text !== 'string') {

@@ -29,6 +29,7 @@ import { mcpEnvironment } from './environment'
 import { McpNotAvailableException } from './exception'
 import { invokeMcpTool } from './mcpInvocation'
 import * as managerText from './mcpManagerText'
+import { precheckPermitArguments } from './mcpPermitPrecheck'
 import { prepareOAuthConnections } from './oauthReadiness'
 import { openPreparedMcpConnection } from './preparedConnection'
 import {
@@ -94,9 +95,7 @@ export class McpManager {
   }
 
   public async initialize() {
-    if (this.disabled) {
-      return
-    }
+    if (this.disabled) return
 
     this.defaultEnv = mcpEnvironment()
 
@@ -367,9 +366,7 @@ export class McpManager {
   }
 
   public async listAvailableTools(): Promise<McpTool[]> {
-    if (this.disabled) {
-      return []
-    }
+    if (this.disabled) return []
 
     if (this.availableToolsCache) {
       return [...this.availableToolsCache]
@@ -724,6 +721,7 @@ export class McpManager {
           ? {}
           : JSON.parse(input.args)
         : (input.args ?? {})
+    await precheckPermitArguments(this.servers, input.name, identity, args)
     return issueExternalCallPermit({
       name: input.name,
       args,

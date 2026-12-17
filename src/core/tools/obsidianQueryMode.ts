@@ -17,7 +17,8 @@ export function queryObsidian(
   const lines =
     args.lines === true || (args.lines === undefined && prefix === 'ol1')
   let message = ''
-  if (
+  if (args.limit !== undefined) message = obsidianQueryLimitProblem(args, lines)
+  else if (
     args.restart !== true &&
     ((args.lines === true && prefix === 'on1') ||
       (args.lines === false && prefix === 'ol1'))
@@ -39,12 +40,18 @@ export function queryObsidian(
       ko: '노트 모드에는 line_terms·max_lines 인자가 없습니다.',
       en: 'Note mode does not accept line_terms or max_lines.',
     })
-  else if (!lines && args.limit !== undefined)
-    message = L({
-      ko: 'limit은 없어졌습니다. 노트 전부를 쪽으로 받습니다(max_notes)',
-      en: 'limit has been removed. Receive all matching notes in pages (max_notes).',
-    })
   if (message)
     return Promise.resolve({ kind: 'error', message, retryAllowed: false })
   return lines ? queryObsidianLines(args, ctx) : queryObsidianNotes(args, ctx)
+}
+
+export function obsidianQueryLimitProblem(
+  args: ToolArgs,
+  lines: boolean,
+): string {
+  const page = lines ? 'max_lines' : 'max_notes'
+  return L({
+    ko: `obsidian_query에는 limit이 없습니다. ${args.cursor ? 'cursor로 이어 읽으세요' : `${page}로 쪽 크기를 지정하세요`}.`,
+    en: `obsidian_query does not accept limit. ${args.cursor ? 'Continue with cursor' : `Set the page size with ${page}`}.`,
+  })
 }

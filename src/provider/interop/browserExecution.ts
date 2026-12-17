@@ -21,6 +21,7 @@ import {
   unknownOutcome,
 } from './browserContract'
 import * as modelText from './browserExecutionText'
+import * as failureText from './browserFailureText'
 import { BrowserOperations } from './browserOperations'
 import { resolveBrowserReadTarget } from './browserRead'
 import { RESULT_LIMITS, copyJson, deepFreeze } from './descriptorReader'
@@ -91,7 +92,7 @@ export async function executeBrowserTool(
   }
   const invoke = async (method: 'prepare' | 'execute', req: JsonObject) => {
     if (!call.current() || invocation.signal.aborted)
-      throw new Error('Browser call cancelled or provider changed')
+      throw new Error(modelText.browserChanged())
     const { raw } = await callProvider({
       app: call.app,
       busy: call.busy,
@@ -112,7 +113,7 @@ export async function executeBrowserTool(
       coerceString(object(call.args).observationId),
     )
   )
-    return fail('Macro step requires an actually delivered observation')
+    return fail(failureText.browserObservationRequired())
   let prepared: JsonObject = {}
   let dispatched = false
   let confirmed = false
@@ -151,14 +152,21 @@ export async function executeBrowserTool(
         }),
         invocation.signal,
       )
+      if (!call.current() || invocation.signal.aborted)
+        return fail(modelText.browserChanged())
+      if (Date.parse(coerceString(prepared.expiresAt)) <= Date.now())
+        return expired()
       if (decision === 'expired') return fail(modelText.browserExpired())
       if (decision !== 'allow')
         return toolRejected(modelText.browserRejected(), {
           mutationScope: 'none',
           retry: { allowed: false },
+          ...(decision === 'reject' ? { userRejected: true as const } : {}),
         })
     } catch (error) {
-      return fail(browserRejectionText(error, 'Browser preparation failed'))
+      return fail(
+        browserRejectionText(error, failureText.browserPreparationFailed()),
+      )
     }
     const operationId = randomUUID()
     let partialClickReported = false
@@ -225,7 +233,7 @@ export async function executeBrowserTool(
       }
       if (!call.current() || invocation.signal.aborted) {
         await runtime.operations.settle(operationId, true)
-        return fail('Browser call cancelled before dispatch')
+        return fail(modelText.browserChanged())
       }
       consumeAuthorizedExecution(permit, {
         runId,
@@ -263,11 +271,14 @@ export async function executeBrowserTool(
           ? object(receipt.targetAfter)
           : undefined,
         call.tool.name === 'file_save' ? object(receipt.fileSave) : undefined,
+        kind === 'not_dispatched' ? object(receipt.error).code : undefined,
       )
     } catch (error) {
       if (!dispatched)
         return fail(
-          error instanceof Error ? error.message : 'Browser dispatch refused',
+          error instanceof Error
+            ? error.message
+            : failureText.browserDispatchRefused(),
         )
       await runtime.operations.settle(operationId, false).catch(() => undefined)
       return unknownOutcome(operationId, partialClickReported)

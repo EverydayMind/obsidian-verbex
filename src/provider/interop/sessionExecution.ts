@@ -169,6 +169,10 @@ export async function executeSessionTool(
     sessionId: target.document.sessionId,
     incarnation: target.document.incarnation,
   }
+  if (call.busy.has(providerId)) return notApplied(wording.busy(), true)
+  const review = planReview(call, grant, target, key())
+  const preflight = review.validate()
+  if (preflight) return preflight
   if (!call.grants.has(grant)) {
     const rejected = (message: string) =>
       toolRejected(wording.rejected(message), {
@@ -178,28 +182,36 @@ export async function executeSessionTool(
     if (!call.approve) return rejected(wording.approvalUnavailable())
     const visible = await visibility(call, caller, requestId, grant)
     call.trace?.mark('approval.start', { visible })
-    const decision = await call.approve(
-      {
-        providerId,
-        providerName: call.providerName,
-        pluginVersion: handle.pluginVersion,
-        toolTitle: tool.title ?? tool.name,
-        path,
-        visible,
-      },
-      ctx.signal,
-    )
+    let decision: 'allow' | 'reject' | undefined
+    try {
+      decision = await call.approve(
+        {
+          providerId,
+          providerName: call.providerName,
+          pluginVersion: handle.pluginVersion,
+          toolTitle: tool.title ?? tool.name,
+          path,
+          visible,
+        },
+        ctx.signal,
+      )
+    } catch {
+      return rejected(wording.approvalUnavailable())
+    }
     call.trace?.mark(
       decision === 'allow' ? 'approval.allow' : 'approval.reject',
     )
-    if (decision !== 'allow') return rejected(wording.userRejected(path))
     if (ctx.signal?.aborted || !call.current())
       return notApplied(wording.cancelled(), false)
+    if (decision !== 'allow')
+      return {
+        ...rejected(wording.userRejected(path)),
+        ...(decision === 'reject' ? { userRejected: true } : {}),
+      }
     call.grants.add(grant)
   }
   if (call.busy.has(providerId)) return notApplied(wording.busy(), true)
 
-  const review = planReview(call, grant, target, key())
   const blocked = await review.request()
   if (blocked) return blocked
 

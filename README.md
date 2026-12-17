@@ -10,7 +10,7 @@ Desktop only. The interface and the agent follow the app language: Korean when O
 
 - **Chat grounded in the vault.** Ask in plain language. The agent searches and reads notes, frontmatter properties, tasks, links, Bases and CSV files, and cites the notes it used.
 - **Edits with approval.** Creating, rewriting, moving, renaming and deleting notes go through a diff review. Every applied change gets a checkpoint, so you can restore the previous state.
-- **Facts from tools, not guesses.** Counting, aggregation, date arithmetic and link audits are done by deterministic tools and quoted, instead of being estimated by the model.
+- **Counts, totals and dates.** Ask how many notes match, the sum, average or median of a number property, the days between two dates, or which links are broken.
 - **Obsidian core plugins.** The agent reads Bases through Obsidian's own Bases engine, so formulas, grouping and `this` give the same rows you see. It also works with Daily notes, Templates, Bookmarks, Canvas, Note composer and Obsidian search syntax, and can open the graph view or a search for you. See [Working with core plugins](#working-with-core-plugins).
 - **Charts from your data.** With Chart Hands, the agent builds checked Plotly charts from CSV files, tables in notes and counts of your notes, compares charts with their data and redraws them when the data changes. See [Charts and data with Chart Hands](#charts-and-data-with-chart-hands).
 - **Hangul documents with HWP Hands.** The agent can make several edits to an HWP/HWPX document as one plan — text, table cells, form fields, checkboxes, pictures, renumbering and table-of-contents page numbers — that you approve once in a window showing every change. It can also fill a copy of a scoring sheet from the documents you give it, with grades you confirm, and polish a long document in batches you review.
@@ -46,7 +46,7 @@ Notes:
 
 ## Charts and data with Chart Hands
 
-With the [Chart Hands](https://github.com/EverydayMind/obsidian-chart-hands) plugin, the agent turns CSV files, tables in notes and counts of your notes into Plotly charts in your notes. The numbers are computed by tools, every chart built from data records its source, and charts are checked before they are proposed.
+With the [Chart Hands](https://github.com/EverydayMind/obsidian-chart-hands) plugin, the agent turns CSV files, tables in notes and counts of your notes into Plotly charts in your notes. Every chart built from data records its source, and charts are checked before they are proposed.
 
 | You want to | Ask, for example |
 | --- | --- |
@@ -59,7 +59,7 @@ With the [Chart Hands](https://github.com/EverydayMind/obsidian-chart-hands) plu
 
 Notes:
 
-- Counting notes uses Verbex's `query_notes` tool. `split_by` counts two keys together, such as month × kind, so stacked charts of your notes use real counts.
+- Charts of your notes can count two keys together, such as month × kind, for stacked bars.
 - Edits to notes with Windows line endings (CRLF) now work: text the agent quotes with LF line breaks is matched against CRLF lines.
 - For a note you will export to HWPX, say so. The agent inserts the static version of the chart that HWPX Exporter can render.
 - Chart Hands 0.12.0 or later is recommended; Verbex shows a notice when an older version is installed.

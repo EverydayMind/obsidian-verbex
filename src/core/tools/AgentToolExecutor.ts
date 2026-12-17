@@ -33,6 +33,7 @@ import {
   binaryDocumentWriteError,
   hasBatchPathConflict,
 } from './batchToolPaths'
+import { indexCallProblem } from './indexArgumentValidation'
 import { dispatchJob, isJobTool } from './jobToolDispatch'
 import { parseToolArgs } from './parseToolArgs'
 import { nonChangeResultOutcome } from './readOutcome'
@@ -86,6 +87,8 @@ export class AgentToolExecutor {
     companionScope?: HwpEditScope,
     rejectionNotes?: Parameters<typeof applyLocalChange>[0]['rejectionNotes'],
   ): Promise<AgentToolExecutionResult> {
+    const indexProblem = indexCallProblem(call)
+    if (indexProblem) return toolFailed(indexProblem, { mutationScope: 'none' })
     call = normalizeLocalToolCall(
       call,
       (name) => this.ports.providerRegistry?.hasTool(name) === true,
@@ -133,7 +136,7 @@ export class AgentToolExecutor {
     if (unknownArgs) return toolFailed(unknownArgs, { mutationScope: 'none' })
     const binaryWriteError = binaryDocumentWriteError(call)
     if (binaryWriteError) return toolFailed(binaryWriteError)
-    if (call.name === 'transform_large_file') {
+    if (call.name === 'transform_large_file')
       return this.executeLargeFileTransform(
         runId,
         call,
@@ -141,10 +144,12 @@ export class AgentToolExecutor {
         signal,
         confirmLargeOperation,
       )
-    }
-    if (call.name === 'split_file_by_chapters') {
-      return this.ports.largeDocumentCoordinator.splitByChapters(runId, call)
-    }
+    if (call.name === 'split_file_by_chapters')
+      return this.ports.largeDocumentCoordinator.splitByChapters(
+        runId,
+        call,
+        signal,
+      )
     const workflowAutoApply = workflows.some(
       (wf) => wf.included && wf.autoApply,
     )
@@ -181,9 +186,8 @@ export class AgentToolExecutor {
 
       if (mode === 'hard') {
         // Hard bind: artifact 필수. 없으면 즉시 실패.
-        if (!artifactFolder) {
+        if (!artifactFolder)
           return toolFailed(executorMissingArtifact(argument))
-        }
         call = this.rebindArtifact(call, argument, artifactFolder)
       } else {
         // Soft bind: artifact 존재 시에만 덮어씁니다.

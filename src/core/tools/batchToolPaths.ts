@@ -26,7 +26,9 @@ function affectedToolPaths(call: ToolCallRequest): string[] {
       if (typeof args.new_path === 'string') paths.push(args.new_path)
       return paths
     }
-    case 'extract_to_file': {
+    case 'extract_to_file':
+    case 'copy_file':
+    case 'combine_files': {
       // The created note is the write target; the source is only read.
       return typeof args.new_path === 'string' ? [args.new_path] : []
     }

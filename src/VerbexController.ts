@@ -553,8 +553,9 @@ export class VerbexController {
     if (canonicalName !== tool) {
       tool = canonicalName
       if (args.wiki_folder !== undefined) {
-        args.index_folder = args.wiki_folder
-        delete args.wiki_folder
+        if (args.index_folder === undefined)
+          args.index_folder = args.wiki_folder
+        if (args.index_folder === args.wiki_folder) delete args.wiki_folder
       }
     }
     const result = await this.localTools.execute(tool, args, undefined, true)
@@ -579,8 +580,9 @@ export class VerbexController {
     if (canonicalName !== tool) {
       tool = canonicalName
       if (args.wiki_folder !== undefined) {
-        args.index_folder = args.wiki_folder
-        delete args.wiki_folder
+        if (args.index_folder === undefined)
+          args.index_folder = args.wiki_folder
+        if (args.index_folder === args.wiki_folder) delete args.wiki_folder
       }
     }
     const result = await this.localTools.execute(tool, args)

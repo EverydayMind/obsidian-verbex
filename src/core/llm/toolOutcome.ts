@@ -75,7 +75,11 @@ export type AgentToolOutcome = {
   /** Structural marker for non-applied mutating calls; unrelated to model prose. */
   notApplied?: 'not_executed' | 'observation_step'
   /** The harness did not run this call (same call in one response, or over the per-response limit). */
-  notExecuted?: 'duplicate_in_response' | 'per_response_limit'
+  notExecuted?:
+    | 'duplicate_in_response'
+    | 'per_response_limit'
+    | 'invalid_arguments'
+    | 'after_pause'
   /**
    * Ledger identity of one provider operation. A later result with the same
    * key replaces the entry; without it the loop keys by tool name and path.

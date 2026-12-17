@@ -43,7 +43,7 @@ import { unsupportedTextRead } from './sourceReadHint'
 
 const MAX_RANGE_LINES = 400
 const MAX_SECTION_CHARS = 24_000
-const MAX_AROUND_CONTEXT = 200
+export const MAX_AROUND_CONTEXT = 200
 const DEFAULT_OUTLINE_PAGE_SIZE = 80
 const MAX_OUTLINE_PAGE_SIZE = 200
 const OUTLINE_TOKEN_BUDGET_RATIO = 0.1
@@ -110,8 +110,8 @@ export async function executeNoteTool(
       const target = fileForPath(normalizePath(path))
       if (!target)
         return {
-          kind: 'read',
-          text: L({
+          kind: 'error',
+          message: L({
             ko: `(노트를 찾지 못했습니다: ${path})`,
             en: `(Note not found: ${path})`,
           }),
@@ -300,6 +300,12 @@ export async function executeNoteTool(
       const outline = entries.join('\n')
       return {
         kind: 'read',
+        facts: {
+          completeness: nextOffset < headings.length ? 'partial' : 'complete',
+          total: headings.length,
+          returned: entries.length,
+          ...(nextOffset < headings.length ? { nextOffset } : {}),
+        },
         text: `${header}\n${page}\n${outline}\n${continuation}`,
       }
     }
@@ -410,6 +416,13 @@ export async function executeNoteTool(
           : 'Search complete.'
       return {
         kind: 'read',
+        facts: {
+          completeness:
+            nextOffset < result.matches.length ? 'partial' : 'complete',
+          total: result.matches.length,
+          returned: entries.length,
+          ...(nextOffset < result.matches.length ? { nextOffset } : {}),
+        },
         text: [
           ...header,
           `Matching lines ${offset + 1}-${nextOffset} of ${result.matches.length}`,
@@ -485,6 +498,13 @@ export async function executeNoteTool(
           : 'Pattern outline complete.'
       return {
         kind: 'read',
+        facts: {
+          completeness:
+            nextOffset < result.sections.length ? 'partial' : 'complete',
+          total: result.sections.length,
+          returned: entries.length,
+          ...(nextOffset < result.sections.length ? { nextOffset } : {}),
+        },
         text: [
           header,
           result.usedLiteralFallback
@@ -583,8 +603,11 @@ export async function executeNoteTool(
           .map((heading) => `"${heading}"`)
           .join(', ')
         return {
-          kind: 'read',
-          text: `(Section not found: "${headingArg}". Available headings: ${available || 'none'})`,
+          kind: 'error',
+          message: L({
+            ko: `절을 찾을 수 없습니다: "${headingArg}". 사용 가능한 제목: ${available || '없음'}. 제목을 확인하고 다시 호출하세요.`,
+            en: `Section not found: "${headingArg}". Available headings: ${available || 'none'}. Check the heading and call again.`,
+          }),
         }
       }
       if (occurrence > matches.length)
@@ -607,6 +630,7 @@ export async function executeNoteTool(
       )
 
       let sectionText = lines.slice(h.line - 1, endLine).join('\n')
+      const sectionLength = sectionText.length
       let truncated = false
       if (sectionText.length > MAX_SECTION_CHARS) {
         sectionText = sectionText.slice(0, MAX_SECTION_CHARS)
@@ -614,13 +638,24 @@ export async function executeNoteTool(
       }
       const headingPath = headingPathForLine(headings, h.line)
       const head = `${path} lines ${h.line}-${endLine} · ${headingPath.join(' > ')}`
-      const note = truncated
-        ? `\n\n[Truncated at ${MAX_SECTION_CHARS} chars. Read the rest with read_note_lines start_line=${h.line} end_line=${endLine}]`
-        : ''
       const citedEnd = Math.min(
         endLine,
         h.line + splitLines(sectionText).length - 1,
       )
+      const boundary = sectionText.endsWith('\n')
+      const resumeLine = citedEnd
+      const fullLine = lines[resumeLine - 1] ?? ''
+      const consumed = boundary
+        ? 0
+        : (sectionText.split('\n').pop()?.length ?? 0)
+      const oversized =
+        truncated && fullLine.length > MAX_SECTION_CHARS && !boundary
+      const note = truncated
+        ? L({
+            ko: `\n\n[${sectionLength}자 중 ${MAX_SECTION_CHARS}자 표시. read_note_lines(path=${JSON.stringify(path)}, start_line=${resumeLine}, end_line=${endLine})로 이어 읽으세요.${oversized ? ` ${resumeLine}번 줄 길이 ${fullLine.length}자, 읽지 못한 범위 ${consumed + 1}–${fullLine.length}자.` : ''}]`,
+            en: `\n\n[Showing ${MAX_SECTION_CHARS} of ${sectionLength} characters. Continue with read_note_lines(path=${JSON.stringify(path)}, start_line=${resumeLine}, end_line=${endLine}).${oversized ? ` Line ${resumeLine} has ${fullLine.length} characters; characters ${consumed + 1}–${fullLine.length} were not read.` : ''}]`,
+          })
+        : ''
       return {
         kind: 'read',
         text: `${head}${await sourceLink(path, content, h.line, citedEnd)}\n\n${sectionText}${note}`,
@@ -792,7 +827,10 @@ export async function executeNoteTool(
         )
       const omitted =
         sorted.length > limit
-          ? `\n... omitted ${sorted.length - limit} note(s)`
+          ? L({
+              ko: `\n... 노트 ${sorted.length - limit}개 생략`,
+              en: `\n... omitted ${sorted.length - limit} note(s)`,
+            })
           : ''
       return {
         kind: 'read',
@@ -884,13 +922,6 @@ export async function executeNoteTool(
       const path = normalizePath(ctx.getToolRequestLogPath())
       try {
         const adapter = ctx.app.vault.adapter
-        const slash = path.lastIndexOf('/')
-        if (slash > 0) {
-          const folder = path.slice(0, slash)
-          if (!(await adapter.exists(folder))) {
-            await adapter.mkdir(folder)
-          }
-        }
         const exists = await adapter.exists(path)
         const current = exists
           ? await adapter.read(path)

@@ -5,13 +5,19 @@ import type {
   AgentToolExecutionResult,
   AgentToolExecutor,
 } from './agentLoop'
+import { afterPauseOutcome, stopsToolSequence } from './toolSequence'
 
 export async function sequential(
   calls: ToolCallRequest[],
   executeTool: AgentToolExecutor,
 ): Promise<AgentToolExecutionResult[]> {
   const results: AgentToolExecutionResult[] = []
-  for (const call of calls) results.push(await executeTool(call))
+  let stopped = false
+  for (const call of calls) {
+    const result = stopped ? afterPauseOutcome() : await executeTool(call)
+    results.push(result)
+    if (stopsToolSequence(call, result)) stopped = true
+  }
   return results
 }
 

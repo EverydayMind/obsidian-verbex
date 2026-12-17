@@ -1,9 +1,9 @@
 {
   "id": "verbex",
   "name": "Verbex",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "minAppVersion": "1.11.5",
-  "description": "AI agent for document work that uses your vault as its workspace: grounded answers, tool-based facts, and edits you approve and can restore.",
+  "description": "AI agent for document work that uses your vault as its workspace: answers from your notes, counts and totals, and edits you approve and can restore.",
   "author": "everydaymind",
   "authorUrl": "https://github.com/everydaymind",
   "isDesktopOnly": true

@@ -1,6 +1,7 @@
 import { type App, type TFile, normalizePath } from 'obsidian'
 
 import { t } from '../../i18n'
+import { L } from '../../i18n/modelText'
 import { stringifyUnknown } from '../../utils/stringifyUnknown'
 import type { CompositeChangeEntry } from '../../verbex/types'
 import { toCrlf } from '../tools/appendFileContent'
@@ -169,7 +170,10 @@ async function createEntityNote(app: App, args: ToolArgs): Promise<ToolResult> {
   const source = await readNote(app, str(args, 'source_path'))
   if (typeof source === 'string') return error(source)
   const mention = str(args, 'mention_text') ?? name
-  const occurrence = typeof args.occurrence === 'number' ? args.occurrence : 1
+  const occurrence =
+    Number.isInteger(Number(args.occurrence)) && Number(args.occurrence) > 0
+      ? Number(args.occurrence)
+      : 1
   const offset = chooseMention(source.content, mention, occurrence)
   if (offset === null)
     return error(text.missingMention(mention, source.file.path))
@@ -617,6 +621,15 @@ async function splitNote(app: App, args: ToolArgs): Promise<ToolResult> {
     before: null,
     after: newAfter,
     approvalMode: 'whole_change',
+    ...(str(args, 'heading') &&
+    (str(args, 'start_text') || str(args, 'end_text'))
+      ? {
+          resultSummary: L({
+            ko: 'heading이 있어 start_text/end_text는 쓰지 않았습니다.',
+            en: 'Because heading was provided, start_text/end_text were not used.',
+          }),
+        }
+      : {}),
     approvalNotes: [
       t('tidyR11.split', {
         source: source.file.path,
@@ -782,15 +795,24 @@ async function compareNotes(app: App, args: ToolArgs): Promise<ToolResult> {
         backlinkers(app, b.file.path).length,
         conflicts,
       ),
-      headings[0],
+      headings[0] +
+        (result.identical.length > 40
+          ? L({ ko: ' (40개 표시, 잘림)', en: ' (showing 40, truncated)' })
+          : ''),
       ...list(result.identical),
       headings[1],
       ...result.protectedDuplicates.map(
         (item) => `- ${item.block.id} ${item.anchor}`,
       ),
-      headings[2],
+      headings[2] +
+        (result.onlyInSource.length > 40
+          ? L({ ko: ' (40개 표시, 잘림)', en: ' (showing 40, truncated)' })
+          : ''),
       ...list(result.onlyInSource),
-      headings[3],
+      headings[3] +
+        (result.onlyInTarget.length > 15
+          ? L({ ko: ' (15개 표시, 잘림)', en: ' (showing 15, truncated)' })
+          : ''),
       ...list(result.onlyInTarget, 15).map((line) =>
         line.replace(/^- b\d+-\w+ /, '- '),
       ),

@@ -1,6 +1,11 @@
 import { common } from './noteQuerySchema'
 
 export const queryNotesProperties = {
+  numeric_field: {
+    type: 'string',
+    description:
+      'Numeric field to summarize over every matching note: a frontmatter property, or file.size, tasks.open, tasks.done or text_count. Reports how many matching notes have a value, have no value, or could not be checked, and the count, sum, average, median, minimum and maximum of the usable numbers.',
+  },
   ...common,
   text: {
     type: 'string',

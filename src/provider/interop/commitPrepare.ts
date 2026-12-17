@@ -269,7 +269,7 @@ export async function prepareCommit(
     toolRejected(wording.rejected(message), common())
   if (!runtime.approve) return rejected(wording.approvalUnavailable())
   call.trace?.mark('approval.start')
-  let decision: 'allow' | 'reject' = 'reject'
+  let decision: 'allow' | 'reject' | undefined
   try {
     decision = await runtime.approve(
       {
@@ -303,12 +303,16 @@ export async function prepareCommit(
     // A broken approval screen is a refusal, not a permission.
   }
   call.trace?.mark(decision === 'allow' ? 'approval.allow' : 'approval.reject')
-  if (decision !== 'allow') return rejected(wording.userRejected(destination))
-
-  // 4. What was approved must still be what is there: target, expiry, disk.
   if (stopped()) return notWritten(wording.cancelled(), false)
   if (Date.parse(preparation.expiresAt) <= Date.now())
     return notWritten(wording.expired(), true)
+  if (decision !== 'allow')
+    return {
+      ...rejected(wording.userRejected(destination)),
+      ...(decision === 'reject' ? { userRejected: true } : {}),
+    }
+
+  // 4. What was approved must still be what is there: target, expiry, disk.
   try {
     const again = await canonicalDigest(await resolve())
     if (again !== (await canonicalDigest(target)))

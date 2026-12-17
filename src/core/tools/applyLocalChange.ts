@@ -38,7 +38,7 @@ export async function applyLocalChange(input: ApplyLocalChangeInput) {
     },
   )
   if (input.verificationWarning)
-    base.displayText = `${input.verificationWarning}\n${base.displayText}`
+    base.displayText = `${base.displayText}\n${input.verificationWarning}`
   let finalized = input.finalize
     ? await input.finalize(outcome, base, input.runId)
     : base

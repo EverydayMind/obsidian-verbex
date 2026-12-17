@@ -23,7 +23,7 @@ type TargetSpec = {
   label: () => string
 }
 
-const TARGET_SPECS: Record<OpenObsidianTarget, TargetSpec> = {
+export const TARGET_SPECS: Record<OpenObsidianTarget, TargetSpec> = {
   graph: {
     corePluginId: 'graph',
     commandId: 'graph:open',
@@ -206,6 +206,16 @@ export async function executeOpenInObsidianTool(
   return {
     kind: 'read',
     facts: { completeness: 'complete' },
-    text,
+    text:
+      text +
+      (target === 'search' &&
+      !openGlobalSearch &&
+      typeof args.query === 'string' &&
+      args.query
+        ? L({
+            ko: '\n검색 API를 사용할 수 없어 검색어를 적용하지 못했습니다.',
+            en: '\nThe search API is unavailable; the query was not applied.',
+          })
+        : ''),
   }
 }

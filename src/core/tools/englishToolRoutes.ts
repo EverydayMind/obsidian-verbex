@@ -64,6 +64,10 @@ export const ENGLISH_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
     names: ['calculate'],
   },
   {
+    pattern: /\b(?:sum|total|average|mean|median|standard deviation)\b/i,
+    names: ['query_notes', 'calculate'],
+  },
+  {
     pattern:
       /\b(?:undo|revert|rollback|roll back|put it back|(?:cancel|discard) (?:the )?(?:last|latest|recent) (?:change|edit)|restore)\b/i,
     names: ['restore_last_change'],

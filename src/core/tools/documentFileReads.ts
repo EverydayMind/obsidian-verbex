@@ -1,3 +1,4 @@
+import { L } from '../../i18n/modelText'
 import { estimateTokens } from '../../utils/llm/estimateTokens'
 import { truncateTextToTokens } from '../batch/contextPacker'
 import { isDocumentPath } from '../rag/documentSources/indexableSources'
@@ -131,6 +132,15 @@ export async function readFiles(
   }
   if (omitted.length > 0) {
     recovery.push(documentReadText.budgetOmitted(omitted.join(', ')))
+  }
+  if (uniquePaths.length > paths.length) {
+    const extra = uniquePaths.slice(paths.length)
+    recovery.push(
+      L({
+        ko: `20개 경로 제한으로 ${extra.length}개 생략: ${extra.slice(0, 10).join(', ')}`,
+        en: `${extra.length} paths omitted by the 20-path limit: ${extra.slice(0, 10).join(', ')}`,
+      }),
+    )
   }
   return {
     kind: 'read',

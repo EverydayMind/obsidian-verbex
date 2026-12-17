@@ -1,3 +1,4 @@
+import { L } from '../../i18n/modelText'
 import { sha256Hex } from '../../utils/hash'
 import { estimateTokens } from '../../utils/llm/estimateTokens'
 import {
@@ -150,7 +151,7 @@ export async function queryObsidianNotes(
       page: 0,
     }
     session = opened.session
-    return structuredClone(
+    const output = structuredClone(
       await store.locked(session, async () => {
         const { session: s, page } = opened
         checkLinesAbort(s, ctx)
@@ -171,6 +172,18 @@ export async function queryObsidianNotes(
         return result
       }),
     )
+    if (
+      !continuation &&
+      output.kind === 'read' &&
+      typeof args.max_notes === 'number' &&
+      args.max_notes > requestedMax
+    ) {
+      output.text += L({
+        ko: `\nmax_notes 요청 ${args.max_notes} → 적용 ${requestedMax}`,
+        en: `\nmax_notes requested ${args.max_notes} → applied ${requestedMax}`,
+      })
+    }
+    return output
   } catch (error) {
     if (error instanceof UnsupportedObsidianQuery)
       return notesError(new LinesError('unsupported_syntax'), budget)

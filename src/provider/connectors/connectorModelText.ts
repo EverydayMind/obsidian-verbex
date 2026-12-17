@@ -1,6 +1,18 @@
 import type { ModelLocale } from '../../i18n/modelLocale'
 import { L } from '../../i18n/modelText'
 
+export function connectorArrays(
+  arrays: { path: string; shown: number; total: number }[],
+) {
+  const details = arrays
+    .map(({ path, shown, total }) => `${path}: ${shown}/${total}`)
+    .join(', ')
+  return L({
+    ko: `\n[축소된 배열: ${details}]`,
+    en: `\n[Reduced arrays: ${details}]`,
+  })
+}
+
 export function connectorResult(
   p0: string | number,
   p1: string | number,

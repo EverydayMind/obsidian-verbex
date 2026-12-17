@@ -293,10 +293,14 @@ ${sections.join('\n\n')}`,
   async splitByChapters(
     runId: string,
     call: ToolCallRequest,
+    signal?: AbortSignal,
   ): Promise<AgentToolExecutionResult> {
     let args: Record<string, unknown> = {}
     try {
-      args = JSON.parse(call.arguments ?? '{}') as Record<string, unknown>
+      const parsed: unknown = JSON.parse(call.arguments ?? '{}')
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        throw new Error('Expected object')
+      args = parsed as Record<string, unknown>
     } catch {
       return toolFailed(
         L({
@@ -361,6 +365,7 @@ ${sections.join('\n\n')}`,
 
     const usedPaths = new Set<string>()
     const changes: ProposedChange[] = []
+    const targets: { path: string; content: string }[] = []
     for (const [index, section] of sections.entries()) {
       const rawTitle = section.preamble ? 'PREAMBLE' : section.title
       const safeTitle = rawTitle
@@ -381,6 +386,20 @@ ${sections.join('\n\n')}`,
       const content = lines
         .slice(section.startLine - 1, section.endLine)
         .join('\n')
+      targets.push({ path: targetPath, content })
+    }
+    const conflicts = targets.filter(({ path }) =>
+      this.deps.app.vault.getAbstractFileByPath(path),
+    )
+    if (conflicts.length)
+      return toolFailed(
+        L({
+          ko: `오류: 이미 존재하는 경로: ${conflicts.map((item) => item.path).join(', ')}. 다른 output_folder를 지정하십시오.`,
+          en: `Error: Paths already exist: ${conflicts.map((item) => item.path).join(', ')}. Choose another output_folder.`,
+        }),
+        { mutationScope: 'none' },
+      )
+    for (const { path: targetPath, content } of targets) {
       const proposed = await this.deps.localTools.execute('write_file', {
         path: targetPath,
         content,
@@ -392,7 +411,7 @@ ${sections.join('\n\n')}`,
             en: `(Error: ${proposed.message})`,
           }),
         )
-      if (proposed.kind !== 'change') {
+      if (proposed.kind !== 'change' || proposed.change.op !== 'create') {
         return toolFailed(
           L({
             ko: `(오류: ${targetPath} 분할 변경안을 만들지 못했습니다.)`,
@@ -404,16 +423,32 @@ ${sections.join('\n\n')}`,
       changes.push(proposed.change)
     }
 
-    const outcomes = await this.deps.stepExecutor.processBatch(runId, changes)
+    const outcomes = await this.deps.stepExecutor.processBatch(runId, changes, {
+      signal,
+    })
     for (const outcome of outcomes) {
       await this.deps.recordToolOutcome(runId, outcome)
     }
     const applied = outcomes.filter((outcome) => outcome.status === 'applied')
-    if (applied.length === outcomes.length) {
+    const paths = L({
+      ko: `생성 경로: ${applied.map((o) => o.change.path).join(', ') || '(없음)'}\n적용하지 않은 경로: ${
+        outcomes
+          .filter((o) => o.status !== 'applied')
+          .map((o) => o.change.path)
+          .join(', ') || '(없음)'
+      }`,
+      en: `Created paths: ${applied.map((o) => o.change.path).join(', ') || '(none)'}\nNot applied paths: ${
+        outcomes
+          .filter((o) => o.status !== 'applied')
+          .map((o) => o.change.path)
+          .join(', ') || '(none)'
+      }`,
+    })
+    if (applied.length === outcomes.length && outcomes.length > 0) {
       return vaultWriteOutcome(
         L({
-          ko: `적용됨: ${outputFolder} — ${applied.length}개 파일로 전체 장 분할 완료 (L1-L${lines.length} 전체 포함)`,
-          en: `Applied: ${outputFolder} — Split all chapters into ${applied.length} files (full coverage of L1-L${lines.length})`,
+          ko: `적용됨: ${outputFolder} — ${applied.length}개 파일로 전체 장 분할 완료 (L1-L${lines.length} 전체 포함)\n${paths}`,
+          en: `Applied: ${outputFolder} — Split all chapters into ${applied.length} files (full coverage of L1-L${lines.length})\n${paths}`,
         }),
         outcomes,
         { mutation: 'applied' },
@@ -422,19 +457,32 @@ ${sections.join('\n\n')}`,
     if (applied.length > 0) {
       return vaultWriteOutcome(
         L({
-          ko: `부분 적용됨: ${outputFolder} — ${applied.length}/${outcomes.length}개 파일 적용`,
-          en: `Partially applied: ${outputFolder} — ${applied.length}/${outcomes.length} files applied`,
+          ko: `부분 적용됨: ${outputFolder} — ${applied.length}/${outcomes.length}개 파일 적용\n${paths}`,
+          en: `Partially applied: ${outputFolder} — ${applied.length}/${outcomes.length} files applied\n${paths}`,
         }),
         outcomes,
         { mutation: 'partial' },
       )
     }
-    return toolRejected(
-      L({
-        ko: `거부됨: ${outputFolder} — 장 분할 파일이 적용되지 않았습니다.`,
-        en: `Rejected: ${outputFolder} — Chapter split files were not applied.`,
-      }),
+    const message = L({
+      ko: `장 분할 파일이 적용되지 않았습니다.\n${paths}`,
+      en: `Chapter split files were not applied.\n${paths}`,
+    })
+    if (
+      outcomes.length > 0 &&
+      outcomes.every((outcome) => outcome.rejectedByUser)
     )
+      return toolRejected(
+        L({
+          ko: `거부됨: ${outputFolder} — ${message}`,
+          en: `Rejected: ${outputFolder} — ${message}`,
+        }),
+        {
+          userRejected: true,
+          mutationScope: 'vault',
+        },
+      )
+    return toolFailed(message, { mutationScope: 'vault' })
   }
 
   async transformFile(input: {

@@ -1,6 +1,16 @@
 import type { ModelLocale } from '../../i18n/modelLocale'
 import { modelMarker } from '../../i18n/modelMarkers'
 import { L } from '../../i18n/modelText'
+import { ChecklistItem, checklistPhaseProgress } from '../tools/treatyWiki'
+
+export function reuseProgress(items: ChecklistItem[]): string {
+  return (['R', 'C', 'F'] as const)
+    .map((phase) => {
+      const progress = checklistPhaseProgress(items, phase)
+      return `Phase ${phase} ${progress.processed}/${progress.total}`
+    })
+    .join(' | ')
+}
 
 export function reviewCoordinatorText(locale?: ModelLocale) {
   return L(

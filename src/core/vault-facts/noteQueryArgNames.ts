@@ -17,6 +17,7 @@ export const QUERY_ARGS = [
   'text',
   'group_by',
   'split_by',
+  'numeric_field',
   'group_date',
   'sort_by',
   'order',

@@ -62,6 +62,12 @@ export async function carryPriorReads(
   let externalBarrier = false
   for (let index = results.length - 1; index >= 0; index--) {
     const result = results[index]
+    if (
+      (result.call.name.startsWith('evaluation_') ||
+        result.call.name.startsWith('rewrite_')) &&
+      !result.call.name.endsWith('_status')
+    )
+      break
     const meta = resolveToolMetadata(result.call.name, metadata)
     if (meta?.privateTranscript) break
     const external = meta?.historicalResult === 'external_observation'

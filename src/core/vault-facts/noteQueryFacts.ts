@@ -1,6 +1,7 @@
 import type { QueryArgs } from './noteQueryArgs'
 import * as modelText from './noteQueryFactsText'
 import { assertReservedComparisons, reserved } from './noteQueryReserved'
+import { compareKeys, sortKey } from './noteQuerySortKey'
 import { type Note, values } from './noteQueryValues'
 
 const builtins = [
@@ -10,7 +11,8 @@ const builtins = [
   'tasks.done',
   'text_count',
 ]
-const frontmatter = (field: string) => !builtins.includes(field.toLowerCase())
+export const frontmatter = (field: string) =>
+  !builtins.includes(field.toLowerCase())
 const hint = (field: string) =>
   reserved.includes(field.toLowerCase())
     ? modelText.hint(field.toLowerCase())
@@ -22,10 +24,11 @@ export function missingFieldFacts(
   tasks: boolean,
 ): string[] {
   if (!tasks)
-    for (const field of [q.sort_by, q.group_by, q.split_by]) {
+    for (const field of [q.sort_by, q.group_by, q.split_by, q.numeric_field]) {
       if (
         field &&
         frontmatter(field) &&
+        !notes.some((n) => n.frontmatterKnown === false) &&
         !notes.some((n) => values(n, field).length)
       )
         throw new Error(
@@ -36,7 +39,9 @@ export function missingFieldFacts(
   return [...new Set(q.where.map((c) => c.field))]
     .filter(
       (field) =>
-        frontmatter(field) && !notes.some((n) => values(n, field).length),
+        frontmatter(field) &&
+        !notes.some((n) => n.frontmatterKnown === false) &&
+        !notes.some((n) => values(n, field).length),
     )
     .map((field) =>
       modelText.missingProperty(
@@ -61,23 +66,10 @@ export function tieFact(notes: Note[], q: QueryArgs, returned: number): string {
   const end = q.offset + returned
   if (!returned || end >= notes.length) return ''
   const value = values(notes[end - 1], q.sort_by)[0]?.text
-  const numeric = notes.every((n) => {
-    const v = values(n, q.sort_by)[0]?.text
-    return (
-      v === undefined ||
-      (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v) && Number.isFinite(Number(v)))
-    )
-  })
+  const key = sortKey(notes[end - 1], q.sort_by)
   let count = 0
   for (const note of notes.slice(end)) {
-    const other = values(note, q.sort_by)[0]?.text
-    const equal =
-      value === undefined || other === undefined
-        ? value === other
-        : numeric
-          ? Number(value) === Number(other)
-          : value.localeCompare(other, 'ko') === 0
-    if (!equal) break
+    if (compareKeys(key, sortKey(note, q.sort_by)) !== 0) break
     count++
   }
   const shown =

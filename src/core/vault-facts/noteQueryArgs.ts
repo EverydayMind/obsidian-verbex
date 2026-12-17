@@ -3,10 +3,11 @@ import type { ToolArgs } from '../tools/localToolCommon'
 import { QUERY_ARGS, TASK_ARGS } from './noteQueryArgNames'
 import * as modelText from './noteQueryArgsText'
 import {
-  validateConditions,
+  validateConditionsWithConflict,
   validateFields,
 } from './noteQueryConditionValidation'
 import { normalizeShorthand } from './noteQueryShorthand'
+import { validateQueryArguments } from './queryArgumentProblems'
 import { validateTaskDueArgs } from './taskDueArgs'
 
 export type Condition = { field: string; op: string; value?: string }
@@ -17,6 +18,7 @@ export type QueryArgs = {
   text?: string
   group_by?: string
   split_by?: string
+  numeric_field?: string
   group_date?: string
   sort_by: string
   order: string
@@ -29,6 +31,7 @@ export type QueryArgs = {
   shorthand: { field: string; op: string }[]
 }
 export function parseNoteArgs(args: ToolArgs, tasks: boolean): QueryArgs {
+  if (!tasks) validateQueryArguments(args)
   const allowed = tasks ? TASK_ARGS : QUERY_ARGS
   const unknown = Object.keys(args).find((k) => !allowed.includes(k))
   if (unknown)
@@ -40,6 +43,7 @@ export function parseNoteArgs(args: ToolArgs, tasks: boolean): QueryArgs {
     'text',
     'group_by',
     'split_by',
+    'numeric_field',
     'group_date',
     'sort_by',
     'order',
@@ -53,7 +57,7 @@ export function parseNoteArgs(args: ToolArgs, tasks: boolean): QueryArgs {
   }
   if (typeof args.text === 'string' && args.text.length > 200)
     throw new Error(modelText.textError())
-  if (args.folder && args.path) throw new Error(modelText.pathConflict())
+  const pathConflict = args.folder && args.path ? modelText.pathConflict() : ''
   if (args.split_by !== undefined && !args.group_by)
     throw new Error(modelText.splitByRequiresGroupBy())
   if (tasks && args.group_by !== undefined && args.group_by !== 'owner')
@@ -74,7 +78,7 @@ export function parseNoteArgs(args: ToolArgs, tasks: boolean): QueryArgs {
   const { where, shorthand } = normalizeShorthand(
     (args.where ?? []) as unknown[],
   )
-  validateConditions(where)
+  validateConditionsWithConflict(where, pathConflict)
   if (
     args.fields !== undefined &&
     (!Array.isArray(args.fields) ||

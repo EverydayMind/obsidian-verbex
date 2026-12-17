@@ -16,6 +16,12 @@ export const REQUIRED_TOOL_CALL_NOTICE = () =>
     en: `${modelMarker('systemNotice', 'en')} This turn required an actual tool call, but no tool_call was returned. Call the single provided tool using a native tool_call.`,
   })
 
+export const REQUIRED_ANY_TOOL_CALL_NOTICE = () =>
+  L({
+    ko: `${modelMarker('systemNotice', 'ko')} 이번 턴은 실제 도구 호출이 필수였지만 tool_call이 없었습니다. 제공된 도구 중 이 요청에 맞는 것을 native tool_call로 호출하세요.`,
+    en: `${modelMarker('systemNotice', 'en')} This turn required an actual tool call, but no tool_call was returned. Call one of the provided tools that fits this request using a native tool_call.`,
+  })
+
 export function answerSyntaxCorrectionNotice(name: string, problems: string[]) {
   return [
     L({

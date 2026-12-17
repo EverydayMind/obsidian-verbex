@@ -3,24 +3,55 @@ import type { ToolArgs } from '../tools/localToolCommon'
 import type { Condition } from './noteQueryArgs'
 import * as modelText from './noteQueryConditionValidationText'
 
+export function validateConditionsWithConflict(
+  where: unknown[],
+  conflict: string,
+) {
+  try {
+    validateConditions(where)
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    throw new Error(
+      [conflict, error.message].filter(Boolean).join('\n').slice(0, 2000),
+    )
+  }
+  if (conflict) throw new Error(conflict)
+}
+
 export function validateConditions(where: unknown[]) {
+  const problems = collectConditionProblems(where)
+  if (problems.length) throw new Error(problems.join('\n').slice(0, 2000))
+}
+
+export function collectConditionProblems(where: unknown[]): string[] {
+  const problems: string[] = []
   for (const [index, item] of where.entries()) {
     const label = modelText.condition(index + 1)
-    if (!item || typeof item !== 'object' || Array.isArray(item))
-      throw new Error(modelText.objectError(label))
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      problems.push(modelText.objectError(label))
+      continue
+    }
     const c = item as Record<string, unknown>
-    const key = Object.keys(c).find(
+    for (const key of Object.keys(c).filter(
       (k) => !['field', 'op', 'value'].includes(k),
-    )
-    if (key) throw new Error(modelText.unknownKey(label, key))
+    ))
+      problems.push(modelText.unknownKey(label, key.slice(0, 64)))
     if (typeof c.field !== 'string' || !c.field.trim())
-      throw new Error(modelText.missingField(label))
+      problems.push(modelText.missingField(label))
     const ops = ['eq', 'ne', 'contains', 'gte', 'lte', 'exists', 'missing']
     if (typeof c.op !== 'string' || !ops.includes(c.op))
-      throw new Error(modelText.unknownOp(label, String(c.op), ops.join(', ')))
-    if (!['exists', 'missing'].includes(c.op) && typeof c.value !== 'string')
-      throw new Error(modelText.valueError(label))
+      problems.push(
+        modelText.unknownOp(label, String(c.op).slice(0, 64), ops.join(', ')),
+      )
+    if (
+      typeof c.op === 'string' &&
+      ops.includes(c.op) &&
+      !['exists', 'missing'].includes(c.op) &&
+      typeof c.value !== 'string'
+    )
+      problems.push(modelText.valueError(label))
   }
+  return problems
 }
 
 export function validateFields(

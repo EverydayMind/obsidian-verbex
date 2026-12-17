@@ -18,11 +18,11 @@ import { createContextForestTool } from './contextForestTool'
 import { executeRestore } from './executeRestore'
 import { TidyLedger, executeFamilyTool } from './familyLocalTools'
 import { executeFileToolWithMentions } from './fileLocalTools'
-import { executeIndexTool } from './indexLocalTools'
+import { assertIndexArguments, executeIndexTool } from './indexLocalTools'
 import { createLocalCensus } from './localCensus'
-import { checkLocalChangeNames } from './localChangeNames'
 import { NOTE_LOCAL_NAMES, SEARCH_LOCAL_NAMES } from './localDispatchNames'
 import { createLocalQuerySessions } from './localQuerySessions'
+import { checkLocalResult } from './localResult'
 import {
   DEFAULT_TOOL_REQUEST_LOG,
   FILE_LOCAL_TOOL_NAMES,
@@ -48,7 +48,7 @@ export class LocalToolRegistry {
     runId: string,
     signal?: AbortSignal,
   ) => Promise<AgentToolOutcome>
-  private readonly reportStyles: ReportStyleService
+  private readonly reportStyles = new ReportStyleService(this.app)
   private readonly searchContextTree: ReturnType<typeof createContextForestTool>
   /** Memory-only: a plugin restart expires every exhaustive query cursor. */
   private readonly querySessions = createLocalQuerySessions()
@@ -72,7 +72,6 @@ export class LocalToolRegistry {
     private semanticCallbacks?: import('./localToolCommon').SemanticCallbacks,
     private readonly conventions = new VaultConventionsService(app),
   ) {
-    this.reportStyles = new ReportStyleService(this.app)
     this.searchContextTree = createContextForestTool({
       app: this.app,
       getContextBudget: this.getContextBudget,
@@ -102,9 +101,10 @@ export class LocalToolRegistry {
   ): Promise<ToolResult> {
     if (this.providerRegistry?.hasTool(tool))
       return this.providerRegistry.executeTool(tool, args, providerContext)
-    return checkLocalChangeNames(
+    return checkLocalResult(
       this.app,
       await this.executeLocal(tool, args, providerContext, workflow),
+      { tool, args },
     )
   }
 
@@ -115,6 +115,7 @@ export class LocalToolRegistry {
     workflow: boolean,
   ): Promise<ToolResult> {
     try {
+      assertIndexArguments(tool, args)
       assertQueryWorkflow(tool, workflow)
       if (tool === 'restore_last_change')
         return await executeRestore(

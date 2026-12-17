@@ -1,13 +1,14 @@
 import type { Condition, QueryArgs } from './noteQueryArgs'
 import { crossGroupNotes, groupAxisKeys } from './noteQueryCrossGroup'
+import { frontmatter } from './noteQueryFacts'
+import { compareKeys, numberOf, sortKey } from './noteQuerySortKey'
 import { norm, values } from './noteQueryValues'
 import type { Note } from './noteQueryValues'
 export { values } from './noteQueryValues'
 export type { Note } from './noteQueryValues'
 
-const isNumber = (s: string) =>
-  /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s) && Number.isFinite(Number(s))
 export function matches(n: Note, c: Condition): boolean {
+  if (n.frontmatterKnown === false && frontmatter(c.field)) return false
   const v = values(n, c.field)
   if (c.op === 'exists') return v.length > 0
   if (c.op === 'missing') return !v.length
@@ -25,10 +26,19 @@ export function matches(n: Note, c: Condition): boolean {
       /^\d{4}-\d{2}-\d{2}$/.test(target) && /^\d{4}-\d{2}-\d{2}/.test(a)
         ? a.slice(0, 10)
         : a
-    const numeric = isNumber(left) && isNumber(target)
-    const cmp = numeric
-      ? Number(left) - Number(target)
-      : left.localeCompare(target, 'ko')
+    const targetNumber = numberOf(target)
+    const leftNumber = numberOf(left)
+    // A date value against a bare number target (e.g. 2024) keeps text order.
+    if (
+      targetNumber !== undefined &&
+      leftNumber === undefined &&
+      !/^\d{4}-\d{2}-\d{2}/.test(left)
+    )
+      return false
+    const cmp =
+      targetNumber !== undefined && leftNumber !== undefined
+        ? leftNumber - targetNumber
+        : left.localeCompare(target, 'ko')
     return c.op === 'gte' ? cmp >= 0 : cmp <= 0
   })
   return c.op === 'ne' ? !hit : hit
@@ -47,24 +57,14 @@ export function queryNotes(notes: Note[], q: QueryArgs) {
     }
   const crossGroups =
     q.group_by && q.split_by ? crossGroupNotes(found, q) : undefined
-  const numeric = found.every((n) => {
-    const v = values(n, q.sort_by)[0]?.text
-    return v === undefined || isNumber(v)
-  })
-  found.sort((a, b) => {
-    const x = values(a, q.sort_by)[0]?.text,
-      y = values(b, q.sort_by)[0]?.text
-    if (x === undefined || y === undefined)
-      return x === y
-        ? a.path.localeCompare(b.path, 'ko')
-        : x === undefined
-          ? 1
-          : -1
-    const cmp = numeric ? Number(x) - Number(y) : x.localeCompare(y, 'ko')
-    return cmp
-      ? cmp * (q.order === 'desc' ? -1 : 1)
-      : a.path.localeCompare(b.path, 'ko')
-  })
+  found.sort(
+    (a, b) =>
+      compareKeys(
+        sortKey(a, q.sort_by),
+        sortKey(b, q.sort_by),
+        q.order === 'desc',
+      ) || a.path.localeCompare(b.path, 'ko'),
+  )
   return {
     notes: found,
     groups: [...groups].sort(

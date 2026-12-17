@@ -37,6 +37,7 @@ import { insertAfterMessage } from './censusMessage'
 import { changeLedger } from './changeLedger'
 import { editorStateToPlainText } from './chat-input/utils/editor-state-to-plain-text'
 import { buildChatSubmissionSnapshot } from './chatSubmissionSnapshot'
+import { iterationNoticeKey } from './iterationNoticeKey'
 import { QueryProgressState } from './QueryProgress'
 import { createFrameCoalescer } from './streamUpdateScheduler'
 
@@ -661,9 +662,10 @@ export function useChatStreamManager({
                     p1: result.repeatedTool.count,
                     p2: mutationFact(result.repeatedTool),
                   })
-                : t(
-                    'ui.useChatStreamManager.increaseMaxAutoToolRequestsInSettings',
-                  )),
+                : t(iterationNoticeKey(result), {
+                    p0: result.iterationLimit?.applied ?? 0,
+                    p1: result.iterationLimit?.setting ?? 0,
+                  })),
             10000,
           )
         } else if (result.failureReason === 'verification_failed') {

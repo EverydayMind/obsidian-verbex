@@ -1,5 +1,6 @@
 import { App, normalizePath } from 'obsidian'
 
+import { L } from '../../i18n/modelText'
 import { RunArtifactStore } from '../../runstate/RunArtifactStore'
 import { VerbexSettings } from '../../settings/schema/setting.types'
 import { ChatWorkflowContextItem } from '../../types/chat'
@@ -389,6 +390,7 @@ export class ReviewIndexCoordinator {
     sourceLabel: string,
     rebuildRequested: boolean,
     confirm?: WikiTargetConfirm,
+    preview = false,
   ): Promise<WikiTargetDecision | 'cancelled'> {
     const cached = this.wikiTargetDecisions.get(decisionKey)
     if (cached) return cached
@@ -407,25 +409,15 @@ export class ReviewIndexCoordinator {
       wikiFolder: normalizePath(decision.wikiFolder.trim()).replace(/\/$/, ''),
       mode: decision.mode,
     }
-    this.wikiTargetDecisions.set(decisionKey, normalized)
+    if (!preview || normalized.mode !== 'reuse')
+      this.wikiTargetDecisions.set(decisionKey, normalized)
     return normalized
-  }
-
-  /** 사용자가 "기존 wiki 재사용"을 택했을 때 빌드 대신 반환하는 재개 안내. */
-  private async persistWikiFolderArtifact(
-    runId: string,
-    wikiFolder: string,
-  ): Promise<void> {
-    await this.deps.updateRunArtifacts(
-      runId,
-      (base) => RunArtifactStore.setIndexFolder(base, wikiFolder),
-      `Treaty Wiki: ${wikiFolder}`,
-    )
   }
 
   private async describeExistingWiki(
     runId: string,
     wikiFolder: string,
+    preview = false,
   ): Promise<AgentToolExecutionResult> {
     const checklistPath = `${wikiFolder}/_checklist.md`
     const file = this.deps.app.vault.getFileByPath(checklistPath)
@@ -445,13 +437,16 @@ export class ReviewIndexCoordinator {
         text.reuseFailure(checklistPath, 'provenance'),
       )
     }
-    await this.persistWikiFolderArtifact(runId, wikiFolder)
-    const progress = (['R', 'C', 'F'] as const)
-      .map((phase) => {
-        const p = checklistPhaseProgress(items, phase)
-        return `Phase ${phase} ${p.processed}/${p.total}`
-      })
-      .join(' | ')
+    const progress = text.reuseProgress(items)
+    if (preview)
+      return toolSucceeded(
+        `${text.reuseHeader(wikiFolder, progress)}\n${L({ ko: '확정하려면 같은 인자로 preview:false 호출을 실행하십시오.', en: 'To confirm, call again with the same arguments and preview:false.' })}`,
+      )
+    await this.deps.updateRunArtifacts(
+      runId,
+      (base) => RunArtifactStore.setIndexFolder(base, wikiFolder),
+      `Treaty Wiki: ${wikiFolder}`,
+    )
     return toolSucceeded(
       [
         text.reuseHeader(wikiFolder, progress),
@@ -621,6 +616,7 @@ export class ReviewIndexCoordinator {
         sourcePath || sourceFolder,
         args.rebuild === true,
         confirmWikiTarget,
+        args.preview === true,
       )
       if (decision === 'cancelled')
         return toolRejected(text.reviewCoordinatorText().cancelled)
@@ -630,7 +626,11 @@ export class ReviewIndexCoordinator {
           text.reviewCoordinatorText().folderRequired,
         )
       if (decision.mode === 'reuse')
-        return this.describeExistingWiki(runId, wikiFolder)
+        return this.describeExistingWiki(
+          runId,
+          wikiFolder,
+          args.preview === true,
+        )
       const rebuild = decision.mode === 'rebuild' || args.rebuild === true
 
       if (args.preview === true) {
@@ -716,7 +716,11 @@ export class ReviewIndexCoordinator {
           applied > 0,
         )
       }
-      await this.persistWikiFolderArtifact(runId, wikiFolder)
+      await this.deps.updateRunArtifacts(
+        runId,
+        (base) => RunArtifactStore.setIndexFolder(base, wikiFolder),
+        `Treaty Wiki: ${wikiFolder}`,
+      )
       return vaultWriteOutcome(
         text.buildApplied(
           wikiFolder,

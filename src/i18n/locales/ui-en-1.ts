@@ -149,6 +149,8 @@ export const ui1 = {
       'Tool {p0} was called {p1} times with the same arguments. {p2} Split the request or specify the required values and scope.',
     increaseMaxAutoToolRequestsInSettings:
       'Increase "Max auto tool requests" in settings or continue the conversation.',
+    simplePromptLevelCapsAutoToolRuns:
+      "This model's system prompt level is 'simple', so automatic tool runs stop at {p0}. Switch the level to 'default' in the model settings to use 'Max auto tool requests' ({p1}), or continue the conversation.",
     appliedAsIsAfterTheUserAccepted:
       '⚠️ Applied as is after the user accepted validation failure',
   },

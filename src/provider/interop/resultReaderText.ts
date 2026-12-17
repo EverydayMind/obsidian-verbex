@@ -53,7 +53,24 @@ export function unsupportedResultField(key: string): string {
   })
 }
 
-export function truncatedResult(full: string, limit: number): string {
+export function truncatedResult(
+  full: string,
+  limit: number,
+  plan = false,
+  page?: { from: number; to: number; total: number; hasMore: boolean },
+): string {
+  if (!plan) {
+    const range = page
+      ? L({
+          ko: ` 범위 ${page.from}–${page.to}/${page.total}, 다음 페이지 ${page.hasMore ? '있음' : '없음'}. 이 페이지가 잘렸으므로 다음 cursor로 넘어가면 안 보인 부분을 건너뜁니다.`,
+          en: ` Range ${page.from}–${page.to}/${page.total}; next page ${page.hasMore ? 'available' : 'unavailable'}. This page was truncated, so moving to the next cursor skips its unseen portion.`,
+        })
+      : ''
+    return L({
+      ko: `${full.slice(0, limit)}\n[원문 ${full.length}자 중 앞 ${limit}자에서 잘렸습니다.${range} 범위를 좁혀 다시 읽으세요.]`,
+      en: `${full.slice(0, limit)}\n[Result truncated to the first ${limit} of ${full.length} characters.${range} Narrow the scope and read again.]`,
+    })
+  }
   return L({
     ko: `${full.slice(0, limit)}\n[결과가 ${limit}자에서 잘렸습니다. 범위를 좁혀 다시 읽으세요.]`,
     en: `${full.slice(0, limit)}\n[Result truncated at ${limit} characters. Narrow the scope and read again.]`,

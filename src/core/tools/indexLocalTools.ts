@@ -6,6 +6,8 @@ import { estimateTokens } from '../../utils/llm/estimateTokens'
 
 import { findingNoteSchema } from './findingNoteSchema'
 import { findingSchemaTemplate } from './findingSchemas'
+import { indexArgumentProblem } from './indexArgumentValidation'
+export { assertIndexArguments } from './indexArgumentValidation'
 import {
   ToolArgs,
   ToolExecutionContext,
@@ -28,6 +30,8 @@ export async function executeIndexTool(
   args: ToolArgs,
   ctx: ToolExecutionContext,
 ): Promise<ToolResult> {
+  const problem = indexArgumentProblem(tool, args)
+  if (problem) return { kind: 'error', message: problem }
   const readContent = async (path: string): Promise<string | null> => {
     const file = resolveFile(path, ctx, ['md'])
     if (!file) return null
@@ -251,6 +255,14 @@ export async function executeIndexTool(
           }),
           L({ ko: '검토 대상 정의어 목록:', en: 'Defined terms to review:' }),
           ...links,
+          ...(termDetails.length > sliced.length
+            ? [
+                L({
+                  ko: `정의어 ${termDetails.length}개 중 ${sliced.length}개 표시`,
+                  en: `Showing ${sliced.length} of ${termDetails.length} defined terms`,
+                }),
+              ]
+            : []),
           '',
           L({
             ko: `위 정의어 노트를 read_files로 읽고 일관성을 검토한 뒤 submit_finding(item_id="${selectedItem.id}")을 호출하십시오.`,

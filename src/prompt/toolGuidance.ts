@@ -34,8 +34,8 @@ function toolGuidanceEntries(
       tool: 'query_notes',
       text: L(
         {
-          ko: '- 노트 개수, 값별·폴더별·월별 분포, 정렬, 기간 조건은 목록을 받아 직접 세지 않고 query_notes를 호출해 그 수를 그대로 씁니다.',
-          en: '- For note counts, distributions by value/folder/month, sorting, and date ranges, call query_notes and use its counts directly instead of counting a returned list.',
+          ko: '- 노트 개수, 값별·폴더별·월별 분포, 정렬, 기간 조건은 목록을 받아 직접 세지 않고 query_notes를 호출해 그 수를 그대로 씁니다. 노트들에 든 숫자 속성의 합계·평균·중앙값·최소·최대도 값을 옮겨 적지 않고 query_notes의 numeric_field로 구합니다.',
+          en: '- For note counts, distributions by value/folder/month, sorting, and date ranges, call query_notes and use its counts directly instead of counting a returned list. For the sum, average, median, minimum and maximum of a numeric property across notes, use query_notes with numeric_field instead of copying values.',
         },
         locale,
       ),

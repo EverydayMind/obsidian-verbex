@@ -4,6 +4,8 @@ import * as modelText from './noteQueryValuesText'
 
 export type Note = {
   path: string
+  indexed?: boolean
+  frontmatterKnown?: boolean
   stat: { size: number; mtime: number; ctime: number }
   frontmatter: Record<string, unknown>
   tags: string[]
@@ -24,6 +26,9 @@ export const norm = (v: unknown): string | undefined => {
   const s = String(v).trim()
   const link = /^\[\[([^\]]+)\]\]$/.exec(s)
   return link ? (link[1].split(/[|#]/)[0].split('/').pop() ?? '').trim() : s
+}
+export function isBlankValue(v: unknown): boolean {
+  return v === null || v === undefined || v === ''
 }
 export function values(
   n: Note,
@@ -73,7 +78,7 @@ export function values(
   }
   const result: { text: string; object?: true }[] = []
   for (const v of Array.isArray(raw) ? raw : [raw]) {
-    if (v === null || v === undefined || v === '') continue
+    if (isBlankValue(v)) continue
     const normalized = norm(v)
     const item =
       normalized === undefined

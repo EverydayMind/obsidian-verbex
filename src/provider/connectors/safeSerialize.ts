@@ -7,12 +7,23 @@ import { ConnectorTool } from './manifestSchema'
 export function safeSerialize(
   value: unknown,
   limits: ConnectorTool['result'],
-): { text: string; value: unknown; truncated: boolean } {
+): {
+  text: string
+  value: unknown
+  truncated: boolean
+  arrays: { path: string; shown: number; total: number }[]
+} {
   let truncated = false
+  const arrays: { path: string; shown: number; total: number }[] = []
   let nodes = 0
   let characters = 0
   const seen = new WeakSet()
-  const visit = (input: unknown, depth: number, project = false): unknown => {
+  const visit = (
+    input: unknown,
+    depth: number,
+    project = false,
+    path = '$',
+  ): unknown => {
     if (++nodes > 2000 || depth > 6 || characters >= limits.maxChars) {
       truncated = true
       return '[bounded]'
@@ -71,11 +82,13 @@ export function safeSerialize(
           const descriptor = Object.getOwnPropertyDescriptor(input, String(i))
           result.push(
             descriptor && 'value' in descriptor
-              ? visit(descriptor.value, depth + 1, depth === 0)
+              ? visit(descriptor.value, depth + 1, depth === 0, `${path}[${i}]`)
               : '[unserializable]',
           )
         }
         truncated ||= result.length < input.length
+        if (result.length < input.length && arrays.length < 5)
+          arrays.push({ path, shown: result.length, total: input.length })
         return result
       }
       const result = Object.create(null) as Record<string, unknown>
@@ -92,7 +105,13 @@ export function safeSerialize(
         if (!descriptor?.enumerable) continue
         result[key] =
           'value' in descriptor
-            ? visit(descriptor.value, depth + 1)
+            ? visit(
+                descriptor.value,
+                depth + 1,
+                false,
+                // Keys come from plugin data; the path is echoed in a host line, so it is bounded.
+                `${path}[${JSON.stringify(key.slice(0, 64))}]`,
+              )
             : '[unserializable]'
       }
       return result
@@ -111,5 +130,5 @@ export function safeSerialize(
     text = text.slice(0, Math.floor(text.length * 0.8))
     truncated = true
   }
-  return { text, value: serialized, truncated }
+  return { text, value: serialized, truncated, arrays }
 }

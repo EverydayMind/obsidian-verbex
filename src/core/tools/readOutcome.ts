@@ -15,8 +15,20 @@ export function nonChangeResultOutcome(
     return toolFailed(
       `${modelMarker('toolError')} ${result.message})`,
       tool && TOOL_REGISTRY[tool]?.category === 'read'
-        ? { ...options, mutationScope: 'none', readFacts: result.facts }
-        : options,
+        ? {
+            ...options,
+            mutationScope: 'none',
+            readFacts: result.facts,
+            ...(result.retryAllowed !== undefined
+              ? { retry: { allowed: result.retryAllowed } }
+              : {}),
+          }
+        : {
+            ...options,
+            ...(result.retryAllowed !== undefined
+              ? { retry: { allowed: result.retryAllowed } }
+              : {}),
+          },
     )
   return readResultOutcome(result, tool)
 }

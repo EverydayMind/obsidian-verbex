@@ -16,8 +16,24 @@ import {
 } from '../../security/promptInjectionBoundary'
 import { assertUserVaultPath } from '../../security/vaultPathPolicy'
 import { RequestTool } from '../../types/llm/request'
+import { MAX_COUNTED_PROBLEMS } from '../interop/schemaMismatchMessage'
+import { schemaMismatchMessage } from '../interop/schemaSubset'
 import type { ProviderExecutionContext } from '../providerTurnTypes'
 
+import { connectorArgumentProblems } from './argumentProblems'
+import {
+  connectorAborted,
+  connectorAbortedWhileRunning,
+  connectorApprovalMissing,
+  connectorBusy,
+  connectorCallFailed,
+  connectorChangedAtInvocation,
+  connectorChangedBeforeInvocation,
+  connectorNotApproved,
+  connectorResultDiscarded,
+  connectorTimedOut,
+  vaultFileUnavailable,
+} from './connectorErrors'
 import * as modelText from './connectorModelText'
 import {
   ConnectorManifest,
@@ -25,7 +41,6 @@ import {
   approvalPayload,
   connectorManifestSchema,
   connectorToolName,
-  validateArguments,
 } from './manifestSchema'
 import { safeSerialize } from './safeSerialize'
 import {
@@ -198,7 +213,7 @@ export class PluginConnectorHost {
     const started = Date.now()
     try {
       if (this.disposed || ctx?.signal?.aborted)
-        throw new Error('Connector call aborted.')
+        throw new Error(connectorAborted())
       await this.refresh()
       const entry = this.entries.get(name)
       if (
@@ -206,16 +221,20 @@ export class PluginConnectorHost {
         !ctx?.snapshot?.toolNames.includes(name) ||
         ctx.snapshot.connectorIdentities?.[name] !== entry.identity
       )
-        throw new Error('Connector is not approved in this turn snapshot.')
-      if (!validateArguments(entry.tool.inputSchema, args))
+        throw new Error(connectorNotApproved())
+      const problems = connectorArgumentProblems(
+        entry.tool.inputSchema,
+        args,
+        MAX_COUNTED_PROBLEMS + 1,
+      )
+      if (problems.length)
         return {
           kind: 'error',
-          message: 'Connector arguments do not match inputSchema.',
+          message: schemaMismatchMessage(problems),
           retryAllowed: true,
         }
       const id = entry.manifest.id
-      if (this.busy.has(id))
-        throw new Error('Previous connector call is still running.')
+      if (this.busy.has(id)) throw new Error(connectorBusy())
       const paths: string[] = []
       const callArgs = entry.tool.args.map((binding) => {
         if ('const' in binding) return binding.const
@@ -226,13 +245,13 @@ export class PluginConnectorHost {
         assertNotAiPrivate(path)
         const file = this.app.vault.getAbstractFileByPath(path)
         if (!(file instanceof TFile))
-          throw new Error(`Vault file unavailable: ${path}`)
+          throw new Error(vaultFileUnavailable(path))
         paths.push(path)
         return 'vaultPath' in binding ? path : file
       })
       const destination = `plugin://${entry.manifest.target.pluginId}/${id}`
       const manifestDigest = entry.manifest.approved?.manifestDigest
-      if (!manifestDigest) throw new Error('Connector approval missing.')
+      if (!manifestDigest) throw new Error(connectorApprovalMissing())
       const providerIdentity = {
         serverConfigHash: manifestDigest,
         connectionGeneration: entry.target.generation,
@@ -259,7 +278,7 @@ export class PluginConnectorHost {
         this.entries.get(name)?.identity !== entry.identity ||
         this.busy.has(id)
       )
-        throw new Error('Connector changed before invocation.')
+        throw new Error(connectorChangedBeforeInvocation())
       const target = this.resolve(entry.manifest)
       const handler = dataProperty(target.object, entry.tool.method) as (
         ...values: unknown[]
@@ -283,7 +302,7 @@ export class PluginConnectorHost {
       const actual = Promise.resolve()
         .then(() => {
           if (ctx.signal?.aborted || this.disposed || this.quarantined.has(id))
-            throw new Error('Connector call aborted.')
+            throw new Error(connectorAborted())
           const current = connectorManifestSchema.parse(
             this.getManifests().find((manifest) => manifest.id === id),
           )
@@ -305,7 +324,7 @@ export class PluginConnectorHost {
             JSON.stringify(approvalPayload(current)) !==
               JSON.stringify(approvalPayload(entry.manifest))
           )
-            throw new Error('Connector changed at invocation boundary.')
+            throw new Error(connectorChangedAtInvocation())
           return Reflect.apply(
             dataProperty(resolved.object, entry.tool.method) as (
               ...values: unknown[]
@@ -326,20 +345,10 @@ export class PluginConnectorHost {
           actual,
           new Promise<never>((_, reject) => {
             timer = runtimeTimers.setTimeout(
-              () =>
-                reject(
-                  new Error(
-                    'Connector timeout; target call may still be running.',
-                  ),
-                ),
+              () => reject(new Error(connectorTimedOut())),
               entry.tool.timeoutMs,
             )
-            abort = () =>
-              reject(
-                new Error(
-                  'Connector call aborted; target call may still be running.',
-                ),
-              )
+            abort = () => reject(new Error(connectorAbortedWhileRunning()))
             if (ctx.signal?.aborted) abort()
             else ctx.signal?.addEventListener('abort', abort, { once: true })
           }),
@@ -349,7 +358,7 @@ export class PluginConnectorHost {
         if (abort) ctx.signal?.removeEventListener('abort', abort)
       }
       if (ctx.signal?.aborted || this.disposed)
-        throw new Error('Connector result discarded after abort.')
+        throw new Error(connectorResultDiscarded())
       const result = safeSerialize(value, entry.tool.result)
       if (entry.tool.result.pathField) {
         const values = Array.isArray(result.value)
@@ -387,7 +396,9 @@ export class PluginConnectorHost {
           target.version,
           result.text,
           String(result.truncated),
-          events ? modelText.connectorVaultEvents(events) : '',
+          (result.arrays.length
+            ? modelText.connectorArrays(result.arrays)
+            : '') + (events ? modelText.connectorVaultEvents(events) : ''),
         ),
         evidencePaths: canonicalPaths,
         disclosure: {
@@ -402,8 +413,7 @@ export class PluginConnectorHost {
         return { kind: 'outcome', outcome: aiPrivateRefusalOutcome(error.path) }
       return {
         kind: 'error',
-        message:
-          error instanceof Error ? error.message : 'Connector call failed.',
+        message: error instanceof Error ? error.message : connectorCallFailed(),
       }
     }
   }

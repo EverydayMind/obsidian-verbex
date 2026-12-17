@@ -110,7 +110,12 @@ export function vaultGraphOneHop(
     for (const { path, count } of unresolvedFor(unresolved, source))
       pushEdge(`${source} -> ${path}\tcount=${count}\t(unresolved)`)
   if (totalEdges > edges.length)
-    edges.push(`... omitted ${totalEdges - edges.length} edge(s)`)
+    edges.push(
+      L({
+        ko: `... 간선 ${totalEdges - edges.length}개 생략`,
+        en: `... omitted ${totalEdges - edges.length} edge(s)`,
+      }),
+    )
   if (!edges.length) edges.push('(no links)')
   return [...totals, ...groups, ...edges].join('\n')
 }

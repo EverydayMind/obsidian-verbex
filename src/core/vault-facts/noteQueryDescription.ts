@@ -12,6 +12,13 @@ export function getQueryNotesDescription(locale: ModelLocale): string {
     ) +
     L(
       {
+        ko: ' numeric_field reports how many matching notes have a value, have no value, or could not be checked, and summarizes the usable numbers with count, sum, average, median, minimum and maximum when there are any (use these instead of copying values into calculate). Example: {folder:"20 회의", numeric_field:"budget", group_by:"kind"}.',
+        en: ' numeric_field reports how many matching notes have a value, have no value, or could not be checked, and summarizes the usable numbers with count, sum, average, median, minimum and maximum when there are any (use these instead of copying values into calculate). Example: {folder:"20 Meetings", numeric_field:"budget", group_by:"kind"}.',
+      },
+      locale,
+    ) +
+    L(
+      {
         ko: ' 개수·분포·정렬·과제 집계는 query_notes, 속성+낱말 OR·경로·태그·별칭 일치 노트 전부는 obsidian_query를 쓰세요.',
         en: ' Use query_notes for counts, distributions, sorting and task aggregates; use obsidian_query for all notes matching properties plus term OR, paths, tags or aliases.',
       },

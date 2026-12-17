@@ -27,14 +27,16 @@ export function executeNoteContext(
   const path = str(args, 'path')
   if (!path) return { kind: 'error', message: 'note_context requires "path".' }
   const file = fileForPath(normalizePath(path))
-  if (!file)
-    return {
-      kind: 'read',
-      text: L({
-        ko: `(노트를 찾지 못했습니다: ${path})`,
-        en: `(Note not found: ${path})`,
-      }),
-    }
+  if (!file) {
+    const message = L({
+      ko: `(노트를 찾지 못했습니다: ${path})`,
+      en: `(Note not found: ${path})`,
+    })
+    return path.toLowerCase().endsWith('.base') &&
+      ctx.app.vault.getFileByPath(path)
+      ? { kind: 'read', text: message }
+      : { kind: 'error', message }
+  }
   // Link maps are keyed by the resolved file path, not the requested one.
   const normalized = file.path
   const resolvedLinks: ResolvedLinks =
@@ -119,8 +121,8 @@ export function executeNoteContext(
       : null,
     siblings.length > 0
       ? L({
-          ko: `같은 폴더(${siblings.length}): ${siblings.slice(0, 25).join(', ')}${siblings.length > 25 ? ', …' : ''}`,
-          en: `Same folder (${siblings.length}): ${siblings.slice(0, 25).join(', ')}${siblings.length > 25 ? ', …' : ''}`,
+          ko: `같은 폴더(${siblings.length}): ${siblings.slice(0, 25).join(', ')}${siblings.length > 25 ? `, …\n같은 폴더 노트 ${siblings.length}개 중 25개 표시` : ''}`,
+          en: `Same folder (${siblings.length}): ${siblings.slice(0, 25).join(', ')}${siblings.length > 25 ? `, …\nShowing 25 of ${siblings.length} same-folder notes` : ''}`,
         })
       : null,
     headings.length > 0

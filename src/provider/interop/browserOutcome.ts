@@ -5,6 +5,7 @@ import {
 } from '../../core/llm/toolOutcome'
 import { L } from '../../i18n/modelText'
 
+import { browserError, changeNotApplied } from './browserFailureText'
 import { receiptObservedText } from './browserObserved'
 import { createdTabText } from './browserOutcomeText'
 import { fileSaveFacts } from './downloadContract'
@@ -18,6 +19,7 @@ export function receiptOutcome(
   observed?: JsonValue,
   createdTarget?: JsonObject,
   fileSave?: JsonObject,
+  errorCode?: JsonValue,
 ): AgentToolOutcome {
   const facts = receiptObservedText(observed) + fileSaveFacts(fileSave)
   const created = createdTabText(createdTarget)
@@ -37,10 +39,13 @@ export function receiptOutcome(
         },
       )
     : toolFailed(
-        L({
-          ko: '브라우저 동작이 적용되지 않았습니다. 자동 재실행하지 않습니다.',
-          en: 'The browser action was not applied. It will not be retried automatically.',
-        }) + facts,
+        (kind === 'not_dispatched' ? changeNotApplied() : '') +
+          L({
+            ko: '브라우저 동작이 적용되지 않았습니다. 자동 재실행하지 않습니다.',
+            en: 'The browser action was not applied. It will not be retried automatically.',
+          }) +
+          facts +
+          (kind === 'not_dispatched' ? browserError(errorCode) : ''),
         {
           mutationScope: kind === 'not_dispatched' ? 'none' : 'browser',
           retry: { allowed: false },

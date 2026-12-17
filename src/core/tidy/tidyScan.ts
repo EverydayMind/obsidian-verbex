@@ -5,7 +5,7 @@ import { coerceString } from '../../utils/coerceString'
 
 import { splitBlocks } from './noteBlocks'
 import { sanitizeNoteTitle } from './noteTitle'
-import * as tidyScanText from './tidyScanText'
+import * as tidyScanText from './tidyScanDisplay'
 import { type Frontmatter, readFrontmatter } from './tidyVault'
 
 const MAX_SCAN_NOTES = 400
@@ -173,19 +173,19 @@ export async function tidyScan(
         ),
       ),
     '',
-    tidyScanText.missingLinksHeading(unresolved.size),
+    tidyScanText.missingHeading(unresolved.size, limit),
     ...[...unresolved.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, limit)
       .map(([name, count]) => tidyScanText.missingLink(name, count)),
     '',
-    tidyScanText.untypedHeading(untyped.length),
+    tidyScanText.untypedLimitedHeading(untyped.length, limit),
     ...untyped.slice(0, limit).map((file) => `- ${file.path}`),
     '',
-    tidyScanText.unsafeHeading(invalid.length),
+    tidyScanText.unsafeLimitedHeading(invalid.length, limit),
     ...invalid.slice(0, limit).map((line) => `- ${line}`),
     '',
-    tidyScanText.tasksHeading(tasks.length),
+    tidyScanText.tasksLimitedHeading(tasks.length, limit),
     ...tasks.slice(0, limit).map((file) => {
       const data = properties.get(file.path) ?? {}
       const modified = new Date(file.stat.mtime).toISOString().slice(0, 10)

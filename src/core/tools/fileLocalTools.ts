@@ -1,6 +1,7 @@
 import { TFile, normalizePath, parseYaml, stringifyYaml } from 'obsidian'
 
 import { t } from '../../i18n'
+import { L } from '../../i18n/modelText'
 import { isAiPrivatePath } from '../../security/aiPrivatePaths'
 import { assertNotAiPrivate } from '../../security/aiPrivateRefusal'
 import {
@@ -10,6 +11,7 @@ import {
 import { resolveFolders } from '../../utils/folder-search'
 import { estimateTokens } from '../../utils/llm/estimateTokens'
 import { cachedLinkTargets } from '../../utils/vault-relations'
+import { formatProblems } from '../argumentProblems'
 import { executeRenderBaseTool } from '../obsidian-core/renderBaseTool'
 import { isDocumentPath } from '../rag/documentSources/indexableSources'
 import { SourceTextReader } from '../rag/sourceTextReader'
@@ -224,41 +226,53 @@ export async function executeFileTool(
 
     case 'update_frontmatter': {
       const requestedPath = str(args, 'path')
+      const problems: string[] = []
       if (!requestedPath)
-        return { kind: 'error', message: 'update_frontmatter requires "path".' }
-      const target = await readMutationTarget(tool, requestedPath, ctx, ['md'])
-      if ('kind' in target) return target
-      const { path, before } = target
-      if (before === null)
-        return { kind: 'error', message: `File not found: ${requestedPath}` }
+        problems.push(
+          L({
+            ko: 'update_frontmatter에는 path가 필요합니다.',
+            en: 'update_frontmatter requires "path".',
+          }),
+        )
       const setArg = args.set
-      if (
+      const badSet =
         setArg !== undefined &&
         (setArg === null || typeof setArg !== 'object' || Array.isArray(setArg))
-      )
-        return {
-          kind: 'error',
-          message: 'update_frontmatter "set" must be an object.',
-        }
+      if (badSet)
+        problems.push(
+          L({
+            ko: 'update_frontmatter의 set은 객체여야 합니다.',
+            en: 'update_frontmatter "set" must be an object.',
+          }),
+        )
       const setEntries = Object.entries(
-        (setArg ?? {}) as Record<string, unknown>,
+        (badSet ? {} : (setArg ?? {})) as Record<string, unknown>,
       )
       const removeArg = args.remove
-      if (
+      const badRemove =
         removeArg !== undefined &&
         (!Array.isArray(removeArg) ||
           removeArg.some((key) => typeof key !== 'string'))
+      if (badRemove)
+        problems.push(
+          L({
+            ko: 'update_frontmatter의 remove는 문자열 배열이어야 합니다.',
+            en: 'update_frontmatter "remove" must be an array of strings.',
+          }),
+        )
+      const removeKeys = (badRemove ? [] : (removeArg ?? [])) as string[]
+      if (
+        !badSet &&
+        !badRemove &&
+        setEntries.length === 0 &&
+        removeKeys.length === 0
       )
-        return {
-          kind: 'error',
-          message: 'update_frontmatter "remove" must be an array of strings.',
-        }
-      const removeKeys = (removeArg ?? []) as string[]
-      if (setEntries.length === 0 && removeKeys.length === 0)
-        return {
-          kind: 'error',
-          message: 'update_frontmatter requires a non-empty set or remove.',
-        }
+        problems.push(
+          L({
+            ko: 'update_frontmatter에는 비어 있지 않은 set 또는 remove가 필요합니다.',
+            en: 'update_frontmatter requires a non-empty set or remove.',
+          }),
+        )
       const keysAreValid = (key: string): boolean =>
         key.trim().length > 0 && !/[\r\n]/.test(key)
       if (
@@ -266,29 +280,44 @@ export async function executeFileTool(
           (key) => !keysAreValid(key),
         )
       )
-        return {
-          kind: 'error',
-          message: 'Frontmatter keys must be non-empty and single-line.',
-        }
+        problems.push(
+          L({
+            ko: 'Frontmatter 키는 비어 있지 않은 한 줄이어야 합니다.',
+            en: 'Frontmatter keys must be non-empty and single-line.',
+          }),
+        )
       const setKeys = new Set(setEntries.map(([key]) => key))
       if (removeKeys.some((key) => setKeys.has(key)))
-        return {
-          kind: 'error',
-          message:
-            'The same frontmatter key cannot appear in both set and remove.',
-        }
+        problems.push(
+          L({
+            ko: '같은 frontmatter 키를 set과 remove에 함께 넣을 수 없습니다.',
+            en: 'The same frontmatter key cannot appear in both set and remove.',
+          }),
+        )
       const valueIsSupported = (value: unknown): boolean =>
         typeof value === 'string' ||
         typeof value === 'boolean' ||
         (typeof value === 'number' && Number.isFinite(value)) ||
         (Array.isArray(value) &&
           value.every((item) => typeof item === 'string'))
-      if (setEntries.some(([, value]) => !valueIsSupported(value)))
-        return {
-          kind: 'error',
-          message:
-            'Frontmatter set values must be string, finite number, boolean, or string[].',
+      for (const [key, value] of setEntries) {
+        if (!valueIsSupported(value)) {
+          const label = key.slice(0, 64)
+          problems.push(
+            L({
+              ko: `Frontmatter set 값 ${label}은 문자열, 유한한 숫자, 불리언 또는 문자열 배열이어야 합니다.`,
+              en: `Frontmatter set values must be string, finite number, boolean, or string[]: ${label}.`,
+            }),
+          )
         }
+      }
+      if (problems.length || !requestedPath)
+        return { kind: 'error', message: formatProblems(problems) }
+      const target = await readMutationTarget(tool, requestedPath, ctx, ['md'])
+      if ('kind' in target) return target
+      const { path, before } = target
+      if (before === null)
+        return { kind: 'error', message: `File not found: ${requestedPath}` }
 
       const frontmatterMatch = FRONTMATTER_RE.exec(before)
       let existing: Record<string, unknown> = {}
@@ -589,6 +618,20 @@ export async function executeFileTool(
       const folderQuery = str(args, 'folder')
       if (!folderQuery)
         return { kind: 'error', message: 'read_folder requires "folder".' }
+      let folderPath: string
+      try {
+        folderPath = assertUserVaultPath(ctx.app, folderQuery)
+        if (folderPath.split('/').some((part) => part.startsWith('.')))
+          throw new Error()
+      } catch {
+        return {
+          kind: 'error',
+          message: L({
+            ko: '이 폴더 경로는 읽을 수 없습니다.',
+            en: 'This folder path cannot be read.',
+          }),
+        }
+      }
       const extension = str(args, 'extension')
       const maxTokensArg =
         typeof args.max_tokens === 'number' && args.max_tokens > 0
@@ -597,19 +640,22 @@ export async function executeFileTool(
       const budget = maxTokensArg ?? ctx.getContextBudget()
 
       const exact = listedFiles(ctx, folderQuery)
-      const matches = exact.length
-        ? [
-            {
-              path: normalizePath(folderQuery).replace(/\/$/, ''),
-              score: 1000,
-              fileCount: exact.length,
-            },
-          ]
-        : resolveFolders(ctx.app, folderQuery, 5, listedFiles(ctx))
+      const folderEntry = ctx.app.vault.getAbstractFileByPath(folderPath)
+      const folderExists = !!folderEntry && !(folderEntry instanceof TFile)
+      const matches =
+        exact.length || folderExists
+          ? [
+              {
+                path: normalizePath(folderQuery).replace(/\/$/, ''),
+                score: 1000,
+                fileCount: exact.length,
+              },
+            ]
+          : resolveFolders(ctx.app, folderQuery, 5, listedFiles(ctx))
       if (matches.length === 0) {
         return {
-          kind: 'read',
-          text: fileText.missingFolder(folderQuery),
+          kind: 'error',
+          message: fileText.missingFolder(folderQuery),
         }
       }
 
@@ -629,13 +675,32 @@ export async function executeFileTool(
           a.path.localeCompare(b.path),
       )
 
-      if (files.length === 0) {
+      if (files.length && files.every((file) => isAiPrivatePath(file.path))) {
         return {
           kind: 'read',
-          text: fileText.emptyFolder(
-            best.path,
-            extension ? `.${extension} ` : '',
-          ),
+          text: L({
+            ko: `${best.path}: 읽기 정책으로 표시할 파일이 없습니다.`,
+            en: `${best.path}: no files are visible under the read policy.`,
+          }),
+        }
+      }
+
+      if (files.length === 0) {
+        const excluded = ctx.app.vault
+          .getFiles()
+          .some((file) => file.path.startsWith(`${best.path}/`))
+        return {
+          kind: 'read',
+          text:
+            excluded && !extension
+              ? L({
+                  ko: `${best.path}: 읽기 정책으로 표시할 파일이 없습니다.`,
+                  en: `${best.path}: no files are visible under the read policy.`,
+                })
+              : fileText.emptyFolder(
+                  best.path,
+                  extension ? `.${extension} ` : '',
+                ),
         }
       }
 

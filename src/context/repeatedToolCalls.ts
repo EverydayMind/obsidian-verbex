@@ -95,6 +95,7 @@ export class RepeatedToolCalls {
     this.calls.set(key, { name: call.name, count, hash })
     if (
       outcome.userRejected ||
+      outcome.notApplied === 'observation_step' ||
       !previous ||
       previous.hash !== hash ||
       outcome.mutation !== 'none'

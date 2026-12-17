@@ -110,6 +110,10 @@ const SIMPLE_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
       /계산|합계|총합|누계|평균|비율|비중|증가율|감소율|증감률|퍼센트|\d\s*%|\bcalculate\b|\baverage\b|\bpercent(?:age)?\b|\bratio\b/i,
     names: ['calculate'],
   },
+  {
+    pattern: /합계|총합|합산|누계|평균|중앙값|표준편차|최[댓대]값|최[솟소]값/,
+    names: ['query_notes', 'calculate'],
+  },
   { pattern: DELETE_FILE_ROUTE, names: ['delete_file'] },
   { pattern: MOVE_FILE_ROUTE, names: ['move_file'] },
   { pattern: RENAME_FILE_ROUTE, names: ['rename_file'] },
