@@ -34,6 +34,11 @@ import { getChatModelClient } from './manager'
 import { ModelAlias, resolveChatModelId } from './modelSelection'
 import { resolveOpenAIApiMode } from './openAIRequestPolicy'
 import type { OutputLimitFacts } from './outputLimitRetry'
+import {
+  aliasRequestTools,
+  aliasesReservedSchemaNames,
+  restoreToolCallArguments,
+} from './reservedSchemaNames'
 import { assertNoResponsesReplay } from './responsesReplay'
 import {
   TOOL_IMAGE_TOKEN_RESERVE,
@@ -172,6 +177,11 @@ export async function runChatStep(
     input.tools.length > 0
       ? input.tools
       : undefined
+  const aliasToolSchemas = tools && aliasesReservedSchemaNames(model.model)
+  const restoreToolCalls = (calls: ToolCall[]) =>
+    aliasToolSchemas
+      ? calls.map((call) => restoreToolCallArguments(call, tools))
+      : calls
   // Tool turns use the model-scoped policy because the caller's generic
   // reasoning option may be incompatible with function tools on this model.
   // Models without the OpenAI-compatible field keep the field omitted.
@@ -219,7 +229,9 @@ export async function runChatStep(
     ...(input.temperature !== undefined
       ? { temperature: input.temperature }
       : {}),
-    ...(tools ? { tools } : {}),
+    ...(tools
+      ? { tools: aliasToolSchemas ? aliasRequestTools(tools) : tools }
+      : {}),
     ...(tools && input.toolChoice ? { tool_choice: input.toolChoice } : {}),
     ...(input.responseFormat ? { response_format: input.responseFormat } : {}),
     ...(effectiveReasoningEffort !== undefined
@@ -363,13 +375,15 @@ export async function runChatStep(
       ...(streamed.provider ? { provider: streamed.provider } : {}),
       text: streamed.text,
       reasoning: null, // raw reasoning 차단 정책 적용 (기본 raw 간주하여 폐기)
-      toolCalls: [...streamed.toolCalls.values()]
-        .filter((call) => call.name)
-        .map((call) => ({
-          ...(call.id ? { id: call.id } : {}),
-          type: 'function' as const,
-          function: { name: call.name, arguments: call.arguments },
-        })),
+      toolCalls: restoreToolCalls(
+        [...streamed.toolCalls.values()]
+          .filter((call) => call.name)
+          .map((call) => ({
+            ...(call.id ? { id: call.id } : {}),
+            type: 'function' as const,
+            function: { name: call.name, arguments: call.arguments },
+          })),
+      ),
       finishReason: streamed.finishReason,
       usage: streamed.usage ?? (await estimateUsage(messages, streamed.text)),
       usageEstimated,
@@ -414,7 +428,7 @@ export async function runChatStep(
     ...(response.provider ? { provider: response.provider } : {}),
     text,
     reasoning: null, // raw reasoning 차단 정책 적용 (기본 raw 간주하여 폐기)
-    toolCalls: choice?.message.tool_calls ?? [],
+    toolCalls: restoreToolCalls(choice?.message.tool_calls ?? []),
     finishReason: repeated
       ? 'degenerate_repetition'
       : (choice?.finish_reason ?? null),
