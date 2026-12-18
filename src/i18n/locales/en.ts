@@ -5,6 +5,7 @@ import { ui11 } from './ui-en-11'
 import { ui12 } from './ui-en-12'
 import { census } from './ui-en-13'
 import { ui14 } from './ui-en-14'
+import { ui15 } from './ui-en-15'
 import { ui2 } from './ui-en-2'
 import { ui3 } from './ui-en-3'
 import { ui4 } from './ui-en-4'
@@ -252,12 +253,18 @@ export const en = {
     ...ui11,
     ...ui12,
     ...ui14,
+    ...ui15,
   },
   linkSuggestions: {
     commandName: 'Suggest note link for typed text',
     header: '“{text}” → link',
     listboxLabel: 'Note link suggestions',
-    footerHint: 'Tab link · Alt+↑↓ choose · Esc close',
+    footer: {
+      move: '{keys} choose',
+      accept: '{key} link',
+      click: 'Click to link',
+      close: 'Esc close',
+    },
     signals: {
       title: 'Title',
       keyword: 'Keyword',
@@ -1227,7 +1234,41 @@ export const en = {
       title: 'Inline note link suggestions',
       commandHint: {
         name: 'Find notes with similar meaning',
-        desc: "The command '{command}' also shows notes with similar keywords or meaning when no title matches. Meaning search runs only when the search mode is not BM25-only; until the semantic index is ready, only title and keyword matches appear. Assign the command a hotkey in Settings › Hotkeys.",
+        desc: "The command '{command}' also shows notes with similar keywords or meaning when no title matches. Meaning search runs only when the search mode is not BM25-only; until the semantic index is ready, only title and keyword matches appear. Open it with the key below, or run it from the command palette. If a key below is also an Obsidian hotkey for another command (Settings › Hotkeys), that command gets it first, so pick a key no hotkey uses.",
+      },
+      keys: {
+        trigger: {
+          name: 'Open suggestions',
+          desc: 'Opens the list of notes similar to what you are typing. Default: {key}.',
+        },
+        next: {
+          name: 'Next suggestion',
+          desc: 'Selects the next note in the list. Default: {key}.',
+        },
+        previous: {
+          name: 'Previous suggestion',
+          desc: 'Selects the previous note in the list. Default: {key}.',
+        },
+        accept: {
+          name: 'Insert link',
+          desc: 'Inserts a link to the selected note. No note is selected when the list opens, so the key works as usual until you select one. Default: {key}.',
+        },
+        change: 'Change',
+        reset: 'Default',
+        clear: 'Clear',
+        recording: 'Press a key (Esc to cancel)',
+        none: 'None',
+        conflict: "Same key as '{action}'",
+        conflictRejected: "Already used by '{action}'",
+        unusableOnMac:
+          'On macOS, Option with a letter types a character, so this key will not work',
+        failures: {
+          needs_modifier: 'Press it together with Alt or Ctrl',
+          mac_option_char:
+            'On macOS, Option with a letter types a character. Use Ctrl or Cmd',
+          unsupported: "This key can't be used",
+          composing: 'Finish composing text, then press the key again',
+        },
       },
       auto: {
         name: 'Suggest links while typing',

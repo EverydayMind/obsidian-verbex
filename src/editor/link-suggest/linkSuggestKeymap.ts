@@ -1,81 +1,68 @@
-import { Prec, type StateEffectType, type StateField } from '@codemirror/state'
-import { type EditorView, keymap } from '@codemirror/view'
+import { type Extension, Prec } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 
-import type {
-  LinkSuggestEditorInfo,
-  LinkSuggestExtensionPorts,
-  LinkSuggestPopupState,
-  LinkSuggestViewController,
-} from './linkSuggestExtension'
+import {
+  type LinkSuggestKeyHandlerDeps,
+  createLinkSuggestKeyCommands,
+} from './linkSuggestKeyCommands'
+import { currentLinkSuggestPlatform } from './linkSuggestKeyLabels'
+import {
+  type PrivateKeymap,
+  createPrivateKeymap,
+  runPrivateKeymap,
+} from './linkSuggestKeyRunner'
+import {
+  type LinkSuggestKeyAction,
+  isValidLinkSuggestBinding,
+  resolveLinkSuggestKeys,
+} from './linkSuggestKeys'
 
-export function createLinkSuggestKeymap(
-  linkSuggestField: StateField<LinkSuggestPopupState | null>,
-  moveSelectionEffect: StateEffectType<number>,
-  passThroughWhenInactive: (view: EditorView) => boolean,
-  applyCandidate: (
-    view: EditorView,
-    popup: LinkSuggestPopupState,
-    index: number,
-  ) => 'applied' | 'composing' | 'other_popup' | 'aborted' | 'blocked_chars',
-  getInfo: (state: EditorView['state']) => LinkSuggestEditorInfo | null,
-  ports: LinkSuggestExtensionPorts,
-  viewToControllerMap: WeakMap<EditorView, LinkSuggestViewController>,
-) {
+// Earlier actions win when two actions share a key.
+const ACTION_ORDER: readonly LinkSuggestKeyAction[] = [
+  'accept',
+  'next',
+  'previous',
+  'trigger',
+]
+
+export function createLinkSuggestKeyHandler(
+  deps: LinkSuggestKeyHandlerDeps,
+): Extension {
+  const { commands, escape, withView } = createLinkSuggestKeyCommands(deps)
+  let cached: { signature: string; keymap: PrivateKeymap | null } | null = null
+
+  // Rebuilt only when the keys in effect change; read on every key press so a
+  // settings change applies from the next key without rebuilding the editor.
+  const currentKeymap = (): PrivateKeymap | null => {
+    const platform = currentLinkSuggestPlatform()
+    const keys = resolveLinkSuggestKeys(
+      deps.ports.getSettings().verbex.linkSuggestions.keys,
+      platform,
+    )
+    const signature = [platform, ...ACTION_ORDER.map((a) => keys[a])].join('\n')
+    if (cached?.signature !== signature) {
+      const bindings = ACTION_ORDER.filter(
+        (a) => keys[a] !== '' && isValidLinkSuggestBinding(keys[a], a),
+      ).map((a) => ({ key: keys[a], run: commands[a] }))
+      const keymap = createPrivateKeymap([
+        ...bindings,
+        { key: 'Escape', run: escape },
+      ])
+      cached = { signature, keymap }
+    }
+    return cached.keymap
+  }
+
   return Prec.highest(
-    keymap.of([
-      {
-        key: 'Tab',
-        run: (view) => {
-          if (passThroughWhenInactive(view)) return false
-          if (view.composing || view.compositionStarted) return false
-          const popup = view.state.field(linkSuggestField, false)
-          if (!popup || popup.items.length === 0) return false
-          const outcome = applyCandidate(view, popup, popup.selectedIndex)
-          return outcome !== 'other_popup' && outcome !== 'composing'
-        },
+    EditorView.domEventHandlers({
+      keydown: (event, view) => {
+        if (deps.passThroughWhenInactive(view)) return false
+        const composing = view.composing || view.compositionStarted
+        if (composing && event.key !== 'Escape') return false
+        const keymap = currentKeymap()
+        if (!keymap) return false
+        return withView(view, () => runPrivateKeymap(keymap, event))
       },
-      {
-        key: 'Alt-ArrowDown',
-        run: (view) => {
-          if (passThroughWhenInactive(view)) return false
-          const popup = view.state.field(linkSuggestField, false)
-          if (!popup || popup.items.length === 0) return false
-          const nextIndex = (popup.selectedIndex + 1) % popup.items.length
-          view.dispatch({ effects: moveSelectionEffect.of(nextIndex) })
-          return true
-        },
-      },
-      {
-        key: 'Alt-ArrowUp',
-        run: (view) => {
-          if (passThroughWhenInactive(view)) return false
-          const popup = view.state.field(linkSuggestField, false)
-          if (!popup || popup.items.length === 0) return false
-          const nextIndex =
-            (popup.selectedIndex - 1 + popup.items.length) % popup.items.length
-          view.dispatch({ effects: moveSelectionEffect.of(nextIndex) })
-          return true
-        },
-      },
-      {
-        key: 'Escape',
-        run: (view) => {
-          const popup = view.state.field(linkSuggestField, false)
-          if (!popup) return false
-          if (
-            popup.mode === 'auto' &&
-            getInfo(view.state)?.file?.path === popup.sourcePath
-          ) {
-            for (const path of popup.gatedPaths) {
-              ports.service.dismissTarget(popup.sourcePath, path)
-            }
-          }
-          const controller = viewToControllerMap.get(view)
-          controller?.close()
-          // Return false so Escape still propagates (e.g. Vim insert -> normal mode).
-          return false
-        },
-      },
-    ]),
+    }),
   )
 }

@@ -1,3 +1,5 @@
+import type { App } from 'obsidian'
+
 import { useSettings } from '../../../contexts/settings-context'
 import { t } from '../../../i18n'
 import type { VerbexSettings } from '../../../settings/schema/setting.types'
@@ -5,6 +7,8 @@ import { ObsidianDropdown } from '../../common/ObsidianDropdown'
 import { ObsidianSetting } from '../../common/ObsidianSetting'
 import { ObsidianTextInput } from '../../common/ObsidianTextInput'
 import { ObsidianToggle } from '../../common/ObsidianToggle'
+
+import { LinkSuggestKeysSetting } from './LinkSuggestKeysSetting'
 
 type LinkSuggestionsSettings = VerbexSettings['verbex']['linkSuggestions']
 
@@ -32,7 +36,7 @@ function getLinkTextOptions(): Record<
   }
 }
 
-export function LinkSuggestionsSection() {
+export function LinkSuggestionsSection({ app }: { app: App }) {
   const { settings, setSettings } = useSettings()
   const linkSuggestions = settings.verbex.linkSuggestions
 
@@ -68,6 +72,8 @@ export function LinkSuggestionsSection() {
           command: t('linkSuggestions.commandName'),
         })}
       />
+
+      <LinkSuggestKeysSetting app={app} />
 
       <ObsidianSetting
         name={t('settings.linkSuggestions.delayMs.name')}

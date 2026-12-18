@@ -17,16 +17,16 @@ import { t } from '../../i18n'
 import type { VerbexSettings } from '../../settings/schema/setting.types'
 
 import { createDetachableLinkSuggestPorts } from './detachableLinkSuggestPorts'
-import {
-  createLinkSuggestExtension,
-  getEditorViewForEditor,
-  triggerLinkSuggestCommandOnView,
-} from './linkSuggestExtension'
+import { createLinkSuggestExtension } from './linkSuggestExtension'
 import {
   type LexicalSnapshotRanker,
   type LinkSuggestRagEngine,
   LinkSuggestionService,
 } from './linkSuggestionService'
+import {
+  getEditorViewForEditor,
+  triggerLinkSuggestCommandOnView,
+} from './linkSuggestViewRegistry'
 import { NoteTitleIndex } from './noteTitleIndex'
 
 export type LinkSuggestionsPluginHost = {

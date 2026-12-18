@@ -8,6 +8,10 @@ import {
   DEFAULT_WORKFLOWS_FOLDER,
   LOCAL_E5_FP16_MODEL_ID,
 } from '../../constants'
+import {
+  type LinkSuggestKeyAction,
+  isValidLinkSuggestBinding,
+} from '../../editor/link-suggest/linkSuggestKeys'
 import { t } from '../../i18n'
 import { connectorSettingsSchema } from '../../provider/connectors/manifestSchema'
 import { nativeProviderSettingsSchema } from '../../provider/interop/protocol'
@@ -235,11 +239,28 @@ const relatedNotesSchema = z.object({
   limit: z.number().int().min(1).max(50).catch(8),
 })
 
+// null = the platform default, '' = unused, anything else = a CodeMirror key
+// name. A broken value falls back to the default for that field only.
+const linkSuggestBindingSchema = (action: LinkSuggestKeyAction) =>
+  z
+    .string()
+    .refine((value) => isValidLinkSuggestBinding(value, action))
+    .nullable()
+    .catch(null)
+
+const linkSuggestKeysSchema = z.object({
+  trigger: linkSuggestBindingSchema('trigger'),
+  next: linkSuggestBindingSchema('next'),
+  previous: linkSuggestBindingSchema('previous'),
+  accept: linkSuggestBindingSchema('accept'),
+})
+
 const linkSuggestionsSchema = z.object({
   auto: z.boolean().catch(false),
   delayMs: z.number().int().min(300).max(3000).catch(700),
   limit: z.number().int().min(1).max(8).catch(5),
   linkText: z.enum(['typed', 'title']).catch('typed'),
+  keys: linkSuggestKeysSchema.catch(linkSuggestKeysSchema.parse({})),
 })
 
 const embeddingIndexStateSchema = z.discriminatedUnion('phase', [

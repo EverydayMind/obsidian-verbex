@@ -112,7 +112,7 @@ export function SearchPanel({ app, plugin }: PanelProps) {
         <h2 className="verbex-settings-header">{t('views.related.title')}</h2>
         <VerbexRelatedNotesSetting />
       </div>
-      <LinkSuggestionsSection />
+      <LinkSuggestionsSection app={app} />
       <SettingsAdvanced>
         <DocumentIndexSettings app={app} part="advanced" />
         <RAGAdvancedSettings app={app} plugin={plugin} />

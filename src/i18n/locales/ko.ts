@@ -6,6 +6,7 @@ import { ui11 } from './ui-ko-11'
 import { ui12 } from './ui-ko-12'
 import { census } from './ui-ko-13'
 import { ui14 } from './ui-ko-14'
+import { ui15 } from './ui-ko-15'
 import { ui2 } from './ui-ko-2'
 import { ui3 } from './ui-ko-3'
 import { ui4 } from './ui-ko-4'
@@ -246,12 +247,18 @@ export const ko = {
     ...ui11,
     ...ui12,
     ...ui14,
+    ...ui15,
   },
   linkSuggestions: {
     commandName: '입력 중인 글과 비슷한 노트 링크 제안',
     header: '“{text}” → 링크',
     listboxLabel: '노트 링크 제안',
-    footerHint: 'Tab 링크로 바꾸기 · Alt+↑↓ 고르기 · Esc 닫기',
+    footer: {
+      move: '{keys} 고르기',
+      accept: '{key} 링크로 바꾸기',
+      click: '클릭해 링크로 바꾸기',
+      close: 'Esc 닫기',
+    },
     signals: {
       title: '제목',
       keyword: '키워드',
@@ -1218,7 +1225,42 @@ export const ko = {
       title: '입력 중 노트 링크 제안',
       commandHint: {
         name: '의미가 비슷한 노트 찾기',
-        desc: "명령 '{command}'은(는) 제목이 맞지 않아도 키워드나 의미가 비슷한 노트를 보여 줍니다. 의미 검색은 검색 방식이 BM25 전용이 아닐 때 쓰며, 의미 색인이 준비되기 전에는 제목·키워드 결과만 나옵니다. 설정 › 단축키에서 이 명령에 단축키를 지정해 쓰세요.",
+        desc: "명령 '{command}'은(는) 제목이 맞지 않아도 키워드나 의미가 비슷한 노트를 보여 줍니다. 의미 검색은 검색 방식이 BM25 전용이 아닐 때 쓰며, 의미 색인이 준비되기 전에는 제목·키워드 결과만 나옵니다. 아래 '목록 열기' 키로 부르거나 명령 팔레트에서 실행하세요. 아래 키가 Obsidian 단축키(설정 › 단축키)에 있는 다른 명령의 키와 같으면 그 명령이 먼저 받으므로, 겹치지 않는 키를 고르세요.",
+      },
+      keys: {
+        trigger: {
+          name: '목록 열기',
+          desc: '편집기에서 이 키를 누르면 입력 중인 글과 비슷한 노트 목록을 엽니다. 기본값 {key}.',
+        },
+        next: {
+          name: '다음 후보',
+          desc: '목록에서 아래 후보를 고릅니다. 기본값 {key}.',
+        },
+        previous: {
+          name: '이전 후보',
+          desc: '목록에서 위 후보를 고릅니다. 기본값 {key}.',
+        },
+        accept: {
+          name: '링크로 바꾸기',
+          desc: '고른 후보로 링크를 넣습니다. 목록이 열릴 때는 아무 후보도 골라져 있지 않으므로, 고르기 전에는 이 키가 평소대로 동작합니다. 기본값 {key}.',
+        },
+        change: '바꾸기',
+        reset: '기본값',
+        clear: '지우기',
+        recording: '키를 누르세요 (Esc 취소)',
+        none: '없음',
+        conflict: "'{action}'에 쓰는 키와 같습니다",
+        conflictRejected: "이미 '{action}'에 쓰는 키입니다",
+        unusableOnMac:
+          'macOS에서는 Option+글자가 글자 입력이 되어 이 키가 동작하지 않습니다',
+        failures: {
+          needs_modifier: 'Alt, Ctrl 같은 보조 키와 함께 누르세요',
+          mac_option_char:
+            'macOS에서 Option+글자는 글자 입력이 됩니다. Ctrl이나 Cmd와 함께 누르세요',
+          unsupported: '이 키는 쓸 수 없습니다',
+          composing:
+            '한글 조합 중에는 기록할 수 없습니다. 조합을 끝내고 다시 누르세요',
+        },
       },
       auto: {
         name: '입력 중 자동 제안',

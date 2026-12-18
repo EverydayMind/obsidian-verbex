@@ -11,6 +11,8 @@ export type LinkSuggestTooltipModel = {
   selectedIndex: number
   footerNotice: LinkSuggestFooterNotice | null
   message: string | null
+  /** Key hints for the footer, already built from the keys in effect. */
+  footerHint: string
 }
 
 function signalLabel(signal: LinkSuggestionSignal): string {
@@ -149,7 +151,7 @@ export function createLinkSuggestTooltipDom(
 
     if (model.items.length > 0) {
       const footer = root.createDiv({ cls: 'verbex-link-suggest-footer' })
-      footer.setText(t('linkSuggestions.footerHint'))
+      footer.setText(model.footerHint)
     }
   }
 

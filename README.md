@@ -20,7 +20,8 @@ Desktop only. The interface and the agent follow the app language: Korean when O
 - **Search.** Keyword (BM25) search works out of the box. Embedding search is optional and can use a provider you configure.
 - **Tools from other plugins.** Companion plugins expose their tools to the agent after you approve them (see below). MCP servers are supported too.
 - **Inline writing.** Continue writing at the cursor or rewrite the selection from the command palette.
-- **Note links as you write.** A command, or an optional list that appears when you pause typing, suggests notes whose title, keywords or meaning match the words you just typed; Tab turns the words into a link. Turn it on in **Settings → Search → Inline note link suggestions**.
+- **Note links as you write.** Press Alt+/ (Ctrl+/ on macOS), or pause typing to get the optional automatic list, to see notes whose title, keywords or meaning match the words you just typed. Choose one with Alt+↓/↑ and press Enter to turn the words into a link. Change the keys or turn on the automatic list in **Settings → Search → Inline note link suggestions**.
+- **Folder check.** Right-click a folder and choose **Check folder** to see notes missing a property most of the folder's notes have, property values that differ only in case, spaces or hyphens, and broken links. It runs without a model.
 
 ## Working with core plugins
 

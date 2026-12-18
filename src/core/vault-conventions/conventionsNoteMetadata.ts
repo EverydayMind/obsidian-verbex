@@ -43,19 +43,23 @@ export function commonNameFormat(
   )?.[0]
 }
 
+export function isDocumentProjectionNote(app: App, file: TFile): boolean {
+  const source = file.path.slice(0, -'.index.md'.length)
+  return (
+    /\.(?:hwp|hwpx|pdf)\.index\.md$/i.test(file.path) &&
+    app.vault.getFileByPath(source)?.path === source
+  )
+}
+
 export function isConventionSource(
   app: App,
   settings: VerbexSettings,
   file: TFile,
 ): boolean {
-  const source = file.path.slice(0, -'.index.md'.length)
   return (
     file.path !== VAULT_CONVENTIONS_PATH &&
     shouldIndexSource(file, settings, false, app) &&
-    !(
-      /\.(?:hwp|hwpx|pdf)\.index\.md$/i.test(file.path) &&
-      app.vault.getFileByPath(source)?.path === source
-    )
+    !isDocumentProjectionNote(app, file)
   )
 }
 

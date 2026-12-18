@@ -92,6 +92,10 @@ export function ranked<K extends string>(
     .sort((a, b) => b.count - a.count || compareConventionNames(a.name, b.name))
 }
 
+export function variantKey(value: string): string {
+  return value.toLowerCase().replace(/[\s-]+/g, '')
+}
+
 export function atLeast80(count: number, total: number): boolean {
   return total > 0 && count * 5 >= total * 4
 }

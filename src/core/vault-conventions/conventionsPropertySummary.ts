@@ -7,6 +7,7 @@ import {
   atLeast80,
   bucket,
   ranked,
+  variantKey,
 } from './conventionsObservations'
 import { compareConventionNames } from './conventionsSchema'
 
@@ -15,9 +16,7 @@ type NamedValue = ValueTally & { label: string }
 function variants(values: string[]): string[][] {
   const groups = new Map<string, string[]>()
   for (const name of values)
-    bucket(groups, name.toLowerCase().replace(/[\s-]+/g, ''), () => []).push(
-      name,
-    )
+    bucket(groups, variantKey(name), () => []).push(name)
   return [...groups.values()].filter((group) => group.length > 1)
 }
 

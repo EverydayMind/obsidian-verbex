@@ -118,6 +118,7 @@ import {
   isEmbeddingIndexAbortError,
 } from './database/modules/vector/VectorManager'
 import { registerLinkSuggestions } from './editor/link-suggest/registerLinkSuggestions'
+import { registerHumanWork } from './human-work/registerHumanWork'
 import { t } from './i18n'
 import { initModelLocale } from './i18n/modelLocale'
 import { L } from './i18n/modelText'
@@ -537,6 +538,7 @@ export default class VerbexPlugin extends Plugin {
     )
     registerVaultConventionsEvents(this, this.verbexController.vaultConventions)
     registerVaultConventionsUi(this)
+    registerHumanWork(this)
     registerLinkSuggestions({
       plugin: this,
       getSettings: () => this.settings,

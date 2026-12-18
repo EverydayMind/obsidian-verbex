@@ -8,6 +8,7 @@ import type {
 import { validateLinkAuditArgs } from './linkAuditArgs'
 import { unresolvedSummary } from './linkAuditSummaryText'
 import * as modelText from './linkAuditText'
+import { unresolvedLinkRows } from './unresolvedLinkRows'
 
 export function auditLinks(
   args: ToolArgs,
@@ -51,12 +52,11 @@ export function auditLinks(
       unindexed,
     )
   } else {
-    const entries = files.flatMap((f) =>
-      Object.entries(unresolved[f.path] ?? {})
-        .filter(([, n]) => n > 0)
-        .sort(([a], [b]) => a.localeCompare(b, 'ko'))
-        .map(([target, n]) => ({ source: f.path, target, n })),
-    )
+    const entries = unresolvedLinkRows(ctx.app, files).map((e) => ({
+      source: e.source,
+      target: e.target,
+      n: e.count,
+    }))
     rows = entries.map((e) => modelText.row(e.source, e.target, e.n))
     const cachedLinks = indexed.reduce(
       (sum, f) =>

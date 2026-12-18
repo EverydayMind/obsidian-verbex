@@ -35,12 +35,14 @@ import type {
   LinkSuggestSearchInput,
   LinkSuggestSearchOutput,
 } from './linkSuggestionService'
-import { createLinkSuggestKeymap } from './linkSuggestKeymap'
+import { linkSuggestFooterHint } from './linkSuggestKeyLabels'
+import { createLinkSuggestKeyHandler } from './linkSuggestKeymap'
 import {
   type RenderedTooltipHandle,
   createLinkSuggestTooltipDom,
   fitTooltipIntoBounds,
 } from './linkSuggestTooltip'
+import { editorToViewMap, viewToControllerMap } from './linkSuggestViewRegistry'
 import { type MarkdownLinkGenerator, buildLinkReplacement } from './linkText'
 import {
   carryProseBlockCache,
@@ -61,6 +63,7 @@ export type LinkSuggestPopupState = {
   items: readonly RankedLinkSuggestion[]
   /** Every target that passed the gate before the candidate limit was applied. */
   gatedPaths: readonly string[]
+  /** -1 = none selected (how every popup opens); Alt+arrows select. */
   selectedIndex: number
   footerNotice: LinkSuggestFooterNotice | null
   message: string | null
@@ -93,30 +96,11 @@ export type LinkSuggestExtensionPorts = {
   hasOtherSuggestion?: (doc: Document) => boolean
 }
 
-export type LinkSuggestViewController = {
-  triggerCommand: () => void
-  close: () => void
-}
-
 const openPopupEffect = StateEffect.define<LinkSuggestPopupState>()
 const closePopupEffect = StateEffect.define()
 const moveSelectionEffect = StateEffect.define<number>()
 const setMessageEffect = StateEffect.define<string>()
 const showHighlightEffect = StateEffect.define()
-
-const editorToViewMap = new WeakMap<Editor, EditorView>()
-const viewToControllerMap = new WeakMap<EditorView, LinkSuggestViewController>()
-
-export function getEditorViewForEditor(editor: Editor): EditorView | undefined {
-  return editorToViewMap.get(editor)
-}
-
-export function triggerLinkSuggestCommandOnView(view: EditorView): boolean {
-  const controller = viewToControllerMap.get(view)
-  if (!controller) return false
-  controller.triggerCommand()
-  return true
-}
 
 export function hasVisibleOtherSuggestion(doc: Document): boolean {
   const containers = doc.querySelectorAll('.suggestion-container')
@@ -266,6 +250,10 @@ export function createLinkSuggestExtension(
     return 'applied'
   }
 
+  // Read at render time so a changed key shows up the next time the popup updates.
+  const footerHint = () =>
+    linkSuggestFooterHint(ports.getSettings().verbex.linkSuggestions.keys)
+
   const tooltipFacet = showTooltip.compute([linkSuggestField], (state) => {
     const popup = state.field(linkSuggestField, false)
     if (!popup) return null
@@ -289,6 +277,7 @@ export function createLinkSuggestExtension(
             selectedIndex: current.selectedIndex,
             footerNotice: current.footerNotice,
             message: current.message,
+            footerHint: footerHint(),
           },
           (clickedIndex) => {
             if (view.composing || view.compositionStarted) return
@@ -312,6 +301,7 @@ export function createLinkSuggestExtension(
               selectedIndex: next.selectedIndex,
               footerNotice: next.footerNotice,
               message: next.message,
+              footerHint: footerHint(),
             })
           },
           destroy: () => {
@@ -360,15 +350,15 @@ export function createLinkSuggestExtension(
     return true
   }
 
-  const linkSuggestKeymap = createLinkSuggestKeymap(
-    linkSuggestField,
+  const linkSuggestKeymap = createLinkSuggestKeyHandler({
+    field: linkSuggestField,
     moveSelectionEffect,
     passThroughWhenInactive,
     applyCandidate,
     getInfo,
+    hasOtherSuggestion: checkOtherSuggestion,
     ports,
-    viewToControllerMap,
-  )
+  })
   const plugin = ViewPlugin.fromClass(
     class {
       private timer: ReturnType<typeof runtimeTimers.setTimeout> | null = null
@@ -686,7 +676,7 @@ export function createLinkSuggestExtension(
               cursorPos,
               items: result.items,
               gatedPaths: result.gatedPaths,
-              selectedIndex: 0,
+              selectedIndex: -1,
               footerNotice: result.footerNotice,
               message: null,
               suppressHighlight: composingNow,
@@ -873,7 +863,7 @@ export function createLinkSuggestExtension(
             cursorPos: input.cursorPos,
             items: result.items,
             gatedPaths: [],
-            selectedIndex: 0,
+            selectedIndex: -1,
             footerNotice: result.footerNotice,
             message:
               result.items.length === 0
@@ -909,7 +899,7 @@ export function createLinkSuggestExtension(
             cursorPos,
             items: [],
             gatedPaths: [],
-            selectedIndex: 0,
+            selectedIndex: -1,
             footerNotice: null,
             message,
           }),
