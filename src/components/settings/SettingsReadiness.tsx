@@ -110,11 +110,15 @@ export function SettingsReadiness({
     }))
     .filter((item) => item.count > 0)
 
-  const toolApprovalJump = (providerId: string) => ({
+  const toolApprovalJump = (providerId?: string) => ({
     label: t('settings.readiness.goToToolApproval'),
     onClick: () => {
       onShowToolManagement()
-      plugin.requestSettingsFocus({ section: 'tool-approval', providerId })
+      plugin.requestSettingsFocus(
+        providerId
+          ? { section: 'tool-approval', purpose: 'save-tools', providerId }
+          : { section: 'tool-approval', purpose: 'approve' },
+      )
     },
   })
 
@@ -189,7 +193,7 @@ export function SettingsReadiness({
             text={t('settings.readiness.approvalsPending', {
               count: pending.length,
             })}
-            action={toolApprovalJump(pending[0].providerId)}
+            action={toolApprovalJump()}
           />
         ) : (
           <ReadinessLine

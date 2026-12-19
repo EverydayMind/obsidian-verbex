@@ -22,6 +22,9 @@ Desktop only. The interface and the agent follow the app language: Korean when O
 - **Inline writing.** Continue writing at the cursor or rewrite the selection from the command palette.
 - **Note links as you write.** Press Alt+/ (Ctrl+/ on macOS), or pause typing to get the optional automatic list, to see notes whose title, keywords or meaning match the words you just typed. Choose one with Alt+↓/↑ and press Enter to turn the words into a link. Change the keys or turn on the automatic list in **Settings → Search → Inline note link suggestions**.
 - **Folder check.** Right-click a folder and choose **Check folder** to see notes missing a property most of the folder's notes have, property values that differ only in case, spaces or hyphens, and broken links. It runs without a model.
+- **Collect tasks.** Right-click a folder and choose **Collect tasks** to see its checkboxes grouped by note, owner or due date. Filter by status or text and click a row to open its line. It runs without a model.
+- **Compare two notes.** Select two Markdown notes and choose **Compare two notes**, or right-click one note and choose **Compare with another note…**. See blocks in both notes, blocks found on one side, and property values that differ. It runs without a model.
+- **Article outline.** Right-click a Markdown note and choose **Article outline** to see article and chapter boundaries with their line ranges. Choose a format or filter the outline by title. It runs without a model.
 
 ## Working with core plugins
 

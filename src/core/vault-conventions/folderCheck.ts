@@ -1,9 +1,7 @@
-import { type App, type TFile, normalizePath } from 'obsidian'
+import { type App, normalizePath } from 'obsidian'
 
 import { isAiPrivatePath } from '../../security/aiPrivatePaths'
-import { visibleVaultFiles } from '../tools/fileListing'
 
-import { isDocumentProjectionNote } from './conventionsNoteMetadata'
 import { OBSERVATION_LIMITS } from './conventionsObservations'
 import {
   type FolderCheckBrokenLink,
@@ -14,6 +12,7 @@ import {
   missingProperties,
   spellingVariants,
 } from './folderCheckFacts'
+import { scopeFiles } from './folderScope'
 
 export type {
   FolderCheckBrokenLink,
@@ -44,23 +43,6 @@ const MIN_NOTES = 3
 function folderRoot(folder: string): string {
   const root = normalizePath(folder.trim()).replace(/^\.\/|\/+$/g, '')
   return root === '.' ? '' : root
-}
-
-/** The vault root ('') with `recursive` covers every note; without it, only root-level notes. */
-function inScope(path: string, root: string, recursive: boolean): boolean {
-  if (root && !path.startsWith(`${root}/`)) return false
-  return recursive || !path.slice(root ? root.length + 1 : 0).includes('/')
-}
-
-function scopeFiles(app: App, root: string, recursive: boolean): TFile[] {
-  return visibleVaultFiles(app)
-    .filter(
-      (file) =>
-        file.extension.toLowerCase() === 'md' &&
-        inScope(file.path, root, recursive) &&
-        !isDocumentProjectionNote(app, file),
-    )
-    .sort((a, b) => a.path.localeCompare(b.path, 'ko'))
 }
 
 export function checkFolder(

@@ -70,11 +70,13 @@ export function NativeProviderSection({ plugin, ...rest }: Props) {
       if (refreshing) return
       refreshing = true
       try {
-        await Promise.all([
+        const results = await Promise.allSettled([
           plugin.nativeProviderHost.refresh(),
           plugin.pluginConnectorHost.refresh(),
         ])
         publish()
+        const failure = results.find((result) => result.status === 'rejected')
+        if (failure?.status === 'rejected') throw failure.reason
         if (active) setDiscoveryError('')
       } catch (cause) {
         if (active)

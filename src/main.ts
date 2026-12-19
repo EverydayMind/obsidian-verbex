@@ -233,13 +233,14 @@ class InitializationStageError extends Error {
   }
 }
 
+export type SettingsFocus =
+  | { section: 'tool-approval'; purpose: 'approve' }
+  | { section: 'tool-approval'; purpose: 'save-tools'; providerId: string }
+
 export default class VerbexPlugin extends Plugin {
-  private settingsFocus?: { section: 'tool-approval'; providerId: string }
+  private settingsFocus?: SettingsFocus
   private settingsFocusListeners = new Set<() => void>()
-  requestSettingsFocus(focus: {
-    section: 'tool-approval'
-    providerId: string
-  }): void {
+  requestSettingsFocus(focus: SettingsFocus): void {
     this.settingsFocus = focus
     this.settingsFocusListeners.forEach((listener) => listener())
   }

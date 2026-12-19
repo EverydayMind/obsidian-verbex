@@ -6,6 +6,7 @@ import type VerbexPlugin from '../main'
 
 import { FolderCheckView } from './FolderCheckView'
 import { openFolderCheck } from './openFolderCheck'
+import { registerNoteResults } from './registerNoteResults'
 
 export function addFolderCheckMenuItem(
   menu: Menu,
@@ -33,6 +34,7 @@ export function registerHumanWork(plugin: VerbexPlugin): void {
       }),
     ),
   )
+  registerNoteResults(plugin)
   plugin.addCommand({
     id: 'check-current-folder',
     name: t('ui.folderCheck.command').replace(/^Verbex:[ ]*/, ''),

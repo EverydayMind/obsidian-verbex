@@ -68,7 +68,7 @@ export function NativeCommitGrantControls({
     }
   }
   return (
-    <fieldset>
+    <fieldset data-verbex-commit-grants>
       <legend>{t('ui.NativeCommitGrantControls.allowVaultSaveTools')}</legend>
       <p>
         {t(

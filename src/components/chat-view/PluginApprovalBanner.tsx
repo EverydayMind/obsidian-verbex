@@ -52,7 +52,7 @@ export function PluginApprovalBanner({
         onClick={() => {
           plugin.requestSettingsFocus({
             section: 'tool-approval',
-            providerId: pending[0].providerId,
+            purpose: 'approve',
           })
           const settingsApp = app as App & {
             setting: { open(): void; openTabById(id: string): void }

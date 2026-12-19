@@ -177,7 +177,7 @@ export function detectCommonSectionPattern(lines: string[]): string | null {
   const candidates = [
     PREAMBLE_CHAPTER_PATTERN,
     '^제\\s*\\d+\\s*장(?:\\s*[:：-].*)?$',
-    '^Article\\s+\\d+(?:\\.\\d+)*(?:\\s*[:：-].*)?$',
+    '^Article\\s+\\d+(?:\\.\\d{1,9}){0,9}(?:\\s*[:：-].*)?$',
   ]
   for (const pattern of candidates) {
     const compiled = compileLinePattern(pattern)

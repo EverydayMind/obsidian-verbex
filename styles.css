@@ -4376,3 +4376,87 @@ body .cm-tooltip.verbex-link-suggest-tooltip {
   background: var(--background-modifier-hover);
   text-decoration: underline;
 }
+
+.verbex-note-result-view [hidden] {
+  display: none;
+}
+
+.verbex-note-result-panel {
+  display: grid;
+  gap: var(--size-4-2);
+  min-width: 0;
+  padding: var(--size-4-2);
+  overflow-wrap: anywhere;
+}
+
+.verbex-note-result-panel h4,
+.verbex-note-result-panel p {
+  margin-block: 0;
+}
+
+.verbex-note-result-panel p,
+.verbex-note-result-panel footer {
+  color: var(--text-muted);
+}
+
+.verbex-note-result-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1);
+  min-width: 0;
+}
+
+.verbex-note-result-panel :is(button, input, label, select) {
+  max-width: 100%;
+}
+
+.verbex-note-result-panel button {
+  height: auto;
+  min-height: var(--input-height);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.verbex-note-result-group summary {
+  cursor: pointer;
+  font-weight: var(--font-semibold);
+}
+
+.verbex-note-result-row {
+  border-block-start: var(--border-width) solid
+    var(--background-modifier-border);
+  padding-block: var(--size-4-1);
+  min-width: 0;
+}
+
+.verbex-note-result-panel button.verbex-note-result-note {
+  color: var(--text-accent);
+  background: transparent;
+  box-shadow: none;
+  display: inline-block;
+  min-height: 0;
+  min-width: 0;
+  padding: var(--size-2-2);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.verbex-note-result-panel button.verbex-note-result-note:disabled {
+  color: var(--text-muted);
+}
+
+.verbex-note-result-indent-1 {
+  margin-inline-start: var(--size-4-2);
+}
+.verbex-note-result-indent-2 {
+  margin-inline-start: var(--size-4-4);
+}
+.verbex-note-result-indent-3 {
+  margin-inline-start: var(--size-4-6);
+}
+.verbex-note-result-indent-4 {
+  margin-inline-start: var(--size-4-8);
+}

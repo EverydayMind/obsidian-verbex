@@ -6,6 +6,7 @@ export const APPLY_VIEW_TYPE = 'verbex-apply-view'
 export const STATUS_VIEW_TYPE = 'verbex-status-view'
 export const RELATED_VIEW_TYPE = 'verbex-related-notes-view'
 export const FOLDER_CHECK_VIEW_TYPE = 'verbex-folder-check-view'
+export const NOTE_RESULT_VIEW_TYPE = 'verbex-note-result-view'
 
 // Internal, hidden agent directory: runs, index, checkpoints, backups,
 // system-prompt.md. Obsidian hides dot-folders, so users do not edit these.

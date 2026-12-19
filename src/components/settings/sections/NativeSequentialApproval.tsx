@@ -172,7 +172,11 @@ export function NativeSequentialApproval({
     results?.filter((item) => item.outcome === outcome).length ?? 0
   return (
     <div>
-      <button disabled={busy || !targets.length} onClick={() => void start()}>
+      <button
+        data-verbex-batch-approval
+        disabled={busy || !targets.length}
+        onClick={() => void start()}
+      >
         {batchApprovalButtonText(targets)}
       </button>
       {results && (

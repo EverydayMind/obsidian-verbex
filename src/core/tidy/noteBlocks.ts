@@ -170,14 +170,15 @@ export type BlockComparison = {
  * `referencedAnchors` are subpaths other notes use for the source (`^id` or a
  * heading text). Those blocks are never dropped: after a merge the links point
  * at the target and need the anchor there.
+ * Callers that split notes in separate cancellable steps may pass the blocks.
  */
 export function compareBlocks(
-  source: string,
-  target: string,
+  source: string | readonly NoteBlock[],
+  target: string | readonly NoteBlock[],
   referencedAnchors: ReadonlySet<string> = new Set(),
 ): BlockComparison {
-  const sourceBlocks = splitBlocks(source)
-  const targetBlocks = splitBlocks(target)
+  const sourceBlocks = typeof source === 'string' ? splitBlocks(source) : source
+  const targetBlocks = typeof target === 'string' ? splitBlocks(target) : target
   const targetNorms = new Set(targetBlocks.map((block) => block.norm))
   const sourceNorms = new Set(sourceBlocks.map((block) => block.norm))
   const identical: NoteBlock[] = []

@@ -19,6 +19,8 @@ type FocusScrollOptions = {
   win: FocusScrollWindow
   /** Called once, after the first animation-frame alignment. */
   onFinal: () => void
+  /** Called when user input (not the caller or the settle timer) stops it. */
+  onUserCancel?: () => void
   frames?: number
   settleMs?: number
 }
@@ -36,6 +38,7 @@ export function startFocusScroll({
   doc,
   win,
   onFinal,
+  onUserCancel,
   frames = 3,
   settleMs = 1500,
 }: FocusScrollOptions): () => void {
@@ -50,7 +53,12 @@ export function startFocusScroll({
     win.cancelAnimationFrame(rafId)
     win.clearTimeout(timer)
     observer?.disconnect()
-    for (const type of USER_EVENTS) doc.removeEventListener(type, stop, true)
+    for (const type of USER_EVENTS)
+      doc.removeEventListener(type, userCancel, true)
+  }
+  const userCancel = () => {
+    stop()
+    onUserCancel?.()
   }
   const tick = () => {
     if (stopped) return
@@ -59,7 +67,7 @@ export function startFocusScroll({
     if (frame === 1) onFinal()
     if (frame < frames) rafId = win.requestAnimationFrame(tick)
   }
-  for (const type of USER_EVENTS) doc.addEventListener(type, stop, true)
+  for (const type of USER_EVENTS) doc.addEventListener(type, userCancel, true)
   align()
   rafId = win.requestAnimationFrame(tick)
   if (observed && win.ResizeObserver) {
@@ -73,9 +81,13 @@ export function startFocusScroll({
 }
 
 /**
- * Handles a pending "go to tool approval" request: opens the target plugin's
- * review block (never the changed-items diff) and keeps the plugin row at the
- * top of the visible area, below the sticky tab bar, while layout settles.
+ * Handles a pending "go to tool approval" request. It lands where the work is
+ * done: for `approve`, the Tool approval heading with the batch approval
+ * button focused; for `save-tools`, the plugin row with its first save-tool
+ * checkbox focused (falling back to `approve` when that plugin has none it can
+ * change). It never opens a plugin's review block. The position is kept below
+ * the sticky tab bar while layout settles; user input consumes the request,
+ * also while discovery is still loading.
  */
 export function useSettingsFocusScroll({
   plugin,
@@ -98,33 +110,62 @@ export function useSettingsFocusScroll({
   useEffect(() => {
     const focus = plugin.peekSettingsFocus?.()
     const root = rootRef.current
-    if (!root || !ownsFocus || loading || focus?.section !== 'tool-approval')
-      return
-    const target = Array.from(
-      root.querySelectorAll<HTMLElement>('[data-provider-id]'),
-    ).find((el) => el.dataset.providerId === focus.providerId)
-    const review =
-      target?.querySelector('details[data-verbex-review]') ??
-      target?.querySelector('details:not([data-verbex-diff])')
-    review?.setAttribute('open', '')
-    const destination =
-      target ??
-      root
-        .closest('.verbex-tool-management')
-        ?.querySelector<HTMLElement>('[data-verbex-section="tool-approval"]')
+    if (!root || !ownsFocus || focus?.section !== 'tool-approval') return
     const doc = root.ownerDocument
     cancelRef.current?.()
+    if (loading) {
+      const cancel = () => plugin.clearSettingsFocus()
+      for (const type of USER_EVENTS) doc.addEventListener(type, cancel, true)
+      return () => {
+        for (const type of USER_EVENTS)
+          doc.removeEventListener(type, cancel, true)
+      }
+    }
+    const findTargets = () => {
+      if (focus.purpose === 'save-tools') {
+        const row = Array.from(
+          root.querySelectorAll<HTMLElement>('[data-provider-id]'),
+        ).find((el) => el.dataset.providerId === focus.providerId)
+        const checks = Array.from(
+          row?.querySelectorAll<HTMLInputElement>(
+            'fieldset[data-verbex-commit-grants] input[type="checkbox"]:not(:disabled)',
+          ) ?? [],
+        )
+        const control = checks.find((check) => !check.checked) ?? checks[0]
+        if (row && control) return { destination: row, control }
+      }
+      const destination =
+        root
+          .closest('.verbex-tool-management')
+          ?.querySelector<HTMLElement>(
+            '[data-verbex-section="tool-approval"]',
+          ) ?? root
+      const button = root.querySelector<HTMLButtonElement>(
+        '[data-verbex-batch-approval]',
+      )
+      return {
+        destination,
+        control: button && !button.disabled ? button : undefined,
+      }
+    }
     cancelRef.current = startFocusScroll({
       align: () => {
+        const { destination, control } = findTargets()
         const bar = doc.querySelector<HTMLElement>('.verbex-settings-tabs')
-        if (destination && bar)
-          destination.style.scrollMarginTop = `${bar.offsetHeight + 8}px`
-        destination?.scrollIntoView?.({ block: 'start' })
+        if (bar) destination.style.scrollMarginTop = `${bar.offsetHeight + 8}px`
+        destination.scrollIntoView?.({ block: 'start' })
+        control?.scrollIntoView?.({ block: 'nearest' })
       },
       observed: root.closest('.verbex-settings-tabpanel') ?? root,
       doc,
       win: doc.defaultView ?? window,
-      onFinal: () => plugin.clearSettingsFocus(),
+      onFinal: () => {
+        findTargets().control?.focus({ preventScroll: true })
+        plugin.clearSettingsFocus()
+      },
+      onUserCancel: () => plugin.clearSettingsFocus(),
     })
+    // No cleanup here: a status update after the request is consumed must not
+    // end the settle window. A new request restarts it above; unmount stops it.
   }, [plugin, ownsFocus, loading, rootRef, statuses, focusRevision])
 }

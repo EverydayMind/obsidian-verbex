@@ -12,6 +12,19 @@ const cut = (s: string, max: number) =>
 const abort = (ctx: ToolExecutionContext) => {
   if (ctx.signal?.aborted) throw new Error(modelText.aborted())
 }
+export function taskItems(
+  listItems: Note['listItems'],
+  status: QueryArgs['status'],
+) {
+  return listItems
+    .filter(
+      (item) =>
+        item.task !== undefined &&
+        (status === 'all' ||
+          (status === 'open' ? item.task === ' ' : item.task !== ' ')),
+    )
+    .sort((a, b) => a.position.start.line - b.position.start.line)
+}
 export async function taskResult(
   notes: Note[],
   q: QueryArgs,
@@ -24,14 +37,7 @@ export async function taskResult(
   const phrase = q.text?.toLowerCase()
   const due = q.due_from || q.due_before ? taskDueFilter(q) : undefined
   for (const n of notes.sort((a, b) => a.path.localeCompare(b.path, 'ko'))) {
-    const items = n.listItems
-      .filter(
-        (i) =>
-          i.task !== undefined &&
-          (q.status === 'all' ||
-            (q.status === 'open' ? i.task === ' ' : i.task !== ' ')),
-      )
-      .sort((a, b) => a.position.start.line - b.position.start.line)
+    const items = taskItems(n.listItems, q.status)
     let lines: string[] | undefined
     if ((q.text || q.group_by === 'owner' || due) && items.length) {
       abort(ctx)

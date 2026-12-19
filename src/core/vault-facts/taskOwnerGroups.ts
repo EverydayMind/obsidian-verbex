@@ -10,6 +10,15 @@ type Entry = { note: Note; line: number; text?: string }
 const cut = (s: string, max: number) =>
   s.length > max ? `${s.slice(0, max - 1)}…` : s
 
+export function compareTaskOwnerGroups(
+  a: string,
+  aCount: number,
+  b: string,
+  bCount: number,
+) {
+  return bCount - aCount || a.localeCompare(b, 'ko')
+}
+
 function ownerPage(entries: Entry[], q: QueryArgs, initial: string) {
   const groups = new Map<string, Entry[]>()
   for (const entry of entries) {
@@ -18,8 +27,8 @@ function ownerPage(entries: Entry[], q: QueryArgs, initial: string) {
     group.push(entry)
     groups.set(owner, group)
   }
-  const ordered = [...groups].sort(
-    (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'ko'),
+  const ordered = [...groups].sort((a, b) =>
+    compareTaskOwnerGroups(a[0], a[1].length, b[0], b[1].length),
   )
   const summary = ordered
     .slice(0, 30)
