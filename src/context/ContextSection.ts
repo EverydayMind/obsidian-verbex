@@ -14,6 +14,7 @@ export type ContextSection = {
     | 'followup_grounding'
     | 'folder_inventory'
     | 'companion_edit_scope'
+    | 'plugin_state'
     | 'user_request'
     | 'continuation_facts'
     | 'referenced_documents'

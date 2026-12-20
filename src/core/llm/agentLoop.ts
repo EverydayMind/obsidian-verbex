@@ -9,7 +9,7 @@ import { ResponseUsage, ToolCall } from '../../types/llm/response'
 import { ToolCallRequest } from '../../types/tool-call.types'
 import type { ExecutionExecutor } from '../batch/contextPacker'
 import type { CoverageLedger } from '../routing/coverage'
-import { CANONICAL_TOOL_MAP, TOOL_REGISTRY } from '../tools/toolDefinitions'
+import { TOOL_REGISTRY } from '../tools/toolDefinitions'
 
 import {
   INVALID_NO_TOOL_RESPONSE_MESSAGE,
@@ -31,7 +31,6 @@ import {
 import {
   REQUIRED_ANY_TOOL_CALL_NOTICE,
   REQUIRED_TOOL_CALL_NOTICE,
-  invalidDirectedCallNotice,
 } from './agentLoopNotices'
 import {
   assistantProtocolMessage,
@@ -47,6 +46,7 @@ import type {
   CoverageFinalNoticeAudit,
   CoverageFinalNoticeRoute,
 } from './coverageFinalNotice'
+import { invalidDirectiveResponse } from './directiveResponse'
 import { executePreparedCalls } from './executeValidatedCalls'
 import { createFinalAnswerSession } from './finalAnswerSession'
 import { invalidToolArguments } from './invalidToolArguments'
@@ -107,6 +107,8 @@ export type MutationResultStatus =
 export type AgentCompletionDirective = {
   /** Expose only this tool on the next completion. */
   selectedToolName?: string
+  /** Expose only read-classified tools on the next completion. */
+  readOnlyTools?: boolean
   /** Require a native tool call instead of allowing a text-only response. */
   requireToolCall?: boolean
   /**
@@ -150,6 +152,8 @@ export type AgentLoopDeps = {
   initialDirective?: AgentCompletionDirective
   /** Tool names that may be selected from malformed prose/JSON responses. */
   availableToolNames?: readonly string[]
+  /** Names actually sent in the most recent completion request. */
+  sentToolNames?: () => readonly string[]
   /**
    * Tools that are steps of a host-tracked multi-step job. A text-only
    * answer that names one of them does not tell which step comes next, so
@@ -449,17 +453,14 @@ async function runAgentLoopInternal(
     }
     finalText = result.text
 
-    const directedToolName = directive?.selectedToolName
-    const invalidDirectedCalls = directedToolName
-      ? result.toolCalls.filter((call) => {
-          const canonicalCallName =
-            CANONICAL_TOOL_MAP[call.function.name] ?? call.function.name
-          const canonicalDirectedName =
-            CANONICAL_TOOL_MAP[directedToolName] ?? directedToolName
-          return canonicalCallName !== canonicalDirectedName
-        })
-      : []
-    if (invalidDirectedCalls.length > 0 && directedToolName) {
+    const sentNames = deps.sentToolNames?.() ?? deps.availableToolNames ?? []
+    const invalidDirective = invalidDirectiveResponse(
+      directive,
+      result.toolCalls,
+      sentNames,
+      deps.toolEffect && ((name) => deps.toolEffect?.(name) === 'read'),
+    )
+    if (invalidDirective) {
       recordUnexecutedCalls(messages, result)
       if (iteration >= maxIterations) {
         return {
@@ -472,18 +473,8 @@ async function runAgentLoopInternal(
           evidence: evidenceLedger(evidenceProgress),
         }
       }
-      nextCompletionDirective = {
-        selectedToolName: directedToolName,
-        requireToolCall: directive?.requireToolCall,
-        requiredArguments: directive?.requiredArguments,
-      }
-      messages.push({
-        role: 'user',
-        content: invalidDirectedCallNotice(
-          directedToolName,
-          invalidDirectedCalls.map((call) => call.function.name),
-        ),
-      })
+      nextCompletionDirective = invalidDirective.directive
+      messages.push({ role: 'user', content: invalidDirective.notice })
       continue
     }
 
@@ -509,7 +500,11 @@ async function runAgentLoopInternal(
         ? correctionFallback(iteration)
         : incomplete
 
-    if (directive?.requireToolCall && toolCalls.length === 0) {
+    if (
+      directive?.requireToolCall &&
+      toolCalls.length === 0 &&
+      (!directive.readOnlyTools || sentNames.length > 0)
+    ) {
       if (iteration >= maxIterations) {
         return {
           messages,
@@ -645,13 +640,22 @@ async function runAgentLoopInternal(
         )
         const selectedToolName =
           mentionedToolName &&
-          deps.jobStepToolNames?.includes(mentionedToolName)
-            ? undefined
-            : mentionedToolName
-        nextCompletionDirective = {
-          ...(selectedToolName ? { selectedToolName } : {}),
-          requireToolCall: true,
-        }
+          !deps.jobStepToolNames?.includes(mentionedToolName) &&
+          deps.toolEffect?.(mentionedToolName) === 'read'
+            ? mentionedToolName
+            : undefined
+        nextCompletionDirective = selectedToolName
+          ? { selectedToolName, requireToolCall: true }
+          : mentionedToolName &&
+              deps.jobStepToolNames?.includes(mentionedToolName)
+            ? { requireToolCall: true }
+            : sentNames.some(
+                  (name) =>
+                    name !== 'request_tools' &&
+                    deps.toolEffect?.(name) === 'read',
+                )
+              ? { readOnlyTools: true, requireToolCall: true }
+              : undefined
         messages.push({
           role: 'user',
           content: NO_TOOL_EXECUTION_CLAIM_CORRECTION(),

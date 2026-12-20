@@ -1707,9 +1707,20 @@ export default class VerbexPlugin extends Plugin {
   // decision flows back as a ChangeApproval.
   private wireDiffApproval() {
     this.verbexController.stepExecutor.setApprovalHandler(
-      ({ change, decision, blocks }) =>
+      ({ change, decision, blocks }, signal) =>
         trackApprovalWait(
           new Promise<ChangeApproval>((resolve) => {
+            if (signal?.aborted) {
+              resolve({
+                changeId: change.id,
+                status: 'rejected',
+                rejectedBy: 'user',
+                approvedHunks: [],
+                rejectedHunks: [],
+                reason: 'Stopped before review; change was not applied.',
+              })
+              return
+            }
             const timeout =
               decision.action === 'auto_apply'
                 ? this.settings.verbex.permissions.autoModeTimeoutSeconds
@@ -1721,18 +1732,33 @@ export default class VerbexPlugin extends Plugin {
               blocks,
               timeout,
               resolve,
+              signal,
             ).open()
           }),
         ),
     )
 
     // Multi-file review: several changes in one turn are approved together.
-    this.verbexController.stepExecutor.setBatchApprovalHandler((requests) =>
-      trackApprovalWait(
-        new Promise<ChangeApproval[]>((resolve) => {
-          new VerbexBatchDiffModal(this.app, requests, resolve).open()
-        }),
-      ),
+    this.verbexController.stepExecutor.setBatchApprovalHandler(
+      (requests, signal) =>
+        trackApprovalWait(
+          new Promise<ChangeApproval[]>((resolve) => {
+            if (signal?.aborted) {
+              resolve(
+                requests.map(({ change }) => ({
+                  changeId: change.id,
+                  status: 'rejected',
+                  rejectedBy: 'user',
+                  approvedHunks: [],
+                  rejectedHunks: [],
+                  reason: 'Stopped before review; change was not applied.',
+                })),
+              )
+              return
+            }
+            new VerbexBatchDiffModal(this.app, requests, resolve, signal).open()
+          }),
+        ),
     )
   }
 

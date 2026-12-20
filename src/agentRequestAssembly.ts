@@ -101,6 +101,7 @@ export async function assembleAgentRequest(
     now,
     readOnly: true,
     request: target.content,
+    excludedSkillIds: [],
     history: input.messages,
     currentFile,
     contextModeOverride: input.contextModeOverride,

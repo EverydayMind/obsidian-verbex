@@ -9,6 +9,8 @@ import {
 } from './protocol'
 import { readProviderCapabilities } from './providerCapabilities'
 
+export { pluginRunState, pluginIsRunningForSkills } from './pluginRunState'
+
 export type PluginInstance = { id: string; version: string; instance: object }
 
 export function pluginIsInstalled(app: App, id: string): boolean {

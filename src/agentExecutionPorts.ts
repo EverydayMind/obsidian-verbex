@@ -6,6 +6,7 @@ import {
   referencedConversationPaths,
   resolveReferencedVaultDocuments,
 } from './context/referencedDocuments'
+import { createPluginStateFact } from './provider/createPluginStateFact'
 import type { RunLifecycle } from './runstate/RunLifecycle'
 import type { VerbexSettings } from './settings/schema/setting.types'
 import type { VerbexController } from './VerbexController'
@@ -17,6 +18,7 @@ import type { WorkflowCoordinator } from './workflow/WorkflowCoordinator'
  */
 export function createAgentExecutionPorts(host: VerbexController) {
   return {
+    pluginStateFact: createPluginStateFact(host),
     findFile: (path: string) => host.getApp().vault.getFileByPath(path),
     /** Note text for provider exposure facts; the caller checks AI privacy. */
     readNoteText: async (path: string) => {

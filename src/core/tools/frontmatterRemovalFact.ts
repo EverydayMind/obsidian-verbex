@@ -16,10 +16,11 @@ export function appendChangeText(
   return text ? { ...base, displayText: `${base.displayText}\n${text}` } : base
 }
 
-const frontmatter = (text: string) =>
-  /^\uFEFF?---[ \t]*\r?\n((?:[^\r\n]*\r?\n)*?)---[ \t]*(?:\r?\n|$)/.exec(
-    text,
-  )?.[1]
+export const FRONTMATTER_BLOCK_RE =
+  /^\uFEFF?---[ \t]*\r?\n((?:[^\r\n]*\r?\n)*?)---[ \t]*(?:\r?\n|$)/
+
+export const frontmatter = (text: string) =>
+  FRONTMATTER_BLOCK_RE.exec(text)?.[1]
 
 export function frontmatterRemovalFact(
   outcome: ChangeOutcome,

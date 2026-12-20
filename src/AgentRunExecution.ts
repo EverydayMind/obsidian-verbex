@@ -124,6 +124,7 @@ export type AgentRunInput = {
   previousSubmittedTurnId?: string
   turnRecord?: TurnRecord
   request: string
+  excludedSkillIds?: readonly string[]
   isContinuationSignal?: boolean
   history?: RequestMessage[]
   priorToolResults?: PriorToolResult[]
@@ -376,6 +377,10 @@ export class AgentRunExecution {
       let summarizerUnavailable = false
       const aggregateUsage = emptyAggregateUsage()
 
+      const toolEffect = toolEffectClassifier(
+        toolMetadata,
+        (name) => this.ports.providerRegistry?.mcp?.hasTool(name) === true,
+      )
       let definedNames = new Set<string>()
       let visibleNames: string[] = []
       let callable = prepared.callableToolNames
@@ -523,11 +528,8 @@ export class AgentRunExecution {
             executeHumanSeed: toolExecution.executeHumanSeed,
             isPrivateTool: (name) =>
               toolMetadata(name)?.privateTranscript === true,
-            toolEffect: toolEffectClassifier(
-              toolMetadata,
-              (name) =>
-                this.ports.providerRegistry?.mcp?.hasTool(name) === true,
-            ),
+            toolEffect,
+            sentToolNames: () => [...definedNames],
             onResponseCallPlanAudit: (counts) => {
               if (runSettings.verbex.privacy.auditLogging)
                 emitAgentAuditEvent(
@@ -554,6 +556,7 @@ export class AgentRunExecution {
                 model,
                 prepared,
                 toolsEnabled,
+                toolEffect,
                 intentRequest,
                 scopeDecision: plan.scopeDecision,
                 messages,

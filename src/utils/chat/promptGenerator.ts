@@ -8,13 +8,17 @@ import {
 import { LexicalIndexRepository } from '../../context/LexicalIndex'
 import { contextBudgetsForAlias } from '../../context/modelContextBudgets'
 import { RAGEngine } from '../../core/rag/ragEngine'
+import { pluginIsRunningForSkills } from '../../provider/interop/discovery'
 import { VerbexSettings } from '../../settings/schema/setting.types'
+import {
+  isSelectorCandidate,
+  orderSelectionCandidates,
+} from '../../skills/pluginUnavailableSelection'
 import { skillAvailability } from '../../skills/skillAvailability'
 import { SkillLoader } from '../../skills/SkillLoader'
 import { SkillRouter } from '../../skills/SkillRouter'
 import { contextTypeFromExtension } from '../../skills/skillScope'
 import { matchSkillsByTriggers } from '../../skills/skillTriggerMatching'
-import { isAutomaticallySelectable } from '../../skills/standaloneSkills'
 import { ChatSkillContextItem, ChatWorkflowContextItem } from '../../types/chat'
 import { RequestMessage, ResponseFormat } from '../../types/llm/request'
 import {
@@ -239,15 +243,19 @@ export class PromptGenerator {
     )
   }
 
-  /** Automatic candidates exclude skills whose required plugins are disabled. */
+  /** Runnable automatic candidates require all their plugins. */
   private isAutoCandidate(skill: LoadedSkill): boolean {
-    const registry = (
-      this.app as unknown as { plugins?: { enabledPlugins?: Set<string> } }
-    )?.plugins?.enabledPlugins
     return (
-      !skill.unusable &&
-      isAutomaticallySelectable(skill) &&
-      skillAvailability(skill, (id) => registry?.has(id) ?? true).available
+      isSelectorCandidate(skill) &&
+      skillAvailability(skill, (id) => pluginIsRunningForSkills(this.app, id))
+        .available
+    )
+  }
+
+  private async loadSelectorCandidates(): Promise<LoadedSkill[]> {
+    return orderSelectionCandidates(
+      (await this.loadSkills()).filter(isSelectorCandidate),
+      (id) => pluginIsRunningForSkills(this.app, id),
     )
   }
 
@@ -262,7 +270,7 @@ export class PromptGenerator {
     const skills = await this.loadSkills()
     return matchSkillsByTriggers(
       query,
-      skills.filter((skill) => this.isAutoCandidate(skill)),
+      skills.filter(isSelectorCandidate),
       (skill) => skill.id,
     )
   }
@@ -287,9 +295,7 @@ export class PromptGenerator {
   public async buildSkillSelectionMessages(
     userQuery: string,
   ): Promise<RequestMessage[] | null> {
-    const skills = (await this.loadSkills()).filter((skill) =>
-      this.isAutoCandidate(skill),
-    )
+    const skills = await this.loadSelectorCandidates()
     if (skills.length === 0) return null
 
     const overviews = skills.map(
@@ -365,9 +371,7 @@ export class PromptGenerator {
   } | null> {
     this.lastSelectionOmitted = 0
     const [candidates, workflows] = await Promise.all([
-      this.loadSkills().then((skills) =>
-        skills.filter((skill) => this.isAutoCandidate(skill)),
-      ),
+      this.loadSelectorCandidates(),
       this.loadWorkflows(),
     ])
     if (candidates.length === 0 && workflows.length === 0) return null
@@ -381,7 +385,10 @@ export class PromptGenerator {
     // B1: the whole request shares one budget; Skills are left out only when
     // it overflows.
     const fit = await fitSelectionSkills({
-      skills: candidates,
+      skills: candidates.map((skill) => ({
+        ...skill,
+        pluginUnavailable: !this.isAutoCandidate(skill),
+      })),
       fixed: [
         PromptGenerator.SELECTION_SYSTEM_PROMPT,
         ...workflowOverviews,
@@ -435,7 +442,9 @@ export class PromptGenerator {
           ...(sizeFactText
             ? [`Selected file/folder facts:\n${sizeFactText}`]
             : []),
-          ...(fit.omitted > 0 ? [selectionOmissionFact(fit.omitted)] : []),
+          ...(fit.omitted > 0 && fit.showOmissionFact !== false
+            ? [selectionOmissionFact(fit.omitted)]
+            : []),
           `User query: ${userQuery}`,
           'Return JSON {"skills": [...], "workflows": [...]}:',
         ].join('\n\n'),

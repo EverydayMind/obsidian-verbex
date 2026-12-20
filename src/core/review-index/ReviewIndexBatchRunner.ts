@@ -116,6 +116,7 @@ export type ReviewIndexBatchRunnerDeps = {
     changes: ProposedChange[],
     autoApply: boolean,
     openAppliedNotes?: boolean,
+    signal?: AbortSignal,
   ) => Promise<ChangeOutcome[]>
 }
 
@@ -581,6 +582,7 @@ export class ReviewIndexBatchRunner {
         changes,
         input.autoApply,
         false,
+        input.signal,
       )
       if (outcomes.every((outcome) => outcome.status === 'applied')) {
         ledger = nextLedger
@@ -892,6 +894,7 @@ export class ReviewIndexBatchRunner {
               changes,
               input.autoApply,
               false,
+              input.signal,
             )
             const applied = outcomes.filter(
               (outcome) => outcome.status === 'applied',

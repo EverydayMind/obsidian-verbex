@@ -142,6 +142,12 @@ export function reportsMutationFailure(text: string): boolean {
   )
 }
 
+function mentionsWholeToolName(text: string, name: string): boolean {
+  if (!name) return false
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|[^a-z0-9_])${escaped}(?![a-z0-9_])`, 'i').test(text)
+}
+
 /**
  * Some local models mention a tool in prose, or emit a JSON-looking block, but
  * still return `tool_calls: []`. If the prose claims a read/tool already
@@ -157,22 +163,20 @@ export function looksLikeNoToolExecutionClaim(
   if (availableToolNames.length === 0) return false
   if (hasTextToolCallMarker(text, availableToolNames)) return true
   const normalized = text.replace(/\s+/g, ' ').trim().toLowerCase()
-  if (!normalized) {
-    return false
-  }
+  if (!normalized) return false
 
   const mentionsTool =
-    /`?(read_frontmatter|find_by_property|read_file|note_outline|read_note_lines|read_note_section|search_vault|obsidian_query|note_context)`?/.test(
+    /(?:^|[^a-z0-9_])(?:read_frontmatter|find_by_property|read_file|note_outline|read_note_lines|read_note_section|search_vault|obsidian_query|note_context)(?![a-z0-9_])/i.test(
       normalized,
     ) ||
     normalized.includes('도구') ||
     /\btools?\b/.test(normalized) ||
-    availableToolNames.some((name) => normalized.includes(name.toLowerCase()))
+    availableToolNames.some((name) => mentionsWholeToolName(normalized, name))
   const claimsExecution =
-    /사용하여|사용해서|사용하겠습니다|호출하여|호출해서|호출하겠습니다|실행하여|실행해서|실행하겠습니다|읽었습니다|확인했습니다|조회했습니다|검색했습니다|찾았습니다|목록화했습니다|읽겠습니다|확인하겠습니다|조회하겠습니다|검색하겠습니다|분석하겠습니다|검토하겠습니다/.test(
+    /사용하여|사용해서|사용했습니다|사용하겠습니다|호출하여|호출해서|호출했습니다|호출하겠습니다|실행하여|실행해서|실행했습니다|실행하겠습니다|읽었습니다|확인했습니다|조회했습니다|검색했습니다|찾았습니다|목록화했습니다|읽겠습니다|확인하겠습니다|조회하겠습니다|검색하겠습니다|분석하겠습니다|검토하겠습니다/.test(
       normalized,
     ) ||
-    /used|called|executed|read|checked|queried|searched|found|will read|will check|will inspect|will analyze|will review|going to read|going to check/.test(
+    /\b(?:used|called|executed|read|checked|queried|searched|found|will read|will check|will inspect|will analyze|will review|going to read|going to check)\b/.test(
       normalized,
     ) ||
     /\b(?:invoked|ran|updated|applied|saved|created|edited|modified)\b/.test(
@@ -188,9 +192,8 @@ export function findSingleMentionedToolName(
   text: string,
   availableToolNames: readonly string[],
 ): string | undefined {
-  const normalized = text.toLowerCase()
   const mentioned = availableToolNames.filter((name) =>
-    normalized.includes(name.toLowerCase()),
+    mentionsWholeToolName(text, name),
   )
   return mentioned.length === 1 ? mentioned[0] : undefined
 }

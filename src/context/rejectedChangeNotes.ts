@@ -49,12 +49,14 @@ export async function processLocalChange(
     runId: string
     stepExecutor: Pick<StepExecutor, 'processChange'>
     rejectionNotes?: RejectionNotesPort
+    signal?: AbortSignal
   },
   change: ProposedChange,
 ): Promise<ChangeOutcome> {
   const outcome = await input.stepExecutor.processChange(
     input.runId,
     input.rejectionNotes?.annotate(change) ?? change,
+    { signal: input.signal },
   )
   input.rejectionNotes?.observe(outcome)
   return outcome

@@ -19,7 +19,7 @@ export const ui8 = {
   },
   skillAvailability: {
     skillExcludedFromThisRequestBecauseRequired:
-      "Skill '{p0}': excluded from this request because required plugins ({p1}) are disabled.",
+      "Skill '{p0}': excluded from this request because required plugins ({p1}) are not running.",
   },
   sessionSources: {
     invalidConversationID: 'Invalid conversation ID.',
@@ -39,7 +39,7 @@ export const ui8 = {
     verbexInitializationIsNotComplete: 'Verbex initialization is not complete.',
   },
   StatusSnapshotService: {
-    requiredPluginsAreDisabled: ' (required plugins are disabled: {p0})',
+    requiredPluginsAreDisabled: ' (required plugins are not running: {p0})',
     inactiveSkills: 'Inactive Skills: {p0}',
   },
   sourceCitation: {

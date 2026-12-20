@@ -33,6 +33,7 @@ import {
   binaryDocumentWriteError,
   hasBatchPathConflict,
 } from './batchToolPaths'
+import { refuseFrontmatterDrop } from './frontmatterDropRefusal'
 import { indexCallProblem } from './indexArgumentValidation'
 import { dispatchJob, isJobTool } from './jobToolDispatch'
 import { parseToolArgs } from './parseToolArgs'
@@ -43,29 +44,17 @@ import {
   TOOL_REGISTRY,
   getToolCatalog,
 } from './toolDefinitions'
-import { normalizeLocalToolCall, unknownToolArgs } from './unknownToolArgs'
+import {
+  normalizeLocalToolCall,
+  rebindArtifact,
+  unknownToolArgs,
+} from './unknownToolArgs'
 
 /** Owns native tool dispatch and the permission/checkpoint/apply path. */
 export class AgentToolExecutor {
   constructor(private ports: AgentToolPorts) {}
   parseToolArgs(args?: string): Record<string, unknown> {
     return parseToolArgs(args)
-  }
-
-  /**
-   * ToolCallRequest의 wiki_folder 인자를 확정된 artifact 값으로 교체합니다.
-   * 원본 call을 변형하지 않고 새 객체를 반환합니다.
-   */
-  private rebindArtifact(
-    call: ToolCallRequest,
-    argument: string,
-    artifactValue: string,
-  ): ToolCallRequest {
-    const args = this.parseToolArgs(call.arguments)
-    const currentVal = args[argument]
-    if (currentVal === artifactValue) return call
-    const patched = { ...args, [argument]: artifactValue }
-    return { ...call, arguments: JSON.stringify(patched) }
   }
 
   async executeAgentTool(
@@ -188,11 +177,11 @@ export class AgentToolExecutor {
         // Hard bind: artifact 필수. 없으면 즉시 실패.
         if (!artifactFolder)
           return toolFailed(executorMissingArtifact(argument))
-        call = this.rebindArtifact(call, argument, artifactFolder)
+        call = rebindArtifact(call, argument, artifactFolder)
       } else {
         // Soft bind: artifact 존재 시에만 덮어씁니다.
         if (artifactFolder) {
-          call = this.rebindArtifact(call, argument, artifactFolder)
+          call = rebindArtifact(call, argument, artifactFolder)
         }
       }
     }
@@ -212,6 +201,7 @@ export class AgentToolExecutor {
         confirmWikiTarget,
         autoApply: workflowAutoApply,
         openAppliedNotes: resolvedOpenAppliedNotes,
+        signal,
       })
     }
     // 검증은 사실 수집만 — 실패해도 쓰기를 막지 않는다 (facts-not-judgments)
@@ -220,11 +210,12 @@ export class AgentToolExecutor {
       workflows,
       activeStepId,
     )
-    const result = await this.ports.localTools.execute(
+    const executed = await this.ports.localTools.execute(
       call.name,
       this.parseToolArgs(call.arguments),
       { runId, signal, snapshot: providerSnapshot },
     )
+    const result = refuseFrontmatterDrop(executed)
     if (result.kind !== 'change')
       return nonChangeResultOutcome(result, call.name)
     const documentPorts = resolveDocumentJobLocalPorts(
@@ -295,6 +286,7 @@ export class AgentToolExecutor {
     const outcome = await this.ports.stepExecutor.processChange(
       runId,
       proposed.change,
+      { signal },
     )
     await this.ports.outcomes.recordToolOutcome(runId, outcome)
     return toolOutcomeFromChange(

@@ -69,7 +69,7 @@ import { t } from './i18n'
 import { PermissionManager } from './permissions/PermissionManager'
 import { PlanTracker } from './plan/PlanTracker'
 import { SystemPromptBuilder } from './prompt/SystemPromptBuilder'
-import { pluginIsEnabled } from './provider/interop/discovery'
+import { pluginIsRunningForSkills } from './provider/interop/discovery'
 import type { ProviderRuntime } from './provider/ToolProviderHub'
 import { RunLifecycle, StatusListener } from './runstate/RunLifecycle'
 import { RunStateRepository } from './runstate/RunStateRepository'
@@ -287,7 +287,7 @@ export class VerbexController {
         this.workflowDefinitions = definitions
       },
       providerRegistry,
-      (id) => pluginIsEnabled(app, id),
+      (id) => pluginIsRunningForSkills(app, id),
     )
     // Semantic retrieval is optional. When the RAG engine is still warming
     // up, local tools must fall back to BM25 instead of waiting for PGlite or

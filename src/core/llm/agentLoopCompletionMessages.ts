@@ -18,22 +18,22 @@ export const NO_TOOL_EXECUTION_CLAIM_CORRECTION = (
   [
     L(
       {
-        ko: `${modelMarker('systemNotice', 'ko')} 방금 응답에는 실제 tool_call이 없었습니다.`,
-        en: `${modelMarker('systemNotice', 'en')} The last response contained no actual tool_call.`,
+        ko: `${modelMarker('systemNotice', 'ko')} 방금 응답에는 실제 tool_call이 없었습니다. 그 응답에서는 어떤 읽기나 파일 변경도 실행되지 않았습니다.`,
+        en: `${modelMarker('systemNotice', 'en')} The last response contained no actual tool_call. That response performed no reads or file changes.`,
       },
       locale,
     ),
     L(
       {
-        ko: '도구를 호출하지 않았는데 "도구를 사용했다", "파일을 읽었다", "frontmatter를 확인했다"라고 말한 것은 완료가 아닙니다.',
-        en: `Claiming to have used a tool, read a file or checked frontmatter without calling a tool does not complete the task.`,
+        ko: `파일을 바꾸지 않는 필요한 작업(읽기·검색 등)은 제공된 도구가 있으면 JSON 예시나 설명으로 대체하지 말고 실제 도구 호출로 수행하세요.`,
+        en: `When a provided tool can do necessary work that does not change files (reads, searches and the like), do it with an actual tool call, not JSON examples or explanations.`,
       },
       locale,
     ),
     L(
       {
-        ko: '필요한 작업은 JSON 예시나 설명으로 대체하지 말고 실제 도구 호출로 수행하세요.',
-        en: `Perform necessary work with actual tool calls, not JSON examples or explanations.`,
+        ko: `파일 변경은 사용자가 요청한 작업에 필요한 경우에만 도구로 하세요. 사용자가 요청하지 않은 변경을 제안만 했다면 파일을 바꾸지 말고, 아직 반영되지 않은 제안이라고 밝히세요.`,
+        en: `Change files with a tool only when the user's requested task needs it. If you only proposed a change the user did not ask for, do not change the file; say that it is a proposal that has not been applied.`,
       },
       locale,
     ),

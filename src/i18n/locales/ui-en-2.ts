@@ -40,7 +40,7 @@ export const ui2 = {
       'Further execution stopped. Check the save and record status.',
   },
   SkillAvailability: {
-    requiredPluginsAreDisabled: 'Required plugins are disabled: {p0}',
+    requiredPluginsAreDisabled: 'Required plugins are not running: {p0}',
     skillNoLongerAvailable:
       'This Skill is no longer in the catalog, so it is not used',
   },

@@ -8,6 +8,7 @@ import { census } from './ui-ko-13'
 import { ui14 } from './ui-ko-14'
 import { ui15 } from './ui-ko-15'
 import { ui16 } from './ui-ko-16'
+import { ui17 } from './ui-ko-17'
 import { ui2 } from './ui-ko-2'
 import { ui3 } from './ui-ko-3'
 import { ui4 } from './ui-ko-4'
@@ -250,6 +251,7 @@ export const ko = {
     ...ui14,
     ...ui15,
     ...ui16,
+    ...ui17,
   },
   linkSuggestions: {
     commandName: '입력 중인 글과 비슷한 노트 링크 제안',

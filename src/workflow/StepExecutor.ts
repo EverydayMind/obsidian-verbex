@@ -76,7 +76,10 @@ export type ApproveRequest = {
   blocks: DiffBlock[]
 }
 
-export type ApproveFn = (request: ApproveRequest) => Promise<ChangeApproval>
+export type ApproveFn = (
+  request: ApproveRequest,
+  signal?: AbortSignal,
+) => Promise<ChangeApproval>
 
 /**
  * Reviews several changes at once, returning one approval per request in the
@@ -85,6 +88,7 @@ export type ApproveFn = (request: ApproveRequest) => Promise<ChangeApproval>
  */
 export type ApproveBatchFn = (
   requests: ApproveRequest[],
+  signal?: AbortSignal,
 ) => Promise<ChangeApproval[]>
 
 export type ProcessBatchOptions = {
@@ -156,7 +160,9 @@ export class StepExecutor {
   async processChange(
     runId: string,
     change: ProposedChange,
+    options: { signal?: AbortSignal } = {},
   ): Promise<ChangeOutcome> {
+    options.signal?.throwIfAborted()
     change = structuredClone(change)
     const blocks = computeChangeBlocks(change)
     const decision = this.deps.permissions.decideForChange(change, blocks)
@@ -166,8 +172,9 @@ export class StepExecutor {
     }
 
     const approval = structuredClone(
-      await this.resolveApproval(change, decision, blocks),
+      await this.resolveApproval(change, decision, blocks, options.signal),
     )
+    options.signal?.throwIfAborted()
     return this.applyApproved(runId, change, decision, blocks, approval)
   }
 
@@ -212,8 +219,8 @@ export class StepExecutor {
         }),
       )
       const approvals = this.deps.approveBatch
-        ? await this.deps.approveBatch(requests)
-        : await this.resolveApprovalsSequentially(reviewEntries)
+        ? await this.deps.approveBatch(requests, options.signal)
+        : await this.resolveApprovalsSequentially(reviewEntries, options.signal)
       reviewEntries.forEach((entry, index) => {
         const approval = structuredClone(
           approvals[index] ??
@@ -410,11 +417,17 @@ export class StepExecutor {
       decision: PermissionDecision
       blocks: DiffBlock[]
     }[],
+    signal?: AbortSignal,
   ): Promise<ChangeApproval[]> {
     const approvals: ChangeApproval[] = []
     for (const entry of entries) {
       approvals.push(
-        await this.resolveApproval(entry.change, entry.decision, entry.blocks),
+        await this.resolveApproval(
+          entry.change,
+          entry.decision,
+          entry.blocks,
+          signal,
+        ),
       )
     }
     return approvals
@@ -619,6 +632,7 @@ export class StepExecutor {
     change: ProposedChange,
     decision: PermissionDecision,
     blocks: DiffBlock[],
+    signal?: AbortSignal,
   ): Promise<ChangeApproval> {
     if (decision.action === 'allow') {
       return buildApproval(change, blocks, [], decision.reason)
@@ -628,7 +642,10 @@ export class StepExecutor {
       // Prefer the Diff view (it shows the countdown + a reject button); fall
       // back to a headless confirm, and to silent auto-apply when neither is set.
       if (this.deps.approve) {
-        return this.deps.approve(structuredClone({ change, decision, blocks }))
+        return this.deps.approve(
+          structuredClone({ change, decision, blocks }),
+          signal,
+        )
       }
       const confirmed = this.deps.autoConfirm
         ? await this.deps.autoConfirm(structuredClone(change))
@@ -648,6 +665,9 @@ export class StepExecutor {
         reason: 'No approval handler available; change not applied.',
       }
     }
-    return this.deps.approve(structuredClone({ change, decision, blocks }))
+    return this.deps.approve(
+      structuredClone({ change, decision, blocks }),
+      signal,
+    )
   }
 }

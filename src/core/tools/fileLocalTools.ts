@@ -27,6 +27,11 @@ import { executeFileListing, listedFiles } from './fileListing'
 import * as fileText from './fileLocalToolsText'
 import { missingMutationFile } from './fileMutationError'
 import {
+  frontmatterTypeChangeFields,
+  resolveFrontmatterSet,
+  unchangedFrontmatterMessage,
+} from './frontmatterTypeKeep'
+import {
   FRONTMATTER_RE,
   READABLE_TEXT_EXTENSIONS,
   ToolArgs,
@@ -323,7 +328,9 @@ export async function executeFileTool(
       let existing: Record<string, unknown> = {}
       if (frontmatterMatch) {
         try {
-          const parsed = parseYaml(frontmatterMatch[1]) as unknown
+          const parsed = parseYaml(
+            frontmatterMatch[1].replace(/\r\n?/g, '\n'),
+          ) as unknown
           if (
             parsed !== null &&
             (typeof parsed !== 'object' || Array.isArray(parsed))
@@ -340,8 +347,9 @@ export async function executeFileTool(
           }
         }
       }
+      const typeKeep = resolveFrontmatterSet(existing, setEntries)
       const updated = { ...existing }
-      setEntries.forEach(([key, value]) => {
+      typeKeep.entries.forEach(([key, value]) => {
         updated[key] = value
       })
       const serializedSource = Object.fromEntries(
@@ -371,7 +379,7 @@ export async function executeFileTool(
       if (after === before)
         return {
           kind: 'error',
-          message: 'update_frontmatter would not change the file.',
+          message: unchangedFrontmatterMessage(typeKeep.kept),
         }
       return changeHelper('update_frontmatter', {
         op: 'modify',
@@ -379,6 +387,7 @@ export async function executeFileTool(
         path,
         before,
         after,
+        ...frontmatterTypeChangeFields(typeKeep),
       })
     }
 

@@ -20,7 +20,7 @@ export const ui8 = {
   },
   skillAvailability: {
     skillExcludedFromThisRequestBecauseRequired:
-      "Skill '{p0}': 필요한 플러그인({p1})이 꺼져 있어 이번 요청에서 제외했습니다.",
+      "Skill '{p0}': 필요한 플러그인({p1})이 실행되고 있지 않아 이번 요청에서 제외했습니다.",
   },
   sessionSources: {
     invalidConversationID: '잘못된 대화 ID입니다.',
@@ -39,7 +39,8 @@ export const ui8 = {
     verbexInitializationIsNotComplete: 'Verbex 초기화가 완료되지 않았습니다.',
   },
   StatusSnapshotService: {
-    requiredPluginsAreDisabled: ' (필요한 플러그인이 꺼져 있습니다: {p0})',
+    requiredPluginsAreDisabled:
+      ' (필요한 플러그인이 실행되고 있지 않습니다: {p0})',
     inactiveSkills: '비활성 Skill: {p0}개',
   },
   sourceCitation: {

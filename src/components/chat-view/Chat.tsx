@@ -33,9 +33,10 @@ import type {
   ChatSubmissionResult,
   VerbexChatSubmissionOptions,
 } from '../../provider/contract'
-import { pluginIsEnabled } from '../../provider/interop/discovery'
+import { pluginIsRunningForSkills } from '../../provider/interop/discovery'
 import { isWebHandsEnabled } from '../../provider/interop/webHands'
 import { restoreConversationSkillSelection } from '../../skills/legacySkillSelection'
+import { partitionSelectedSkillIds } from '../../skills/pluginUnavailableSelection'
 import { hydrateSkillResourceFiles } from '../../skills/skillResourceFiles'
 import { contextTypeFromExtension } from '../../skills/skillScope'
 import {
@@ -62,10 +63,7 @@ import {
 import { groupAssistantAndToolMessages } from '../../utils/chat/message-groups'
 import { saveDocumentRequest } from '../../utils/chat/modelUserRequests'
 import { pluginSkillFailureNotice } from '../../utils/chat/pluginSkillInjection'
-import {
-  MAX_SELECTED_WORKFLOW_GUIDES,
-  PromptGenerator,
-} from '../../utils/chat/promptGenerator'
+import { PromptGenerator } from '../../utils/chat/promptGenerator'
 import { createSkillDiagnosticNotifier } from '../../utils/chat/skillDiagnosticNotice'
 import {
   pluginSkillFailureFacts,
@@ -79,22 +77,21 @@ import { TemplateSectionModal } from '../modals/TemplateSectionModal'
 
 import AssistantToolMessageGroupItem from './AssistantToolMessageGroupItem'
 import { AuditTracePanel } from './AuditTracePanel'
+import { prepareAutomaticChatSelection } from './automaticChatSelection'
 import ChatUserInput, { ChatUserInputRef } from './chat-input/ChatUserInput'
 import { editorStateToPlainText } from './chat-input/utils/editor-state-to-plain-text'
 import { plainTextToEditorState } from './chat-input/utils/plain-text-to-editor-state'
 import { ChatContextSelector } from './ChatContextSelector'
 import { ChatListDropdown } from './ChatListDropdown'
 import { ChatModelReadinessBanner } from './ChatModelReadinessBanner'
-import { buildConfirmedSelectionMessage } from './companionSubmission'
+import { buildConfirmedSelectionSubmission } from './companionSubmission'
 import { CompatibilityBanner } from './CompatibilityBanner'
 import OffscreenUnsavedCard, { OffscreenDoc } from './OffscreenUnsavedCard'
 import { PluginApprovalBanner } from './PluginApprovalBanner'
 import QueryProgress, { QueryProgressState } from './QueryProgress'
 import { RecordCleanupButton } from './RecordCleanupButton'
-import { workflowAuditText } from './selectionEvidence'
 import { SelectionEvidencePicker } from './SelectionEvidencePicker'
 import { runSelectionLlm } from './selectionLlmCall'
-import { markRecommendedContexts } from './selectionUsage'
 import { SessionExportButton } from './SessionExportButton'
 import SessionGrants from './SessionGrants'
 import {
@@ -142,10 +139,9 @@ export type ChatProps = {
 
 type PendingSelection = {
   rawInputMessage: ChatUserMessage
+  unavailableSkillIds?: string[]
   keywordSkills: string[]
   llmSkills: string[]
-  skillBoundWorkflowId: string | null
-  llmWorkflowId: string | null
   recommendedSkillIds: string[]
   recommendedWorkflowIds: string[]
   workflowEvidence: Record<string, standaloneSkills.WorkflowEvidence>
@@ -503,7 +499,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
       )
       promptGenerator.setSelectedWorkflowIds(selectedWorkflowIds)
       setPendingSelection(null)
-      return buildConfirmedSelectionMessage(
+      return buildConfirmedSelectionSubmission(
         selection.rawInputMessage,
         stampSkillSources(selection.skillContext, {
           turnId: selection.rawInputMessage.id,
@@ -512,6 +508,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
           llmIds: new Set(selection.llmSkills),
         }),
         selection.workflowContext,
+        selection.unavailableSkillIds,
       )
     },
     [promptGenerator],
@@ -522,10 +519,12 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
       inputChatMessages,
       resetSubmittedInput = false,
       confirmedSelection = false,
+      unavailableSkillIds,
     }: {
       inputChatMessages: ChatMessage[]
       resetSubmittedInput?: boolean
       confirmedSelection?: boolean
+      unavailableSkillIds?: string[]
     }): Promise<ChatSubmissionResult> => {
       const submitted = inputChatMessages.at(-1)
       if (submitted?.role === 'user') {
@@ -632,126 +631,78 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
 
       if (isFirstSelection) {
         if (userQuery) {
-          // Deterministic keyword routing first: a skill's `trigger_keywords`
-          // activate it with no LLM round trip, so small / local models still
-          // get reliable skill selection even when the LLM selector below is
-          // unavailable, errors, or misses an obvious match. The LLM selection
-          // is unioned on top of this, never replacing it.
-          const keywordSkills =
+          const rawKeywordIds =
             await promptGenerator.selectSkillsByTriggers(userQuery)
-          keywordSkills.forEach((id) => sourceHints.keywordIds.add(id))
-          const skillBoundWorkflowId =
-            await promptGenerator.selectWorkflowBySkillBindings(keywordSkills)
           const sizeFact = computeSelectionSizeFact(
             lastMessage.mentionables,
             app.vault,
           )
+          const selectionInput = {
+            generator: promptGenerator,
+            rawKeywordIds,
+            sizeFact,
+            isRunning: (id: string) => pluginIsRunningForSkills(app, id),
+          }
+          if (!confirmedSelection) setIsPreparingSelection(true)
+          setIsSelectingSkills(true)
+          let result: Awaited<ReturnType<typeof prepareAutomaticChatSelection>>
+          let selectionCompleted = false
+          try {
+            const llmSelection = await runSelectionLlm(
+              { promptGenerator, settings, setSettings, plugin, lastMessage },
+              userQuery,
+              sizeFact,
+            )
+            result = await prepareAutomaticChatSelection({
+              ...selectionInput,
+              llmSelection,
+              keywordOnly: confirmedSelection && !llmSelection,
+            })
+            selectionCompleted = !confirmedSelection || llmSelection !== null
+          } catch (error) {
+            if (!plugin.isRuntimeActive)
+              return { status: 'not_ready', reason: 'Verbex is unloading' }
+            console.warn(
+              '[Verbex][selection] LLM skill/workflow selection failed; falling back to keyword-matched skills only.',
+              error,
+            )
+            result = await prepareAutomaticChatSelection({
+              ...selectionInput,
+              llmSelection: null,
+              keywordOnly: true,
+            })
+          } finally {
+            if (!confirmedSelection) setIsPreparingSelection(false)
+            setIsSelectingSkills(false)
+          }
+          const { auditSummary, pluginUnavailable, ...recommendation } = result
+          if (selectionCompleted || pluginUnavailable.length > 0) {
+            appendAuditEvent({
+              turnId: lastMessage.id,
+              timestamp: Date.now(),
+              actor: 'system',
+              kind: 'intent_classification',
+              summary: auditSummary,
+              details: selectorBudgetDetails(promptGenerator),
+            })
+          }
           if (!confirmedSelection) {
-            setIsPreparingSelection(true)
-            setIsSelectingSkills(true)
-            let selection: PendingSelection
-            try {
-              let llmSkills: string[] = []
-              let llmWorkflowIds: string[] = []
-              const llmSelection = await runSelectionLlm(
-                { promptGenerator, settings, setSettings, plugin, lastMessage },
-                userQuery,
-                sizeFact,
-              )
-              if (llmSelection) {
-                llmSkills = llmSelection.skills
-                llmWorkflowIds = llmSelection.workflows
-              }
-              const [allSkillContext, allWorkflowContext] = await Promise.all([
-                promptGenerator.buildSkillContext(null),
-                promptGenerator.buildWorkflowContext(null),
-              ])
-              const recommendation = standaloneSkills.resolveAutomaticSkills({
-                sizeFact,
-                skillBoundWorkflowId,
-                llmWorkflowIds,
-                keywordSkills,
-                llmSkills,
-                allSkills: allSkillContext,
-                runnableWorkflowIds: allWorkflowContext.map(
-                  (workflow) => workflow.id,
-                ),
-              })
-              appendAuditEvent({
-                turnId: lastMessage.id,
-                timestamp: Date.now(),
-                actor: 'system',
-                kind: 'intent_classification',
-                summary: `Selection complete: skills(${llmSkills.join(', ') || 'none'}), workflow(${workflowAuditText(recommendation.workflowEvidence)}), keyword(${keywordSkills.join(', ') || 'none'})`,
-                details: selectorBudgetDetails(promptGenerator),
-              })
-              const recommendedSkillIds = recommendation.skillIds
-              const recommendedWorkflowIds = recommendation.workflowIds.slice(
-                0,
-                MAX_SELECTED_WORKFLOW_GUIDES,
-              )
-              selection = {
-                rawInputMessage: lastMessage,
-                keywordSkills,
-                llmSkills,
-                skillBoundWorkflowId,
-                llmWorkflowId: llmWorkflowIds[0] ?? null,
-                recommendedSkillIds,
-                recommendedWorkflowIds,
-                workflowEvidence: recommendation.workflowEvidence,
-                suggestedWorkflowIds: recommendation.suggestedWorkflowIds,
-                suggestedSkillIds: recommendation.suggestedSkillIds,
-                ...markRecommendedContexts(
-                  allSkillContext,
-                  allWorkflowContext,
-                  recommendedSkillIds,
-                  recommendedWorkflowIds,
-                ),
-              }
-            } catch (error) {
-              if (!plugin.isRuntimeActive)
-                return { status: 'not_ready', reason: 'Verbex is unloading' }
-              console.warn(
-                '[Verbex][selection] LLM skill/workflow selection failed; falling back to keyword-matched skills only.',
-                error,
-              )
-              const recommendedWorkflowIds = skillBoundWorkflowId
-                ? [skillBoundWorkflowId]
-                : []
-              const recommendedSkillIds = keywordSkills
-              const [allSkillContext, allWorkflowContext] = await Promise.all([
-                promptGenerator.buildSkillContext(null),
-                promptGenerator.buildWorkflowContext(null),
-              ])
-              selection = {
-                rawInputMessage: lastMessage,
-                keywordSkills,
-                llmSkills: [],
-                skillBoundWorkflowId,
-                llmWorkflowId: null,
-                recommendedSkillIds,
-                recommendedWorkflowIds,
-                workflowEvidence: {},
-                suggestedWorkflowIds: [],
-                suggestedSkillIds: [],
-                ...markRecommendedContexts(
-                  allSkillContext,
-                  allWorkflowContext,
-                  keywordSkills,
-                  recommendedWorkflowIds,
-                ),
-              }
-            } finally {
-              setIsPreparingSelection(false)
-              setIsSelectingSkills(false)
+            const selection: PendingSelection = {
+              rawInputMessage: lastMessage,
+              unavailableSkillIds: pluginUnavailable,
+              ...recommendation,
             }
             if (!shouldConfirmSelection(selection)) {
-              panelDropped.current = undefined // no panel shown this turn
-              const message = prepareConfirmedSelection(selection, false)
+              panelDropped.current = undefined
+              const { message, ...selectionArgs } = prepareConfirmedSelection(
+                selection,
+                false,
+              )
               return await handleUserMessageSubmit({
                 inputChatMessages: [...inputChatMessages.slice(0, -1), message],
                 resetSubmittedInput: true,
                 confirmedSelection: true,
+                ...selectionArgs,
               })
             }
             setPendingSelection(selection)
@@ -760,80 +711,15 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
               messageId: lastMessage.id,
             }
           }
-          setIsSelectingSkills(true)
-          try {
-            const selection = await runSelectionLlm(
-              { promptGenerator, settings, setSettings, plugin, lastMessage },
-              userQuery,
-              sizeFact,
-            )
-            if (selection) {
-              selection.skills.forEach((id) => sourceHints.llmIds.add(id))
-              const [allSkillContext, allWorkflowContext] = await Promise.all([
-                promptGenerator.buildSkillContext(null),
-                promptGenerator.buildWorkflowContext(null),
-              ])
-              const recommendation = standaloneSkills.resolveAutomaticSkills({
-                sizeFact,
-                skillBoundWorkflowId,
-                llmWorkflowIds: selection.workflows,
-                keywordSkills,
-                llmSkills: selection.skills,
-                allSkills: allSkillContext,
-                runnableWorkflowIds: allWorkflowContext.map(
-                  (workflow) => workflow.id,
-                ),
-              })
-              appendAuditEvent({
-                turnId: lastMessage.id,
-                timestamp: Date.now(),
-                actor: 'system',
-                kind: 'intent_classification',
-                summary: `Selection complete: skills(${selection.skills.join(', ') || 'none'}), workflow(${workflowAuditText(recommendation.workflowEvidence)}), keyword(${keywordSkills.join(', ') || 'none'})`,
-                details: selectorBudgetDetails(promptGenerator),
-              })
-              effectiveSelectedSkills = recommendation.skillIds
-              skillContext = allSkillContext.map((skill) => ({
-                ...skill,
-                included: effectiveSelectedSkills.includes(skill.id),
-              }))
-              effectiveSelectedWorkflowIds = recommendation.workflowIds.slice(
-                0,
-                MAX_SELECTED_WORKFLOW_GUIDES,
-              )
-              workflowContext = await promptGenerator.buildWorkflowContext(
-                effectiveSelectedWorkflowIds,
-              )
-            } else {
-              effectiveSelectedSkills = keywordSkills
-              skillContext =
-                await promptGenerator.buildSkillContext(keywordSkills)
-              effectiveSelectedWorkflowIds = skillBoundWorkflowId
-                ? [skillBoundWorkflowId]
-                : []
-              workflowContext = await promptGenerator.buildWorkflowContext(
-                effectiveSelectedWorkflowIds,
-              )
-            }
-          } catch (error) {
-            if (!plugin.isRuntimeActive)
-              return { status: 'not_ready', reason: 'Verbex is unloading' }
-            console.warn(
-              '[Verbex][selection] LLM skill/workflow selection failed; falling back to keyword-matched skills only.',
-              error,
-            )
-            effectiveSelectedSkills = keywordSkills
-            skillContext =
-              await promptGenerator.buildSkillContext(keywordSkills)
-            effectiveSelectedWorkflowIds = skillBoundWorkflowId
-              ? [skillBoundWorkflowId]
-              : []
-            workflowContext = await promptGenerator.buildWorkflowContext(
-              effectiveSelectedWorkflowIds,
-            )
-          } finally {
-            setIsSelectingSkills(false)
-          }
+          unavailableSkillIds = pluginUnavailable
+          recommendation.keywordSkills.forEach((id) =>
+            sourceHints.keywordIds.add(id),
+          )
+          recommendation.llmSkills.forEach((id) => sourceHints.llmIds.add(id))
+          effectiveSelectedSkills = recommendation.recommendedSkillIds
+          effectiveSelectedWorkflowIds = recommendation.recommendedWorkflowIds
+          skillContext = recommendation.skillContext
+          workflowContext = recommendation.workflowContext
         } else {
           effectiveSelectedSkills = []
           skillContext = []
@@ -856,11 +742,15 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
           effectiveSelectedSkills = selectedSkills ?? []
           effectiveSelectedWorkflowIds = selectedWorkflowIds ?? []
         } else {
-          const keywordSkills =
-            await promptGenerator.selectSkillsByTriggers(userQuery)
-          keywordSkills.forEach((id) => sourceHints.keywordIds.add(id))
+          const keyword = partitionSelectedSkillIds(
+            await promptGenerator.selectSkillsByTriggers(userQuery),
+            await plugin.verbexController.catalogService.loadSkills(),
+            (id) => pluginIsRunningForSkills(app, id),
+          )
+          keyword.runnable.forEach((id) => sourceHints.keywordIds.add(id))
+          unavailableSkillIds = keyword.pluginUnavailable
           effectiveSelectedSkills = [
-            ...new Set([...effectiveSelectedSkills, ...keywordSkills]),
+            ...new Set([...effectiveSelectedSkills, ...keyword.runnable]),
           ]
         }
       }
@@ -923,7 +813,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
         contextType: contextTypeFromExtension(
           app.workspace.getActiveFile()?.extension,
         ),
-        isPluginEnabled: (id) => pluginIsEnabled(app, id),
+        isPluginEnabled: (id) => pluginIsRunningForSkills(app, id),
         previewedDropIds: confirmedSelection ? panelDropped.current : undefined,
         notify: (text) => new Notice(text),
         record: (details) =>
@@ -976,6 +866,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
         conversationId: currentConversationId,
         seedToolCalls: proposalSeeds.current.get(lastMessage.id),
         skillFacts,
+        unavailableSkillIds,
       })
       proposalSeeds.current.delete(lastMessage.id)
       if (resetSubmittedInput) {
@@ -1291,11 +1182,15 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
   const handleConfirmPendingSelection = useCallback(() => {
     if (!pendingSelection) return
     panelDropped.current = budgetPreview?.droppedIds
-    const message = prepareConfirmedSelection(pendingSelection, true)
+    const { message, ...selectionArgs } = prepareConfirmedSelection(
+      pendingSelection,
+      true,
+    )
     void handleUserMessageSubmit({
       inputChatMessages: [...chatMessages, message],
       resetSubmittedInput: true,
       confirmedSelection: true,
+      ...selectionArgs,
     })
   }, [
     budgetPreview,

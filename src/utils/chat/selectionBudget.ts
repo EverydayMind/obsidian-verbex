@@ -1,14 +1,15 @@
-import { Bm25Index } from '../../core/rag/bm25'
 import { modelMarker } from '../../i18n/modelMarkers'
 import { L } from '../../i18n/modelText'
-import { skillAppliesToContext } from '../../skills/skillScope'
 import { tokenCount } from '../llm/token'
+
+import { fitScopedSkills } from './selectionBudgetRanking'
 
 export type SelectionCandidate = {
   id: string
   name: string
   overview: string
   applies_to?: string[]
+  pluginUnavailable?: boolean
 }
 
 type Count = (text: string) => Promise<number>
@@ -29,10 +30,10 @@ export function selectionOmissionFact(omitted: number): string {
 
 /**
  * Keeps the Skills that fit the selector request budget. Nothing changes while
- * everything fits. Otherwise: Skills whose `applies_to` does not match the
+ * everything fits. Otherwise, plugin-unavailable candidates are dropped first.
+ * Among equally available Skills, those whose `applies_to` does not match the
  * active tab go first; the rest are ranked by BM25 overlap of the request with
- * the display name and overview (ties by id) and kept while they fit. Disabled
- * and unapproved plugin Skills are already absent from the candidates. `fixed`
+ * the display name and overview (ties by id) and kept while they fit. `fixed`
  * is every other part of the request (instructions, workflow overviews, size
  * facts, query, schema skeleton) and counts against the same budget.
  */
@@ -43,7 +44,7 @@ export async function fitSelectionSkills<T extends SelectionCandidate>(input: {
   query: string
   contextType: string | null
   count?: Count
-}): Promise<{ skills: T[]; omitted: number }> {
+}): Promise<{ skills: T[]; omitted: number; showOmissionFact?: false }> {
   const count = input.count ?? tokenCount
   const costs = new Map<string, number>()
   for (const skill of input.skills)
@@ -56,38 +57,35 @@ export async function fitSelectionSkills<T extends SelectionCandidate>(input: {
   const fixed = await count(input.fixed)
   if (fixed + total(input.skills) <= input.budget)
     return { skills: [...input.skills], omitted: 0 }
-  const scoped = input.skills.filter((skill) =>
-    skillAppliesToContext(skill.applies_to, input.contextType),
-  )
-  const room =
-    input.budget -
-    fixed -
-    (await count(selectionOmissionFact(input.skills.length)))
-  if (total(scoped) <= room)
-    return { skills: scoped, omitted: input.skills.length - scoped.length }
-  const scores = new Map<string, number>()
-  const index = new Bm25Index(
-    scoped.map((skill) => `${skill.name}\n${skill.overview}`),
-  )
-  for (const hit of index.search(input.query))
-    scores.set(scoped[hit.index].id, hit.score)
-  const ranked = [...scoped].sort(
-    (a, b) =>
-      (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
-      a.id.localeCompare(b.id, 'en'),
-  )
-  const kept: T[] = []
-  let used = 0
-  for (const skill of ranked) {
-    const cost = costs.get(skill.id) ?? 0
-    if (used + cost > room) break
-    kept.push(skill)
-    used += cost
+  const roomFor = async (length: number) =>
+    input.budget - fixed - (await count(selectionOmissionFact(length)))
+  const room = await roomFor(input.skills.length)
+  const runnable = input.skills.filter((skill) => !skill.pluginUnavailable)
+  const fit = (skills: readonly T[], room: number) =>
+    fitScopedSkills(skills, room, input, costs, total)
+  if (runnable.length === input.skills.length) {
+    const skills = fit(runnable, room)
+    return { skills, omitted: input.skills.length - skills.length }
   }
-  // Keep the original list order for the model; the ranking only chose members.
-  const keptIds = new Set(kept.map((skill) => skill.id))
+  const runnableCost = total(runnable)
+  const kept =
+    fixed + runnableCost <= input.budget
+      ? runnable
+      : fit(runnable, await roomFor(runnable.length))
+  const remaining = room - total(kept)
+  const skills =
+    kept.length === runnable.length && remaining > 0
+      ? [
+          ...kept,
+          ...fit(
+            input.skills.filter((skill) => skill.pluginUnavailable),
+            remaining,
+          ),
+        ]
+      : kept
   return {
-    skills: input.skills.filter((skill) => keptIds.has(skill.id)),
-    omitted: input.skills.length - kept.length,
+    skills,
+    omitted: input.skills.length - skills.length,
+    ...(remaining < 0 ? { showOmissionFact: false as const } : {}),
   }
 }

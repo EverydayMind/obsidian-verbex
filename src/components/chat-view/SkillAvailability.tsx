@@ -1,6 +1,6 @@
 import { useApp } from '../../contexts/app-context'
 import { t } from '../../i18n'
-import { pluginIsEnabled } from '../../provider/interop/discovery'
+import { pluginIsRunningForSkills } from '../../provider/interop/discovery'
 import { pluginDisplayName } from '../../provider/interop/pluginDisplayName'
 import {
   skillAvailability,
@@ -16,7 +16,7 @@ export function useSkillUnavailableReason(skill: {
 }) {
   const app = useApp()
   const availability = skillAvailability(skill, (id) =>
-    pluginIsEnabled(app, id),
+    pluginIsRunningForSkills(app, id),
   )
   if (skill.missing) return t('ui.SkillAvailability.skillNoLongerAvailable')
   if (skill.unusable) return skillUnusableLabel(skill.unusable)
@@ -48,7 +48,8 @@ export function SkillCheckbox({
         onChange={() => {
           if (
             !reason &&
-            skillAvailability(skill, (id) => pluginIsEnabled(app, id)).available
+            skillAvailability(skill, (id) => pluginIsRunningForSkills(app, id))
+              .available
           )
             onToggle?.(skill.id)
         }}

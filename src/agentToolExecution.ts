@@ -16,6 +16,7 @@ import {
   toolOutcomeFromChange,
   vaultMutated,
 } from './core/llm/toolOutcome'
+import { refuseFrontmatterDrop } from './core/tools/frontmatterDropRefusal'
 import { nonChangeResultOutcome } from './core/tools/readOutcome'
 import {
   CANONICAL_TOOL_MAP,
@@ -28,6 +29,7 @@ import {
   unknownToolArgs,
 } from './core/tools/unknownToolArgs'
 import * as toolBatches from './provider/executeSelectedCalls'
+import { withSavedNoteHints } from './provider/interop/savedNoteHint'
 import type { ProviderRegistrySnapshot } from './provider/providerTurnTypes'
 import type { ReexposureResult } from './provider/reexposureCheck'
 import {
@@ -143,7 +145,7 @@ export function createAgentToolExecution(ctx: Context): Required<
     }
     return outcome
   }
-  return {
+  return withSavedNoteHints(ctx, {
     repeats,
     executeHumanSeed: createCensusSeedExecutor(ctx, tracker, record, refuse),
     executeTool: async (call) => {
@@ -213,7 +215,7 @@ export function createAgentToolExecution(ctx: Context): Required<
                 ports.tools.parseToolArgs(call.arguments),
                 getToolCatalog().registry[call.name]?.definition,
               )
-          const result =
+          const executed =
             toolsEnabled && callableToolNames.has(call.name)
               ? unknownArgs
                 ? {
@@ -235,6 +237,7 @@ export function createAgentToolExecution(ctx: Context): Required<
                   kind: 'outcome' as const,
                   outcome: await refuse(call.name),
                 }
+          const result = refuseFrontmatterDrop(executed)
           if (result.kind !== 'change')
             record(
               call,
@@ -293,5 +296,5 @@ export function createAgentToolExecution(ctx: Context): Required<
         observed.push(await repeats.observe(calls[i], results[i]))
       return observed
     },
-  }
+  })
 }

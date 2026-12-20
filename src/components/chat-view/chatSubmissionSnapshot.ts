@@ -1,6 +1,5 @@
 import type { TFile } from 'obsidian'
 
-import { filterAvailableSkills } from '../../skills/skillAvailability'
 import { SkillRouter } from '../../skills/SkillRouter'
 import { contextTypeFromExtension } from '../../skills/skillScope'
 import type { ChatMessage, ChatUserMessage } from '../../types/chat'
@@ -11,20 +10,26 @@ import {
   chatMessagesToRequestHistory,
 } from '../../utils/chat/request-history'
 
+import {
+  type SubmissionSkillAvailability,
+  resolveSubmissionSkillAvailability,
+} from './submissionSkillAvailability'
+
 /**
  * The data half of one chat submission, frozen at submit time: request text,
  * prior transcript, the message's selections and the active note. Callbacks,
  * abort and UI wiring stay with the stream manager.
  */
-export function buildChatSubmissionSnapshot(input: {
-  conversationId: string
-  chatMessages: ChatMessage[]
-  lastMessage: ChatUserMessage
-  request: string
-  currentFile: TFile | null
-  maxIterations: number
-  isPluginEnabled?: (id: string) => boolean
-}) {
+export function buildChatSubmissionSnapshot(
+  input: SubmissionSkillAvailability & {
+    conversationId: string
+    chatMessages: ChatMessage[]
+    lastMessage: ChatUserMessage
+    request: string
+    currentFile: TFile | null
+    maxIterations: number
+  },
+) {
   const { chatMessages, lastMessage, currentFile } = input
   const contextType = contextTypeFromExtension(currentFile?.extension)
   const routedSkills = SkillRouter.filterActiveSkills(
@@ -32,8 +37,10 @@ export function buildChatSubmissionSnapshot(input: {
     lastMessage.workflowContext,
     contextType,
   )
-  const { activeSkills, excludedSkills, excludedSkillDetails } =
-    filterAvailableSkills(routedSkills, input.isPluginEnabled ?? (() => true))
+  const skillAvailability = resolveSubmissionSkillAvailability(
+    routedSkills,
+    input,
+  )
   const submittedIndex = chatMessages.findIndex(
     (message) => message.id === lastMessage.id,
   )
@@ -61,14 +68,12 @@ export function buildChatSubmissionSnapshot(input: {
     excludedToolNames: lastMessage.excludedToolNames,
     contextModeOverride: lastMessage.contextModeOverride,
     skillInstructions: buildGuideInstructions(
-      activeSkills,
+      skillAvailability.activeSkills,
       lastMessage.workflowContext,
       contextType,
     ),
     workflowContext: lastMessage.workflowContext,
-    activeSkills,
-    excludedSkills,
-    excludedSkillDetails,
+    ...skillAvailability,
     maxIterations: input.maxIterations,
   }
 }

@@ -57,6 +57,7 @@ export type ToolDescriptor = {
   codeBlockLanguages?: readonly string[]
   keywords: readonly string[]
   maxResultChars?: number
+  savedNoteTriggers?: readonly string[]
 }
 
 export type ProviderDescriptor = {

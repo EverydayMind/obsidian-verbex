@@ -171,7 +171,7 @@ export function getFileToolDefinitions(
         set: {
           type: 'object',
           description:
-            'Top-level keys to set; each value replaces the whole old value (to drop one list item, pass the remaining array). Values: string, number, boolean, or string arrays.',
+            'Top-level keys to set; each value replaces the whole old value (to drop one list item, pass the remaining array). Values: string, number, boolean, or string arrays. A text value that is an exact decimal number (or true/false) is stored as a number (boolean) when the property now holds one.',
         },
         remove: {
           type: 'array',

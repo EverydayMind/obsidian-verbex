@@ -26,11 +26,28 @@ export class VerbexDiffModal extends Modal {
     private readonly blocks: DiffBlock[],
     private readonly autoModeTimeoutSeconds: number | null,
     private readonly resolve: (approval: ChangeApproval) => void,
+    private readonly signal?: AbortSignal,
   ) {
     super(app)
   }
 
+  private readonly abort = (): void => {
+    this.finish({
+      changeId: this.change.id,
+      status: 'rejected',
+      rejectedBy: 'user',
+      approvedHunks: [],
+      rejectedHunks: [],
+      reason: 'Stopped before review; change was not applied.',
+    })
+  }
+
   onOpen(): void {
+    if (this.signal?.aborted) {
+      this.abort()
+      return
+    }
+    this.signal?.addEventListener('abort', this.abort, { once: true })
     this.titleEl.setText(
       t('ui.VerbexDiffModal.title', { p0: this.change.path }),
     )
@@ -56,6 +73,7 @@ export class VerbexDiffModal extends Modal {
   }
 
   onClose(): void {
+    this.signal?.removeEventListener('abort', this.abort)
     this.root?.unmount()
     this.root = null
     if (!this.resolved) {

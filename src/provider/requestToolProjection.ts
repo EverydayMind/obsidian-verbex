@@ -4,6 +4,7 @@ import {
 } from '../context/requestPreflight'
 import type { AgentCompletionDirective } from '../core/llm/agentLoop'
 import { chatMessageBudget } from '../core/llm/budgetGate'
+import type { ToolEffectSource } from '../core/llm/responseCallPlan'
 import type { RequestMessage, RequestTool } from '../types/llm/request'
 import { tokenCount } from '../utils/llm/token'
 
@@ -23,15 +24,27 @@ export async function projectRequestTools(
   inputBudget: number,
   wrap: boolean,
   enabled = true,
+  toolEffect?: ToolEffectSource,
 ) {
   const { canonicalSelectedName, selectedTools: tools } =
     await directiveToolDefinitions(
-      enabled ? directive?.selectedToolName : undefined,
-      definitions,
+      enabled && !directive?.readOnlyTools
+        ? directive?.selectedToolName
+        : undefined,
+      directive?.readOnlyTools
+        ? definitions.filter(
+            (tool) =>
+              tool.function.name !== 'request_tools' &&
+              toolEffect?.(tool.function.name) === 'read',
+          )
+        : definitions,
       prepared.projectTools,
     )
   const omit =
-    !!canonicalSelectedName || !!directive?.requireToolCall || !enabled
+    !!canonicalSelectedName ||
+    !!directive?.requireToolCall ||
+    !!directive?.readOnlyTools ||
+    !enabled
   const facts = prepared.toolFacts
   const base = {
     canonicalSelectedName,

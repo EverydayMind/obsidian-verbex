@@ -10,6 +10,14 @@ export const invalidDirectedCallNotice = (
     en: `${modelMarker('systemNotice', 'en')} Only ${directedToolName} was provided for this corrective turn. Calls to unavailable tools ${[...new Set(invalidNames)].join(', ')} were not executed. Call only ${directedToolName} using a native tool_call.`,
   })
 
+export const invalidReadOnlyCallNotice = (invalidNames: readonly string[]) => {
+  const names = [...new Set(invalidNames)].join(', ')
+  return L({
+    ko: `${modelMarker('systemNotice', 'ko')} 이번 교정 턴에는 읽기 도구만 제공되었습니다. 제공되지 않은 ${names} 호출은 실행되지 않았습니다. 제공된 읽기 도구 중 하나를 native tool_call로 호출하세요.`,
+    en: `${modelMarker('systemNotice', 'en')} Only read tools were provided for this correction turn. The calls to ${names}, which were not provided, were not executed. Call one of the provided read tools with a native tool_call.`,
+  })
+}
+
 export const REQUIRED_TOOL_CALL_NOTICE = () =>
   L({
     ko: `${modelMarker('systemNotice', 'ko')} 이번 턴은 실제 도구 호출이 필수였지만 tool_call이 없었습니다. 제공된 단일 도구를 native tool_call로 호출하세요.`,

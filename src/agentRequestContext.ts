@@ -31,6 +31,7 @@ import { systemWithToolFacts } from './provider/turnNoteMessages'
 import { buildContextDelivery } from './runstate/contextDelivery'
 import { TurnRecord } from './runstate/turnLedger'
 import type { VerbexSettings } from './settings/schema/setting.types'
+import { contextTypeFromExtension } from './skills/skillScope'
 import type { ChatModel } from './types/chat-model.types'
 import { RequestMessage, RequestTool } from './types/llm/request'
 import { PromptLevel } from './types/prompt-level.types'
@@ -464,6 +465,18 @@ export async function assembleAgentContext({
   const { deferState: durableDeferState, turns } =
     await ports.runs.loadRunContextState(input.runId)
   turnRecord.bareContinuation = plan.bareContinuation
+  const pluginStateFact =
+    (await ports.pluginStateFact?.({
+      request: input.request,
+      contextType: contextTypeFromExtension(
+        plan.effectiveCurrentFile?.extension,
+      ),
+      workflowSkillIds: null,
+      workflowIds: input.workflowContext
+        ?.filter((workflow) => workflow.included)
+        .map((workflow) => workflow.id),
+      excludedSkillIds: input.excludedSkillIds ?? [],
+    })) ?? ''
   addContinuationSections(
     assembler,
     { ...plan, currentTurn: turnRecord },
@@ -472,6 +485,7 @@ export async function assembleAgentContext({
     !!activeWorkflowItem,
     history,
     agentToolDefinitions.map((tool) => tool.function.name),
+    pluginStateFact,
   )
 
   const plannedCoverageUnitIds =

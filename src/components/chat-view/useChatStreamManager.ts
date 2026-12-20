@@ -12,7 +12,7 @@ import {
 } from '../../core/llm/exception'
 import { selectedChatProvider } from '../../core/llm/readinessAction'
 import { t } from '../../i18n'
-import { pluginIsEnabled } from '../../provider/interop/discovery'
+import { pluginIsRunningForSkills } from '../../provider/interop/discovery'
 import { pluginDisplayName } from '../../provider/interop/pluginDisplayName'
 import { excludedSkillNotice } from '../../skills/skillAvailability'
 import { AuditEvent, ChatMessage } from '../../types/chat'
@@ -74,19 +74,18 @@ function insertBeforeMessage(
   ]
 }
 
+type SubmitChatArgs = {
+  chatMessages: ChatMessage[]
+  conversationId: string
+  seedToolCalls?: import('../../types/tool-call.types').ToolCallRequest[]
+  /** One-line facts about plugin Skills for this turn (display only). */
+  skillFacts?: string[]
+  unavailableSkillIds?: string[]
+}
+
 export type UseChatStreamManager = {
   abortActiveStreams: () => void
-  submitChatMutation: UseMutationResult<
-    void,
-    Error,
-    {
-      chatMessages: ChatMessage[]
-      conversationId: string
-      seedToolCalls?: import('../../types/tool-call.types').ToolCallRequest[]
-      /** One-line facts about plugin Skills for this turn (display only). */
-      skillFacts?: string[]
-    }
-  >
+  submitChatMutation: UseMutationResult<void, Error, SubmitChatArgs>
 }
 
 export function useChatStreamManager({
@@ -113,12 +112,8 @@ export function useChatStreamManager({
       conversationId,
       seedToolCalls,
       skillFacts,
-    }: {
-      chatMessages: ChatMessage[]
-      conversationId: string
-      seedToolCalls?: import('../../types/tool-call.types').ToolCallRequest[]
-      skillFacts?: string[]
-    }) => {
+      unavailableSkillIds,
+    }: SubmitChatArgs) => {
       if (!(await plugin.ensureReady())) return
       const lastMessage = chatMessages.at(-1)
       if (!lastMessage) {
@@ -172,6 +167,10 @@ export function useChatStreamManager({
           ? editorStateToPlainText(lastMessage.content).trim()
           : ''
         if (!request) return
+        const loadedSkills = unavailableSkillIds?.length
+          ? await plugin.verbexController.catalogService.loadSkills()
+          : undefined
+        if (abortController.signal.aborted) return
         plugin.recordStartupDiagnostic('chat:submit-start', {
           historyMessageCount: chatMessages.length,
           requestChars: request.length,
@@ -206,7 +205,9 @@ export function useChatStreamManager({
           request,
           currentFile: app.workspace.getActiveFile(),
           maxIterations: plugin.settings.chatOptions.maxAutoIterations,
-          isPluginEnabled: (id) => pluginIsEnabled(app, id),
+          isPluginEnabled: (id) => pluginIsRunningForSkills(app, id),
+          unavailableSkillIds,
+          loadedSkills,
         })
         for (const skill of snapshot.excludedSkillDetails) {
           new Notice(

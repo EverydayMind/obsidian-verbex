@@ -90,3 +90,16 @@ export function unknownToolArgs(
     en: `${name}: unknown arguments ${unknown.map((key) => JSON.stringify(key)).join(', ')}. Valid arguments: ${valid.join(', ') || '(none)'}.${hints.length ? ` Suggestions: ${hints.join(', ')}. Call again if you meant one of these names.` : ''}${searchHint ? ' Use query_notes for property or date filters, folder scope, counts, grouping, or body word counts.' : ''}${folderHint ? ' Use search_vault for folder-scoped search.' : ''}`,
   })
 }
+
+export function rebindArtifact(
+  call: ToolCallRequest,
+  argument: string,
+  artifactValue: string,
+): ToolCallRequest {
+  const args = parseToolArgs(call.arguments)
+  if (args[argument] === artifactValue) return call
+  return {
+    ...call,
+    arguments: JSON.stringify({ ...args, [argument]: artifactValue }),
+  }
+}

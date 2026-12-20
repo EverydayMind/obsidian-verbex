@@ -20,11 +20,30 @@ export class VerbexBatchDiffModal extends Modal {
     app: App,
     private readonly requests: BatchRequest[],
     private readonly resolve: (approvals: ChangeApproval[]) => void,
+    private readonly signal?: AbortSignal,
   ) {
     super(app)
   }
 
+  private readonly abort = (): void => {
+    this.finish(
+      this.requests.map((req) => ({
+        changeId: req.change.id,
+        status: 'rejected',
+        rejectedBy: 'user',
+        approvedHunks: [],
+        rejectedHunks: [],
+        reason: 'Stopped before review; change was not applied.',
+      })),
+    )
+  }
+
   onOpen(): void {
+    if (this.signal?.aborted) {
+      this.abort()
+      return
+    }
+    this.signal?.addEventListener('abort', this.abort, { once: true })
     this.titleEl.setText(
       t('ui.VerbexBatchDiffModal.title', { p0: this.requests.length }),
     )
@@ -47,6 +66,7 @@ export class VerbexBatchDiffModal extends Modal {
   }
 
   onClose(): void {
+    this.signal?.removeEventListener('abort', this.abort)
     this.root?.unmount()
     this.root = null
     if (!this.resolved) {

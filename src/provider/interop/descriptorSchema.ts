@@ -1,3 +1,5 @@
+import { META_SAVED_NOTE_TRIGGERS } from '../../../contracts/agentinterop/saved-note-hint-v1/protocol'
+
 import { parseBrowserTool } from './browserProtocol'
 import {
   JsonObject,
@@ -14,6 +16,7 @@ import {
   ToolEffect,
   nativeToolName,
 } from './protocol'
+import { savedNoteTriggerField } from './savedNoteTriggers'
 import { schemaProblem } from './schemaSubset'
 
 export const MAX_TOOLS = 64
@@ -129,6 +132,7 @@ function parseTool(
       META_CODE_BLOCK_LANGUAGES,
       META_KEYWORDS,
       META_MAX_RESULT_CHARS,
+      META_SAVED_NOTE_TRIGGERS,
       ...(capabilities.protocolVersion === 2
         ? ['dev.agentinterop/browserAction', 'dev.agentinterop/resourceKind']
         : []),
@@ -166,6 +170,7 @@ function parseTool(
     throw new Error(`${label}: maxResultChars must be 1..${MAX_RESULT_CHARS}`)
   return {
     ...browser,
+    ...savedNoteTriggerField(meta, effect as ToolEffect, schema, label),
     name: raw.name,
     ...(title === undefined ? {} : { title }),
     description,

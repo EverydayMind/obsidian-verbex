@@ -9,14 +9,14 @@ import type {
  * selection is confirmed. Keeping this as a pure boundary makes it explicit
  * that Proceed changes only selection metadata, never the one-shot edit scope.
  */
-export function buildConfirmedSelectionMessage(
+export function buildConfirmedSelectionSubmission(
   rawInputMessage: ChatUserMessage,
   skillContext: ChatSkillContextItem[],
   workflowContext: ChatWorkflowContextItem[],
-): ChatUserMessage {
+  unavailableSkillIds?: string[],
+): { message: ChatUserMessage; unavailableSkillIds?: string[] } {
   return {
-    ...rawInputMessage,
-    skillContext,
-    workflowContext,
+    message: { ...rawInputMessage, skillContext, workflowContext },
+    ...(unavailableSkillIds?.length ? { unavailableSkillIds } : {}),
   }
 }

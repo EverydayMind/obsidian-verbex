@@ -48,6 +48,11 @@ import {
   summarizeBatchOutcomes,
   verifyUniquePaths,
 } from './batchOutcomeSummary'
+import {
+  decidedWikiFolderWithChecklist,
+  probeWikiFolder,
+  wikiDecisionKey,
+} from './probeWikiFolder'
 import * as text from './reviewCoordinatorText'
 import { ReviewIndexBatchRunner } from './ReviewIndexBatchRunner'
 import { ReviewIndexRuntime } from './ReviewIndexRuntime'
@@ -164,6 +169,7 @@ export class ReviewIndexCoordinator {
     changes: ProposedChange[],
     autoApply = false,
     openAppliedNotes = true,
+    signal?: AbortSignal,
   ): Promise<ChangeOutcome[]> {
     verifyUniquePaths(changes)
 
@@ -173,6 +179,7 @@ export class ReviewIndexCoordinator {
     // for dangerous changes.
     const outcomes = await this.deps.stepExecutor.processBatch(runId, changes, {
       silentSafeApproval: autoApply,
+      signal,
     })
     for (const outcome of outcomes) {
       await this.deps.recordToolOutcome(runId, outcome, { openAppliedNotes })
@@ -180,57 +187,19 @@ export class ReviewIndexCoordinator {
     return outcomes
   }
 
-  /**
-   * Wiki 대상 결정 캐시 키. 같은 run에서 다른 협정문을 검토하기 시작하면
-   * (원본 경로가 바뀌면) 사용자에게 다시 묻도록 원본 경로를 키에 포함한다.
-   */
-  private wikiDecisionKey(
-    runId: string,
-    args: Record<string, unknown>,
-  ): string {
-    const source =
-      typeof args.source_path === 'string' && args.source_path.trim()
-        ? normalizePath(args.source_path.trim())
-        : typeof args.source_folder === 'string'
-          ? normalizePath(args.source_folder.trim()).replace(/\/$/, '')
-          : ''
-    return `${runId}::${source}`
-  }
-
   probeWikiFolder(folder: string): {
     noteCount: number
     hasChecklist: boolean
   } {
-    const normalized = normalizePath(folder.trim()).replace(/\/$/, '')
-    if (!normalized) return { noteCount: 0, hasChecklist: false }
-    const notes = this.deps.app.vault
-      .getMarkdownFiles()
-      .filter((file) => file.path.startsWith(`${normalized}/`))
-    return {
-      noteCount: notes.length,
-      hasChecklist: notes.some(
-        (file) => file.path === `${normalized}/_checklist.md`,
-      ),
-    }
-  }
-
-  private decidedWikiFoldersForRun(runId: string): string[] {
-    const prefix = `${runId}::`
-    return [
-      ...new Set(
-        [...this.wikiTargetDecisions.entries()]
-          .filter(([key]) => key.startsWith(prefix))
-          .map(([, decision]) => decision.wikiFolder)
-          .filter(Boolean),
-      ),
-    ]
+    return probeWikiFolder(this.deps.app, folder)
   }
 
   decidedWikiFolderWithChecklist(runId: string): string | null {
-    const candidates = this.decidedWikiFoldersForRun(runId).filter(
-      (folder) => this.probeWikiFolder(folder).hasChecklist,
+    return decidedWikiFolderWithChecklist(
+      this.deps.app,
+      this.wikiTargetDecisions,
+      runId,
     )
-    return candidates.length === 1 ? candidates[0] : null
   }
 
   async verifyChecklistPhase(
@@ -355,7 +324,7 @@ export class ReviewIndexCoordinator {
     runId: string,
     args: Record<string, unknown>,
   ): WikiTargetDecision | undefined {
-    return this.wikiTargetDecisions.get(this.wikiDecisionKey(runId, args))
+    return this.wikiTargetDecisions.get(wikiDecisionKey(runId, args))
   }
 
   async recoverWikiFolderArtifact(run: VerbexRunState): Promise<string | null> {
@@ -468,6 +437,7 @@ export class ReviewIndexCoordinator {
     activeSkills?: { batch?: BatchContract }[]
     confirmWikiTarget?: WikiTargetConfirm
     autoApply?: boolean
+    signal?: AbortSignal
     /** Controls automatic UI opening only; backend reads remain unchanged. */
     openAppliedNotes?: boolean
   }): Promise<AgentToolExecutionResult> {
@@ -478,6 +448,7 @@ export class ReviewIndexCoordinator {
       confirmWikiTarget,
       autoApply = false,
       openAppliedNotes = true,
+      signal,
     } = input
     let { call } = input
 
@@ -552,6 +523,7 @@ export class ReviewIndexCoordinator {
         autoApply,
         checklistPhaseDefinitions,
         openAppliedNotes,
+        signal,
       )
       const folder = result.artifacts?.index_folder
       const outputArtifact = buildStep?.outputArtifact
@@ -572,13 +544,31 @@ export class ReviewIndexCoordinator {
       return this.executeChecklistNext(runId, call)
     }
     if (call.name === 'submit_finding') {
-      return this.executeSubmitFinding(runId, call, autoApply, openAppliedNotes)
+      return this.executeSubmitFinding(
+        runId,
+        call,
+        autoApply,
+        openAppliedNotes,
+        signal,
+      )
     }
     if (call.name === 'compile_report') {
-      return this.executeCompileReport(runId, call, autoApply, openAppliedNotes)
+      return this.executeCompileReport(
+        runId,
+        call,
+        autoApply,
+        openAppliedNotes,
+        signal,
+      )
     }
     if (call.name === 'audit_index') {
-      return this.executeVerifyLinks(runId, call, autoApply, openAppliedNotes)
+      return this.executeVerifyLinks(
+        runId,
+        call,
+        autoApply,
+        openAppliedNotes,
+        signal,
+      )
     }
     return this.terminalToolFailure(text.unsupportedReviewTool(call.name))
   }
@@ -590,6 +580,7 @@ export class ReviewIndexCoordinator {
     autoApply = false,
     checklistPhaseDefinitions?: { id: string; title?: string }[],
     openAppliedNotes = true,
+    signal?: AbortSignal,
   ): Promise<AgentToolExecutionResult> {
     try {
       const args = parseToolArgs(call.arguments)
@@ -611,7 +602,7 @@ export class ReviewIndexCoordinator {
           text.reviewCoordinatorText().sourceRequired,
         )
       const decision = await this.resolveWikiTarget(
-        this.wikiDecisionKey(runId, args),
+        wikiDecisionKey(runId, args),
         proposedWikiFolder,
         sourcePath || sourceFolder,
         args.rebuild === true,
@@ -701,6 +692,7 @@ export class ReviewIndexCoordinator {
         buildResult.changes ?? [],
         autoApply,
         openAppliedNotes,
+        signal,
       )
       const applied = outcomes.filter(
         (outcome) => outcome.status === 'applied',
@@ -739,6 +731,7 @@ export class ReviewIndexCoordinator {
         },
       )
     } catch (error) {
+      signal?.throwIfAborted()
       return this.terminalToolFailure(text.reviewError(error))
     }
   }
@@ -1006,6 +999,7 @@ export class ReviewIndexCoordinator {
     call: ToolCallRequest,
     autoApply = false,
     openAppliedNotes = true,
+    signal?: AbortSignal,
   ): Promise<AgentToolExecutionResult> {
     let folder = ''
     let itemId = ''
@@ -1053,6 +1047,7 @@ export class ReviewIndexCoordinator {
         submitResult.changes,
         autoApply,
         openAppliedNotes,
+        signal,
       )
       const applied = outcomes.filter(
         (outcome) => outcome.status === 'applied',
@@ -1084,6 +1079,7 @@ export class ReviewIndexCoordinator {
         { terminal: true, mutation: 'applied' },
       )
     } catch (error) {
+      signal?.throwIfAborted()
       if (error instanceof FindingValidationError) {
         return this.terminalToolFailure(`(error: ${error.errors.join(' ')})`)
       }
@@ -1096,6 +1092,7 @@ export class ReviewIndexCoordinator {
     call: ToolCallRequest,
     autoApply = false,
     openAppliedNotes = true,
+    signal?: AbortSignal,
   ): Promise<AgentToolExecutionResult> {
     try {
       const args = parseToolArgs(call.arguments)
@@ -1137,6 +1134,7 @@ export class ReviewIndexCoordinator {
         auditResult.changes,
         autoApply,
         openAppliedNotes,
+        signal,
       )
       const applied = outcomes.filter(
         (outcome) => outcome.status === 'applied',
@@ -1153,6 +1151,7 @@ export class ReviewIndexCoordinator {
         mutation: 'applied',
       })
     } catch (error) {
+      signal?.throwIfAborted()
       return this.terminalToolFailure(text.reviewError(error))
     }
   }
@@ -1162,6 +1161,7 @@ export class ReviewIndexCoordinator {
     call: ToolCallRequest,
     autoApply = false,
     openAppliedNotes = true,
+    signal?: AbortSignal,
   ): Promise<AgentToolExecutionResult> {
     try {
       const args = parseToolArgs(call.arguments)
@@ -1191,6 +1191,7 @@ export class ReviewIndexCoordinator {
         reportResult.changes,
         autoApply,
         openAppliedNotes,
+        signal,
       )
       const applied = outcomes.filter(
         (outcome) => outcome.status === 'applied',
@@ -1211,6 +1212,7 @@ export class ReviewIndexCoordinator {
         { terminal: true, mutation: 'applied' },
       )
     } catch (error) {
+      signal?.throwIfAborted()
       return this.terminalToolFailure(text.reviewError(error))
     }
   }

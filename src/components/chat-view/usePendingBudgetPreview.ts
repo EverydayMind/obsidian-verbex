@@ -1,7 +1,7 @@
 import type { App } from 'obsidian'
 import { useEffect, useState } from 'react'
 
-import { pluginIsEnabled } from '../../provider/interop/discovery'
+import { pluginIsRunningForSkills } from '../../provider/interop/discovery'
 import type { VerbexSettings } from '../../settings/schema/setting.types'
 import { contextTypeFromExtension } from '../../skills/skillScope'
 import type { ChatMessage } from '../../types/chat'
@@ -37,7 +37,7 @@ export function usePendingBudgetPreview(
         contextType: contextTypeFromExtension(
           app.workspace.getActiveFile()?.extension,
         ),
-        isPluginEnabled: (id) => pluginIsEnabled(app, id),
+        isPluginEnabled: (id) => pluginIsRunningForSkills(app, id),
       },
       app,
     ).then(updatePreview, () => updatePreview(null))

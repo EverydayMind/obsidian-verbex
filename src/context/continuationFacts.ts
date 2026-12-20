@@ -138,6 +138,7 @@ export function addContinuationSections(
   workflowActive: boolean,
   history: Parameters<typeof lastAssistantText>[0],
   exposedTools: readonly string[] = [],
+  pluginStateFact = '',
 ): void {
   const continuation = buildContinuationPreamble(
     plan,
@@ -166,6 +167,8 @@ export function addContinuationSections(
   )
   if (documentJobs)
     assembler.addSection({ id: 'document_jobs', content: documentJobs })
+  if (pluginStateFact)
+    assembler.addSection({ id: 'plugin_state', content: pluginStateFact })
   assembler.addSection({
     id: 'user_request',
     content: `${continuation.reminder}${request}`,
