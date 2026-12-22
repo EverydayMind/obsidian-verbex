@@ -177,6 +177,7 @@ export type AgentLoopDeps = {
   prepareToolResults?: (
     results: AgentToolOutcome[],
   ) => Promise<AgentToolOutcome[]>
+  turnRoom?: import('../../context/turnRoom').TurnRoom
   maxIterations?: number
   /** Notified after each tool call resolves (for logs / status). */
   onToolResult?: (

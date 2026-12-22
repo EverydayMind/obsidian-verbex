@@ -1,23 +1,41 @@
 import { ContextBudgetExceededError } from '../../context/requestPreflight'
 import { ChatInputBudgetError } from '../../core/llm/budgetGate'
 import { ChatModelNotReadyError } from '../../core/llm/ChatModelNotReadyError'
+import {
+  DEFAULT_CONTEXT_WINDOW,
+  contextWindowSource,
+} from '../../core/llm/contextWindow'
 import { formatChatModelReadinessMessage } from '../../core/llm/modelReadiness'
 import { ToolSupportRequiredError } from '../../core/llm/ToolSupportRequiredError'
 import { t } from '../../i18n'
+import type { ChatModel } from '../../types/chat-model.types'
 
-export function formatAgentErrorForUser(error: unknown): string {
+function unknownContextWindowNotice(model?: ChatModel): string {
+  return model && contextWindowSource(model) === 'unknown'
+    ? t('ui.formatAgentErrorForUser.unknownContextWindow', {
+        count: DEFAULT_CONTEXT_WINDOW.toLocaleString(),
+      })
+    : ''
+}
+
+export function formatAgentErrorForUser(
+  error: unknown,
+  model?: ChatModel,
+): string {
   if (error instanceof ChatInputBudgetError) {
     return error.kind === 'split_required'
       ? t('ui.formatAgentErrorForUser.theInputDocumentExceedsTheModelS')
       : t(
           'ui.formatAgentErrorForUser.requiredInputExceedsTheModelBudgetAbout',
           { p0: error.estimatedTokens, p1: error.inputBudget },
-        )
+        ) + unknownContextWindowNotice(model)
   }
   if (error instanceof ContextBudgetExceededError) {
-    return t(
-      'ui.formatAgentErrorForUser.contextStillExceedsTheLimitAfterSafe',
-      { p0: error.estimatedTokens, p1: error.budgetTokens },
+    return (
+      t('ui.formatAgentErrorForUser.contextStillExceedsTheLimitAfterSafe', {
+        p0: error.estimatedTokens,
+        p1: error.budgetTokens,
+      }) + unknownContextWindowNotice(model)
     )
   }
   if (error instanceof ToolSupportRequiredError) {

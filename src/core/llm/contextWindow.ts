@@ -1,5 +1,10 @@
 import { ChatModel } from '../../types/chat-model.types'
 
+import {
+  CHATGPT_PLAN_CONTEXT_WINDOW,
+  lookupOpenAIContextWindow,
+} from './openAIContextWindows'
+
 /**
  * Per-model context window resolution (요구사항 1).
  *
@@ -40,19 +45,35 @@ export const MAP_REDUCE_OUTPUT_RATIO = 0.2
  */
 export const MAX_MAP_REDUCE_OUTPUT_TOKENS = 4_096
 
-/**
- * Resolve a model's total context window (input + output tokens):
- *   explicit override → known-model table (by wire name, then id) → default.
- */
-export function resolveContextWindow(model: ChatModel): number {
+type ContextWindowSource = 'set' | 'published' | 'plan_assumed' | 'unknown'
+
+function resolveContextWindowDetails(model: ChatModel): {
+  tokens: number
+  source: ContextWindowSource
+} {
   if (model.contextWindow && model.contextWindow > 0) {
-    return model.contextWindow
+    return { tokens: model.contextWindow, source: 'set' }
   }
-  return (
-    KNOWN_CONTEXT_WINDOWS[model.model] ??
-    KNOWN_CONTEXT_WINDOWS[model.id] ??
-    DEFAULT_CONTEXT_WINDOW
-  )
+  if (model.providerType === 'chatgpt')
+    return { tokens: CHATGPT_PLAN_CONTEXT_WINDOW, source: 'plan_assumed' }
+  if (model.providerType === 'openai') {
+    const published = lookupOpenAIContextWindow(model.model)
+    if (published !== undefined)
+      return { tokens: published, source: 'published' }
+  }
+  for (const key of [model.model, model.id]) {
+    if (Object.prototype.hasOwnProperty.call(KNOWN_CONTEXT_WINDOWS, key))
+      return { tokens: KNOWN_CONTEXT_WINDOWS[key], source: 'published' }
+  }
+  return { tokens: DEFAULT_CONTEXT_WINDOW, source: 'unknown' }
+}
+
+export function resolveContextWindow(model: ChatModel): number {
+  return resolveContextWindowDetails(model).tokens
+}
+
+export function contextWindowSource(model: ChatModel): ContextWindowSource {
+  return resolveContextWindowDetails(model).source
 }
 
 /**

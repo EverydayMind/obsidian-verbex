@@ -5,6 +5,8 @@ export type ReadFacts = {
   nextOffset?: number
   omittedPaths?: string[]
   sourceTruncated?: boolean
+  turnRoomLimit?: number
+  transmissionTruncated?: true
   /** Number of relevance-selected notes actually shown by this call. */
   sample?: { unit: 'notes'; shown: number }
   errorCode?:

@@ -2,7 +2,6 @@ import { App } from 'obsidian'
 
 import { SemanticSearchProvider } from '../../context/ContextBuilder'
 import type { LexicalIndexRepository } from '../../context/LexicalIndex'
-import type { ProviderExecutionContext } from '../../provider/providerTurnTypes'
 import type { ProviderRuntime } from '../../provider/ToolProviderHub'
 import type { VerbexSettings } from '../../settings/schema/setting.types'
 import type { ChangeOutcome } from '../../workflow/StepExecutor'
@@ -35,6 +34,7 @@ import {
 } from './localToolCommon'
 import { executeNoteTool } from './noteLocalTools'
 import { assertQueryWorkflow, queryExports } from './queryExportDispatch'
+import type { LocalExecutionContext } from './readFilesBudget'
 import { getReportStyleToolDefinitions } from './reportStyleTools'
 import { executeSearchTool } from './searchLocalTools'
 import { readerProviders } from './sourceReadHint'
@@ -58,7 +58,6 @@ export class LocalToolRegistry {
     () => this.app,
     () => this.getSettings?.(),
   )
-
   constructor(
     private app: App,
     private getContextBudget: () => number = () => 32000,
@@ -96,7 +95,7 @@ export class LocalToolRegistry {
   async execute(
     tool: string,
     args: ToolArgs,
-    providerContext?: ProviderExecutionContext,
+    providerContext?: LocalExecutionContext,
     workflow = false,
   ): Promise<ToolResult> {
     if (this.providerRegistry?.hasTool(tool))
@@ -111,7 +110,7 @@ export class LocalToolRegistry {
   private async executeLocal(
     tool: string,
     args: ToolArgs,
-    providerContext: ProviderExecutionContext | undefined,
+    providerContext: LocalExecutionContext | undefined,
     workflow: boolean,
   ): Promise<ToolResult> {
     try {
@@ -137,6 +136,7 @@ export class LocalToolRegistry {
       getToolRequestLogPath: this.getToolRequestLogPath,
       getPriorityFolder: this.getPriorityFolder,
       exposedToolNames: providerContext?.snapshot?.toolNames,
+      readFilesTokenLimit: providerContext?.readFilesTokenLimit,
       readerProviders: readerProviders(
         this.providerRegistry?.native?.getStatuses(),
       ),

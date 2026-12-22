@@ -11,12 +11,14 @@ import {
   LLMAPIKeyNotSetException,
   LLMBaseUrlNotSetException,
 } from '../../core/llm/exception'
+import { resolveChatModelId } from '../../core/llm/modelSelection'
 import { selectedChatProvider } from '../../core/llm/readinessAction'
 import { t } from '../../i18n'
 import { pluginIsRunningForSkills } from '../../provider/interop/discovery'
 import { pluginDisplayName } from '../../provider/interop/pluginDisplayName'
 import { excludedSkillNotice } from '../../skills/skillAvailability'
 import { AuditEvent, ChatMessage } from '../../types/chat'
+import type { ChatModel } from '../../types/chat-model.types'
 import { ToolCallResponseStatus } from '../../types/tool-call.types'
 import { formatAgentErrorForUser } from '../../utils/chat/formatAgentErrorForUser'
 import {
@@ -108,14 +110,16 @@ export function useChatStreamManager({
     activeStreamAbortControllersRef.current = []
   }, [])
 
+  const failedRunModels = useRef(new WeakMap<SubmitChatArgs, ChatModel>())
   const submitChatMutation = useMutation({
-    mutationFn: async ({
-      chatMessages,
-      conversationId,
-      seedToolCalls,
-      skillFacts,
-      unavailableSkillIds,
-    }: SubmitChatArgs) => {
+    mutationFn: async (submission: SubmitChatArgs) => {
+      const {
+        chatMessages,
+        conversationId,
+        seedToolCalls,
+        skillFacts,
+        unavailableSkillIds,
+      } = submission
       if (!(await plugin.ensureReady())) return
       const lastMessage = chatMessages.at(-1)
       if (!lastMessage) {
@@ -163,6 +167,7 @@ export function useChatStreamManager({
         )
         autoScrollToBottom()
       })
+      let runModel: ChatModel | undefined
       try {
         if (lastMessage.role !== 'user') return
         const request = lastMessage.content
@@ -220,6 +225,10 @@ export function useChatStreamManager({
           )
         }
         plugin.refreshProviderSecrets()
+        // Run execution pins these settings synchronously when it starts.
+        const runSettings = plugin.verbexController.getSettings()
+        const { modelId } = resolveChatModelId({ settings: runSettings })
+        runModel = runSettings.chatModels.find((model) => model.id === modelId)
         const result = await plugin.verbexController.runAgent({
           ...snapshot,
           seedToolCalls,
@@ -690,8 +699,9 @@ export function useChatStreamManager({
           return
         }
         finalizeActiveLargeFileCards('failed')
+        if (runModel) failedRunModels.current.set(submission, runModel)
         setChatMessages((previous) =>
-          markRunStateOnError(previous, responseId, error),
+          markRunStateOnError(previous, responseId, error, runModel),
         )
         throw error
       } finally {
@@ -703,7 +713,9 @@ export function useChatStreamManager({
           )
       }
     },
-    onError: (error) => {
+    onError: (error, submission) => {
+      const runModel = failedRunModels.current.get(submission)
+      failedRunModels.current.delete(submission)
       if (error instanceof ChatGptPlanError) {
         showChatGptPlanError(app, plugin, error)
         return
@@ -736,7 +748,7 @@ export function useChatStreamManager({
           },
         ).open()
       } else {
-        new Notice(formatAgentErrorForUser(error))
+        new Notice(formatAgentErrorForUser(error, runModel))
         console.error('Failed to generate response', error)
       }
     },

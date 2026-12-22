@@ -18,8 +18,8 @@ export const PRIVATE_TOOL_TEXT = (locale: ModelLocale = getModelLocale()) =>
 export function toolResultMessage(
   call: ToolCallRequest,
   outcome: AgentToolOutcome,
-): RequestMessage {
-  const message: RequestMessage = {
+): Extract<RequestMessage, { role: 'tool' }> {
+  const message: Extract<RequestMessage, { role: 'tool' }> = {
     role: 'tool',
     tool_call: call,
     content: outcome.displayText,

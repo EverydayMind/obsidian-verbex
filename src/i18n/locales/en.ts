@@ -494,6 +494,7 @@ export const en = {
     chatModels: {
       title: 'Chat Models',
       desc: 'Models used for chat and apply',
+      unknownContextSize: 'Context size unknown · counted as {count} tokens',
       table: {
         id: 'ID',
         providerId: 'Provider ID',
@@ -599,6 +600,8 @@ export const en = {
       contextWindowField: {
         name: 'Context window (tokens)',
         desc: 'Total tokens (input + output) this model accepts. Used to split files larger than the window into a map-reduce pass instead of failing. Leave blank to auto-detect (currently {autoVal}).',
+        planAssumed:
+          ' The limit for use through a ChatGPT plan is not published, so {count} tokens are assumed.',
       },
       maxOutputTokensField: {
         name: 'Max output tokens',
@@ -749,6 +752,8 @@ export const en = {
             'Requests unsupported by the specified provider (such as forced tool calls) will fail.',
           fastAliasMismatch:
             'Selection calls go to the fast alias model ({modelId}), so selection settings should be configured on that model.',
+          unknownContextWindow:
+            'The context size of this model is unknown, so it is counted as {count} tokens. If that is smaller than the real size, reading a few notes can stop the answer. Enter the value from the model\'s documentation in "Context window (tokens)".',
         },
       },
       diagnostics: {

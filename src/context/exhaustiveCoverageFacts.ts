@@ -1,6 +1,7 @@
 import type { TurnRecord } from '../runstate/turnLedger'
 
 import { coverageItem, keepsLaterPage } from './linesCoverageFacts'
+import { QueryDeliveryGaps } from './queryDeliveryGaps'
 
 /**
  * Host coverage of exhaustive snapshot queries from the ledger, latest result
@@ -14,14 +15,25 @@ export function exhaustiveCoverageItems(
 ): string[] {
   type Coverage = NonNullable<TurnRecord['truncations'][number]['coverage']>
   const latest = new Map<string, Coverage>()
+  const delivery = new QueryDeliveryGaps()
   for (const t of turns.flatMap((turn) => turn.truncations)) {
     const c = t.coverage
     if (!c) continue
+    if (
+      (c.mode === 'lines' || c.mode === 'notes') &&
+      (!t.pageNotReturned || c.cursor === c.replayCursor)
+    )
+      delivery.record(c, t.pageNotReturned === true)
     const label =
       c.mode === 'lines' || c.mode === 'notes'
         ? `${t.tool} ${c.mode}:${c.queryId}`
         : `${t.tool} ${t.target ?? ''}`
     if (!keepsLaterPage(latest.get(label), c)) latest.set(label, c)
   }
-  return [...latest].flatMap(([label, c]) => coverageItem(label, c))
+  return [...latest].flatMap(([label, c]) =>
+    coverageItem(
+      label,
+      c.mode === 'lines' || c.mode === 'notes' ? delivery.apply(c) : c,
+    ),
+  )
 }

@@ -486,6 +486,7 @@ export const ko = {
     chatModels: {
       title: '채팅 모델',
       desc: '채팅에 쓸 모델 목록입니다.',
+      unknownContextSize: '콘텍스트 크기 모름 · {count}토큰으로 계산',
       table: {
         id: 'ID',
         providerId: '공급자 ID',
@@ -593,6 +594,8 @@ export const ko = {
       contextWindowField: {
         name: '콘텍스트 윈도우 (토큰 개수)',
         desc: '모델이 한 번에 입력받아 출력할 수 있는 최대 토큰 한도입니다. 이 크기를 넘어가는 대용량 파일은 일괄 로딩하지 않고 자동으로 map-reduce 분석을 거치도록 설계되어 있습니다. 비워두면 자동 인식값(현재 {autoVal})이 지정됩니다.',
+        planAssumed:
+          ' ChatGPT 요금제로 쓸 때의 한도는 공개되어 있지 않아 {count}토큰으로 계산합니다.',
       },
       maxOutputTokensField: {
         name: '최대 출력 토큰',
@@ -740,6 +743,8 @@ export const ko = {
             '지정 공급자가 지원하지 않는 요청(예: 도구 호출 강제)은 실패합니다.',
           fastAliasMismatch:
             '선택 호출은 fast 별칭 모델({modelId})로 가므로 선택 호출 설정은 그 모델에 넣어야 합니다.',
+          unknownContextWindow:
+            '이 모델의 콘텍스트 크기를 알 수 없어 {count}토큰으로 계산합니다. 실제보다 작으면 노트를 몇 개만 읽어도 한도를 넘어 멈출 수 있습니다. 모델 문서에서 확인한 값을 "콘텍스트 윈도우"에 넣으세요.',
         },
       },
       diagnostics: {

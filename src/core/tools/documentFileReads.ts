@@ -12,6 +12,7 @@ import {
   readToolText,
 } from './localToolCommon'
 import { describeMissingPaths } from './pathSuggestion'
+import { readFilesBudget, readFilesRoomOmitted } from './readFilesBudget'
 import { sourceReadHint, unsupportedTextRead } from './sourceReadHint'
 import { pendingApprovalSuffix } from './unreadDocumentText'
 
@@ -33,23 +34,10 @@ export async function readFiles(
   }
   const uniquePaths = [...new Set(requested)]
   const paths = uniquePaths.slice(0, 20)
-  const defaultBudget = Math.min(
-    Math.max(Math.floor(ctx.getContextBudget() * 0.6), 4_000),
-    48_000,
-  )
-  const safeUpperBound = Math.max(
-    1_000,
-    Math.floor(ctx.getContextBudget() * 0.6),
-  )
-  const maxTokens = Math.min(
-    Math.max(
-      typeof args.max_tokens === 'number'
-        ? Math.floor(args.max_tokens)
-        : defaultBudget,
-      1_000,
-    ),
-    64_000,
-    safeUpperBound,
+  const { maxTokens, roomLimited } = readFilesBudget(
+    args.max_tokens,
+    ctx.getContextBudget(),
+    ctx.readFilesTokenLimit,
   )
   const sections: string[] = []
   const missing: string[] = []
@@ -131,7 +119,12 @@ export async function readFiles(
     )
   }
   if (omitted.length > 0) {
-    recovery.push(documentReadText.budgetOmitted(omitted.join(', ')))
+    const pathsText = omitted.join(', ')
+    recovery.push(
+      roomLimited
+        ? readFilesRoomOmitted(pathsText)
+        : documentReadText.budgetOmitted(pathsText),
+    )
   }
   if (uniquePaths.length > paths.length) {
     const extra = uniquePaths.slice(paths.length)
@@ -142,6 +135,7 @@ export async function readFiles(
       }),
     )
   }
+  const limited = roomLimited && (omitted.length > 0 || truncated.length > 0)
   return {
     kind: 'read',
     evidencePaths: paths.filter(
@@ -164,6 +158,7 @@ export async function readFiles(
           : 'complete',
       total: requested.length,
       returned: sections.length,
+      ...(limited ? { turnRoomLimit: maxTokens } : {}),
       ...(sourceTruncated.length ? { sourceTruncated: true } : {}),
       omittedPaths: [
         ...missing,

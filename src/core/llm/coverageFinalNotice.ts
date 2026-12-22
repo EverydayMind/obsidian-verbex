@@ -1,4 +1,5 @@
 import { keepsLaterPage } from '../../context/linesCoverageFacts'
+import { QueryDeliveryGaps } from '../../context/queryDeliveryGaps'
 import { type ModelLocale, getModelLocale } from '../../i18n/modelLocale'
 import { modelMarker } from '../../i18n/modelMarkers'
 import { L } from '../../i18n/modelText'
@@ -63,20 +64,29 @@ export function isIncompleteCoverage(c: QueryCoverageEntry): boolean {
 
 export function createCoverageTracker() {
   const latestByQuery = new Map<string, QueryCoverageEntry>()
+  const delivery = new QueryDeliveryGaps()
+  const latest = () =>
+    [...latestByQuery.values()].map((page) => delivery.apply(page))
   return {
-    record(outcome: Pick<AgentToolOutcome, 'readFacts'>): void {
+    record(
+      outcome: Pick<AgentToolOutcome, 'readFacts'> &
+        Partial<Pick<AgentToolOutcome, 'status'>>,
+    ): void {
       const coverage = outcome.readFacts?.coverage
       if (!isQueryCoverage(coverage)) return
+      if (!outcome.status || outcome.status === 'succeeded')
+        delivery.record(
+          coverage,
+          outcome.readFacts?.transmissionTruncated === true,
+        )
       const key = `${coverage.mode}:${coverage.queryId}`
       if (!keepsLaterPage(latestByQuery.get(key), coverage)) {
         latestByQuery.set(key, coverage)
       }
     },
-    latest(): QueryCoverageEntry[] {
-      return [...latestByQuery.values()]
-    },
+    latest,
     incomplete(): QueryCoverageEntry[] {
-      return [...latestByQuery.values()].filter(isIncompleteCoverage)
+      return latest().filter(isIncompleteCoverage)
     },
   }
 }

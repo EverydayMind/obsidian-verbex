@@ -71,7 +71,9 @@ export const ui10 = {
     requiredInputExceedsTheModelBudgetAbout:
       'Required input exceeds the model budget (about {p0} / {p1} tokens). Reduce the scope or choose a larger model.',
     contextStillExceedsTheLimitAfterSafe:
-      'Context still exceeds the limit after safe reduction (about {p0} / {p1} tokens). Narrow the request or read only the required sections.',
+      "The request is over this model's limit, so it stopped (about {p0} / {p1} tokens). Narrow the request or read only the parts you need.",
+    unknownContextWindow:
+      ' The context size of this model is unknown and was counted as {count} tokens. In Settings → Verbex → Get started, open the gear of the chat model and enter "Context window (tokens)".',
     modelIsNotConfiguredToSupportTool:
       'Model "{p0}" is not configured to support tool calling. Enable tool calling or choose a supported model.',
     anUnknownErrorOccurredWhileGeneratingThe:

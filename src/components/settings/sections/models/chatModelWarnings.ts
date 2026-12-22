@@ -1,4 +1,8 @@
-import { resolveOutputBudget } from '../../../../core/llm/contextWindow'
+import {
+  DEFAULT_CONTEXT_WINDOW,
+  contextWindowSource,
+  resolveOutputBudget,
+} from '../../../../core/llm/contextWindow'
 import { ModelProfile } from '../../../../core/llm/modelProfiles'
 import { Locale, getCurrentLocale, t } from '../../../../i18n'
 import { VerbexSettings } from '../../../../settings/schema/setting.types'
@@ -107,6 +111,16 @@ export function evaluateChatModelWarnings(
       message: t(
         'settings.chatModels.recommendedProfile.warnings.fastAliasMismatch',
         { modelId: fastAlias },
+      ),
+    })
+  }
+
+  if (contextWindowSource(draft) === 'unknown') {
+    warnings.push({
+      id: 'unknown-context-window',
+      message: t(
+        'settings.chatModels.recommendedProfile.warnings.unknownContextWindow',
+        { count: DEFAULT_CONTEXT_WINDOW.toLocaleString() },
       ),
     })
   }

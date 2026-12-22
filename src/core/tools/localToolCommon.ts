@@ -76,6 +76,7 @@ export type ToolExecutionContext = {
   app: App
   configFolders?: ConfigFolders
   getContextBudget: () => number
+  readFilesTokenLimit?: number
   getSemanticProvider?: () => Promise<SemanticSearchProvider | null>
   semanticAvailability?: () => SemanticAvailability
   requestSemanticPreparation?: () => void

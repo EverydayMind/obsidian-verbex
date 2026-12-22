@@ -50,13 +50,14 @@ export async function executePreparedCalls(
   const prepared = deps.prepareToolResults
     ? await deps.prepareToolResults(executed)
     : executed
-  return appendDirectedRecoveryFacts(
+  const results = appendDirectedRecoveryFacts(
     prepared,
     executed,
     calls,
     invalid,
     directed,
   )
+  return deps.turnRoom ? deps.turnRoom.fit(calls, results) : results
 }
 
 export async function executeValidatedCalls(
@@ -66,12 +67,13 @@ export async function executeValidatedCalls(
   seed: boolean,
   deps: AgentLoopDeps,
 ): Promise<AgentToolOutcome[]> {
-  const run = (selected: ToolCallRequest[]) =>
-    seed
-      ? executeHumanSeedCalls(selected, deps)
-      : selected.length > 1 && deps.executeToolBatch
-        ? deps.executeToolBatch(selected)
-        : sequential(selected, deps.executeTool)
+  const run = async (selected: ToolCallRequest[]) => {
+    if (seed) return executeHumanSeedCalls(selected, deps)
+    if (deps.turnRoom) await deps.turnRoom.prepareCalls(selected)
+    return selected.length > 1 && deps.executeToolBatch
+      ? deps.executeToolBatch(selected)
+      : sequential(selected, deps.executeTool)
+  }
   const runnable = directed
     ? calls
     : calls.filter((call) => !invalidArguments.get(call))

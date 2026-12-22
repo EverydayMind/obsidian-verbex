@@ -95,7 +95,7 @@ export function recordTurnToolOutcome(
       ...(facts.coverage ? { coverage: facts.coverage } : {}),
       ...((facts.coverage?.mode === 'lines' ||
         facts.coverage?.mode === 'notes') &&
-      outcome.status !== 'succeeded'
+      (outcome.status !== 'succeeded' || facts.transmissionTruncated)
         ? { pageNotReturned: true as const }
         : {}),
     })

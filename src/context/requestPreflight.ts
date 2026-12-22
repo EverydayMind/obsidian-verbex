@@ -10,7 +10,7 @@ import { tokenCount } from '../utils/llm/token'
 import { findPinnedTaskIndex } from './taskPinning'
 
 export const SAFETY_MARGIN_TOKENS = 64
-const MIN_TOOL_RESULT_TOKENS = 128
+export const MIN_TOOL_RESULT_TOKENS = 128
 const TOOL_RESULT_BUDGET_RATIO = 0.15
 const TRUNCATION_MARKER =
   '\n\n[... context preflight truncated this tool result ...]\n\n'
@@ -55,7 +55,7 @@ export async function countMessages(
   return counts.reduce((sum, count) => sum + count, 0)
 }
 
-async function trimTextToBudget(
+export async function trimTextToBudget(
   text: string,
   maxTokens: number,
   countTokens: TokenCounter,
@@ -85,6 +85,21 @@ async function trimTextToBudget(
     }
   }
   return best
+}
+
+export function queryReplayNotice(
+  replay: Extract<RequestMessage, { role: 'tool' }>['queryReplay'],
+): string {
+  if (!replay) return ''
+  return replay.mode === 'lines'
+    ? L({
+        ko: `\n[전송 예산으로 줄 조회 결과가 잘렸습니다. obsidian_query를 같은 조건과 cursor="${replay.cursor}"로 호출하면 이 페이지를 다시 받을 수 있습니다.]`,
+        en: `\n[The line query result was truncated by the transmission budget. Call obsidian_query with the same conditions and cursor="${replay.cursor}" to replay this page.]`,
+      })
+    : L({
+        ko: `\n[전송 예산으로 노트 조회 결과가 잘렸습니다. ${replay.replayCall}로 호출하면 이 페이지를 다시 받을 수 있습니다.]`,
+        en: `\n[The note query result was truncated by the transmission budget. Call ${replay.replayCall} to replay this page.]`,
+      })
 }
 
 /**
@@ -137,17 +152,7 @@ export async function fitMessagesToTokenBudget(
         message.content,
         maxTokens,
         countTokens,
-        message.queryReplay
-          ? message.queryReplay.mode === 'lines'
-            ? L({
-                ko: `\n[전송 예산으로 줄 조회 결과가 잘렸습니다. obsidian_query를 같은 조건과 cursor="${message.queryReplay.cursor}"로 호출하면 이 페이지를 다시 받을 수 있습니다.]`,
-                en: `\n[The line query result was truncated by the transmission budget. Call obsidian_query with the same conditions and cursor="${message.queryReplay.cursor}" to replay this page.]`,
-              })
-            : L({
-                ko: `\n[전송 예산으로 노트 조회 결과가 잘렸습니다. ${message.queryReplay.replayCall}로 호출하면 이 페이지를 다시 받을 수 있습니다.]`,
-                en: `\n[The note query result was truncated by the transmission budget. Call ${message.queryReplay.replayCall} to replay this page.]`,
-              })
-          : '',
+        queryReplayNotice(message.queryReplay),
       )
       if (content !== message.content) {
         const { images: _images, ...textOnly } = message

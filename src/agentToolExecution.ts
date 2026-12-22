@@ -1,7 +1,5 @@
 import { createCensusSeedExecutor } from './agentCensusExport'
-import type { AgentExecutionPorts } from './agentExecutionPorts'
-import type { AgentRunExecution } from './AgentRunExecution'
-import type { prepareAgentTurnPlan } from './agentTurnPlanning'
+import type { Context } from './agentToolExecutionContext'
 import { emitToolWriteAudit } from './agentWriteAudit'
 import { emitAgentAuditEvent } from './audit/agentRunEvent'
 import { RejectedChangeNotes } from './context/rejectedChangeNotes'
@@ -17,6 +15,7 @@ import {
   vaultMutated,
 } from './core/llm/toolOutcome'
 import { refuseFrontmatterDrop } from './core/tools/frontmatterDropRefusal'
+import { localReadLimit } from './core/tools/readFilesBudget'
 import { nonChangeResultOutcome } from './core/tools/readOutcome'
 import {
   CANONICAL_TOOL_MAP,
@@ -30,43 +29,19 @@ import {
 } from './core/tools/unknownToolArgs'
 import * as toolBatches from './provider/executeSelectedCalls'
 import { withSavedNoteHints } from './provider/interop/savedNoteHint'
-import type { ProviderRegistrySnapshot } from './provider/providerTurnTypes'
-import type { ReexposureResult } from './provider/reexposureCheck'
 import {
   REQUEST_TOOLS,
   executeRequestTools,
   requestExposure,
 } from './provider/requestTools'
-import {
-  type ExposureRefusal,
-  refusedTool,
-} from './provider/toolExposureRefusal'
-import type { TurnRecord } from './runstate/turnLedger'
+import { refusedTool } from './provider/toolExposureRefusal'
 import { turnToolTracker } from './runstate/turnToolTracker'
 import { assertWorkActive } from './runtime/PluginRuntimeLifecycle'
 import { refusingAiPrivateRead } from './security/aiPrivateRefusal'
 import type { ToolCallRequest } from './types/tool-call.types'
 import { summarizeOutcome } from './utils/changeOutcome'
 
-type Planning = Awaited<ReturnType<typeof prepareAgentTurnPlan>>
-export type Context = {
-  ports: AgentExecutionPorts
-  input: Parameters<AgentRunExecution['run']>[0]
-  turnRecord: TurnRecord
-  toolsEnabled: boolean
-  callableToolNames: ReadonlySet<string>
-  workflowRuntime: Planning['workflowRuntime']
-  plan: Extract<Planning['plan'], { kind: 'agent_loop' }>
-  providerSnapshot?: ProviderRegistrySnapshot
-  isPrivateTool: (name: string) => boolean
-  onUnexposedTool?: (name: string) => void
-  definedNames?: ReadonlySet<string>
-  reexposeTool?: (
-    name: string,
-    reason: ExposureRefusal,
-  ) => Promise<ReexposureResult>
-  visibleNames?: readonly string[]
-}
+export type { Context }
 
 /** The actual execution boundary owns facts; UI result publication may never run. */
 export function createAgentToolExecution(ctx: Context): Required<
@@ -127,6 +102,7 @@ export function createAgentToolExecution(ctx: Context): Required<
             ctx.providerSnapshot,
             input.companionScope,
             rejectionNotes,
+            ctx.readFilesLimit?.(call),
           ),
         ),
       ctx.isPrivateTool(call.name),
@@ -231,6 +207,7 @@ export function createAgentToolExecution(ctx: Context): Required<
                       turnId: call.id,
                       snapshot: providerSnapshot,
                       scope: input.companionScope,
+                      ...localReadLimit(ctx.readFilesLimit?.(call)),
                     },
                   )
               : {

@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { PROVIDER_TYPES_INFO } from '../../../../constants'
 import {
+  contextWindowSource,
   resolveContextWindow,
   resolveOutputBudget,
 } from '../../../../core/llm/contextWindow'
@@ -97,11 +98,19 @@ function ChatModelSettingsComponent({
   const profile = lookupModelProfile(model.providerType, model.model)
   const draft = buildDraftChatModel(model, form)
   const warnings = evaluateChatModelWarnings(draft, profile, plugin.settings)
-  // The value used when the override is left blank (known-model table → default).
-  const autoContextWindow = resolveContextWindow({
-    ...model,
-    contextWindow: undefined,
-  })
+  const modelWithoutContextOverride = { ...draft, contextWindow: undefined }
+  const autoContextWindow = resolveContextWindow(modelWithoutContextOverride)
+  const autoContextWindowLabel = autoContextWindow.toLocaleString()
+  const contextWindowDescription = t(
+    'settings.chatModels.contextWindowField.desc',
+    { autoVal: autoContextWindowLabel },
+  )
+  const planContextWindowDescription =
+    contextWindowSource(modelWithoutContextOverride) === 'plan_assumed'
+      ? t('settings.chatModels.contextWindowField.planAssumed', {
+          count: autoContextWindowLabel,
+        })
+      : ''
 
   const handleFillRecommended = () => {
     if (!profile) return
@@ -604,9 +613,7 @@ function ChatModelSettingsComponent({
 
       <ObsidianSetting
         name={t('settings.chatModels.contextWindowField.name')}
-        desc={t('settings.chatModels.contextWindowField.desc', {
-          autoVal: autoContextWindow.toLocaleString(),
-        })}
+        desc={contextWindowDescription + planContextWindowDescription}
       >
         <ObsidianTextInput
           value={form.contextWindow}

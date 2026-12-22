@@ -186,6 +186,7 @@ export class ChatGptPlanProvider extends BaseLLMProvider<PlanProvider> {
           slug,
           display_name: displayName,
           visibility,
+          context_window: contextWindow,
         } = entry as Record<string, unknown>
         if (visibility !== 'list' || typeof slug !== 'string' || !slug.trim())
           return []
@@ -195,6 +196,11 @@ export class ChatGptPlanProvider extends BaseLLMProvider<PlanProvider> {
             model: slug,
             ...(typeof displayName === 'string' && displayName.trim()
               ? { displayName }
+              : {}),
+            ...(typeof contextWindow === 'number' &&
+            Number.isInteger(contextWindow) &&
+            contextWindow > 0
+              ? { context_window: contextWindow }
               : {}),
           },
         ]

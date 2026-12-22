@@ -1,12 +1,16 @@
 import { Settings, Trash2 } from 'lucide-react'
 import { App } from 'obsidian'
-import { ObsidianToggle } from 'src/components/common/ObsidianToggle'
 
 import { useSettings } from '../../../../contexts/settings-context'
+import {
+  DEFAULT_CONTEXT_WINDOW,
+  contextWindowSource,
+} from '../../../../core/llm/contextWindow'
 import { cleanupChatModelReferences } from '../../../../core/llm/modelReadiness'
 import { chatModelSupportsTools } from '../../../../core/llm/toolSupport'
 import { t } from '../../../../i18n'
 import VerbexPlugin from '../../../../main'
+import { ObsidianToggle } from '../../../common/ObsidianToggle'
 import { ConfirmModal } from '../../../modals/ConfirmModal'
 import { AddChatModelModal } from '../../modals/AddChatModelModal'
 
@@ -105,7 +109,16 @@ export function ChatModelsSubSection({
               <tr key={chatModel.id}>
                 <td>{chatModel.id}</td>
                 <td>{chatModel.providerId}</td>
-                <td>{chatModel.model}</td>
+                <td>
+                  {chatModel.model}
+                  {contextWindowSource(chatModel) === 'unknown' && (
+                    <div className="setting-item-description">
+                      {t('settings.chatModels.unknownContextSize', {
+                        count: DEFAULT_CONTEXT_WINDOW.toLocaleString(),
+                      })}
+                    </div>
+                  )}
+                </td>
                 <td>
                   {chatModelSupportsTools({ settings, model: chatModel })
                     ? t('settings.common.on')

@@ -27,6 +27,7 @@ import {
 import * as requestIntent from './context/requestIntent'
 import { fitMessagesToTokenBudget } from './context/requestPreflight'
 import { collapseRedundantToolReads } from './context/toolTranscript'
+import { createTurnRoom } from './context/turnRoom'
 import { resolveExecutionExecutor } from './core/batch/contextPacker'
 import type { BatchContract } from './core/batch/contracts'
 import { resolveExecutionRoute } from './core/batch/executionRouter'
@@ -384,7 +385,12 @@ export class AgentRunExecution {
       let definedNames = new Set<string>()
       let visibleNames: string[] = []
       let callable = prepared.callableToolNames
+      const turnRoom = createTurnRoom(
+        wrapsToolResultsForModel(model),
+        input.signal,
+      )
       const toolExecution = createAgentToolExecution({
+        readFilesLimit: turnRoom.readLimit,
         get definedNames() {
           return definedNames
         },
@@ -579,6 +585,7 @@ export class AgentRunExecution {
               visibleNames = sentNames
               callable = prepared.callableToolNames
               messageInputBudget = fittedBudget
+              turnRoom.remember(messages, fittedBudget)
               let toolChoice = completionRequest.toolChoice
               const send = async (limits: OutputLimits) => {
                 const stepResult = await gatedChatStep({
@@ -663,6 +670,7 @@ export class AgentRunExecution {
             }),
             executeTool: toolExecution.executeTool,
             repeatedToolSummary: () => toolExecution.repeats.mostRepeated(),
+            turnRoom,
             prepareToolResults: createReadPageDigester({
               enabled:
                 !activeWorkflowItem &&
