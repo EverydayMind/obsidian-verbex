@@ -16,7 +16,10 @@ import { ProviderCheckpointStore } from './checkpoint/ProviderCheckpointStore'
 import { RunCheckpointDispatcher } from './checkpoint/RunCheckpointDispatcher'
 import { VerbexCli } from './cli/verbexCli'
 import { ChatProps } from './components/chat-view/Chat'
-import { neutralizeChatCode } from './components/chat-view/chatCodeNeutralizer'
+import {
+  neutralizeChatCode,
+  registerChatRenderContainer,
+} from './components/chat-view/chatCodeNeutralizer'
 import type { IndexProgress } from './components/chat-view/QueryProgress'
 import { VerbexBatchDiffModal } from './components/diff-view/VerbexBatchDiffModal'
 import { VerbexDiffModal } from './components/diff-view/VerbexDiffModal'
@@ -499,7 +502,12 @@ export default class VerbexPlugin extends Plugin {
       this.mcpToolAdapter,
       this.nativeProviderHost,
     )
-    this.basesEngine = new BasesEngine(this, this.app)
+    this.basesEngine = new BasesEngine(
+      this,
+      this.app,
+      undefined,
+      registerChatRenderContainer,
+    )
     this.verbexController = new VerbexController(
       this.app,
       this.settings,

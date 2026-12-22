@@ -124,8 +124,8 @@ function toolGuidanceEntries(
       tool: 'create_from_template',
       text: L(
         {
-          ko: '- 템플릿으로 새 노트를 만들 때는 템플릿을 직접 읽어 흉내 내지 않고 create_from_template을 씁니다.',
-          en: '- Use create_from_template to create a new note from a template instead of reading and imitating it manually.',
+          ko: '- 템플릿으로 새 노트를 만들 때는 템플릿을 직접 읽어 흉내 내지 않고 create_from_template을 씁니다. 템플릿에 <% … %> 명령이 있으면 템플릿을 읽고 값을 채워 write_file로 만듭니다.',
+          en: '- Use create_from_template to create a new note from a template instead of reading and imitating it manually. If the template contains <% … %> commands, read it, fill in the values and create the note with write_file.',
         },
         locale,
       ),

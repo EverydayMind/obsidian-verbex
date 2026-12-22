@@ -8,5 +8,6 @@
     "js-engine"
   ],
   "prefixes": ["meta-bind-embed-internal-"],
-  "markerClasses": ["mb-none"]
+  "markerClasses": ["mb-none"],
+  "inlineCommandOpeners": ["<%"]
 }

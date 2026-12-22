@@ -15,6 +15,7 @@ import {
 import { corePluginDisabledError } from './corePluginMeta'
 import { assertSafeWritePath, exactMarkdownFile } from './exactVaultFile'
 import { insertUnderHeading } from './insertUnderHeading'
+import { countTemplateCommands } from './templateCommands'
 import { substituteDailyNoteTemplate } from './templateSubstitution'
 
 type MomentValue = ReturnType<typeof moment>
@@ -337,6 +338,19 @@ export async function executeDailyNoteTool(
     const inserted = insertUnderHeading(body, underHeading, addLines)
     body = inserted.content
     fallbackNotice = inserted.fallbackNotice
+  }
+
+  const count = sourceDependencies ? countTemplateCommands(body) : 0
+  if (count > 0 && sourceDependencies) {
+    const templatePath = sourceDependencies[0].path
+    return {
+      kind: 'error',
+      refusedTemplatePath: templatePath,
+      message: L({
+        ko: `노트를 만들지 않았습니다. 일일노트 템플릿 ${templatePath}에는 이 도구가 실행하지 않는 템플릿 명령(<% … %>)이 ${count}개 있습니다. 이 도구는 title·date·time 자리만 채웁니다. 템플릿을 read_file로 읽고, 명령 자리에 실제 값을 넣은 본문을 write_file로 ${notePath}에 쓰면 됩니다.`,
+        en: `The note was not created. Daily note template ${templatePath} contains ${count} template command(s) (<% … %>) that this tool does not run; it only fills title, date and time. Read the template with read_file, put the actual values in place of the commands, and write the note to ${notePath} with write_file.`,
+      }),
+    }
   }
 
   return changeHelper('daily_note', {

@@ -1,6 +1,6 @@
 {
   "name": "obsidian-verbex",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "description": "Vault-based workflow AI agent for Obsidian",
   "main": "main.js",
   "private": true,

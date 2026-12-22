@@ -28,6 +28,7 @@ export type ToolResult =
   | {
       kind: 'error'
       message: string
+      refusedTemplatePath?: string
       retryAllowed?: boolean
       facts?: import('./readFacts').ReadFacts
     }

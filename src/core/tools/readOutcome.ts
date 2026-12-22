@@ -25,6 +25,9 @@ export function nonChangeResultOutcome(
           }
         : {
             ...options,
+            ...(result.refusedTemplatePath !== undefined
+              ? { refusedTemplatePath: result.refusedTemplatePath }
+              : {}),
             ...(result.retryAllowed !== undefined
               ? { retry: { allowed: result.retryAllowed } }
               : {}),

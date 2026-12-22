@@ -100,8 +100,8 @@ export function getCoreToolDefinitions(
       'create_from_template',
       L(
         {
-          ko: 'Obsidian 템플릿(Templates) 설정의 템플릿 목록을 조회하거나, 지정한 템플릿의 날짜·시각·제목 토큰을 치환해 새 노트를 만드는 변경을 제안합니다. 템플릿을 직접 읽어 흉내 내지 말고 이 도구를 씁니다. 이미 있는 경로는 덮어쓰지 않습니다.',
-          en: 'List templates in the Obsidian Templates folder or propose creating a new note from a template with date, time, and title tokens substituted. Use this instead of manually imitating a template. Never overwrites an existing path.',
+          ko: 'Obsidian 템플릿(Templates) 설정의 템플릿 목록을 조회하거나, 지정한 템플릿의 날짜·시각·제목 토큰을 치환해 새 노트를 만드는 변경을 제안합니다. 템플릿을 직접 읽어 흉내 내지 말고 이 도구를 씁니다. 이미 있는 경로는 덮어쓰지 않습니다. 템플릿 명령(<% … %>)이 든 템플릿으로는 만들지 않습니다.',
+          en: 'List templates in the Obsidian Templates folder or propose creating a new note from a template with date, time, and title tokens substituted. Use this instead of manually imitating a template. Never overwrites an existing path. It does not create notes from templates that contain template commands (<% … %>).',
         },
         locale,
       ),

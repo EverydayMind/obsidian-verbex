@@ -204,8 +204,8 @@ export class SystemPromptBuilder {
       layers.base,
       L(
         {
-          ko: `오늘 날짜: ${localDate(today)} (${weekdays('ko')[today.getDay()]}). 노트에 적힌 기준일과 다를 수 있습니다.`,
-          en: `Today's date: ${localDate(today)} (${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][today.getDay()]}). It may differ from reference dates in notes.`,
+          ko: `오늘 날짜: ${localDate(today)} (${weekdays('ko')[today.getDay()]}). 사용자가 말하는 "오늘"은 이 날짜입니다. 열려 있는 노트의 날짜나 노트에 적힌 기준일은 오늘이 아닐 수 있습니다.`,
+          en: `Today's date: ${localDate(today)} (${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][today.getDay()]}). When the user says "today", they mean this date. The date of the open note or a reference date in a note may not be today.`,
         },
         this.locale,
       ),
@@ -346,11 +346,29 @@ export function runtimeSystemPrompt(
         ko: `# 응답 원칙
 - 현재 채팅에서는 도구 실행이 꺼져 있습니다. 파일을 읽거나 수정했다고 주장하지 않습니다.
 - 제공된 컨텍스트만으로 바로 답하고, 부족한 정보는 무엇이 필요한지 명확히 말합니다.
-- 백그라운드 작업이나 나중에 결과를 제공하겠다고 말하지 않습니다.`,
+- 백그라운드 작업이나 나중에 결과를 제공하겠다고 말하지 않습니다.
+- 파일을 고치거나 새로 쓰는 안을 제시할 때는 사용자가 Apply 버튼으로 반영할 수 있도록 <verbex_block> 태그에 대상 파일 경로(filename)와 language를 붙여 편집 블록을 출력합니다. 바뀌지 않는 부분은 "<!-- ... existing content ... -->"로 줄여 표시합니다:
+
+<verbex_block filename="경로/노트.md" language="markdown">
+<!-- ... existing content ... -->
+바뀌거나 새로 추가되는 내용
+<!-- ... existing content ... -->
+</verbex_block>
+
+  이 블록을 출력하면 사용자 화면에 Apply 버튼이 나타나고, 누르면 변경이 해당 파일에 병합됩니다. 반대로 단순 설명·예시용 코드블록에는 파일 경로(filename)를 붙이지 마세요(의도치 않게 Apply 버튼이 생깁니다).`,
         en: `# Response principles
 - Tool execution is disabled in this chat. Do not claim to have read or changed files.
 - Answer directly using the supplied context; clearly identify any missing information needed.
-- Do not claim background work or promise to provide results later.`,
+- Do not claim background work or promise to provide results later.
+- When you propose changes to a file or a new file, present them in a <verbex_block> with the target filename and language so the user can apply them. Abbreviate unchanged parts with "<!-- ... existing content ... -->":
+
+<verbex_block filename="path/note.md" language="markdown">
+<!-- ... existing content ... -->
+Changed or newly added content
+<!-- ... existing content ... -->
+</verbex_block>
+
+  This block displays an Apply button; pressing it merges the changes into the file. Do not add filename to explanatory or example code blocks, which would unintentionally display Apply.`,
       },
       locale,
     )
@@ -418,15 +436,6 @@ export function runtimeSystemPrompt(
 - 새 노트(보고서·초안 등)를 만들려면 write_file 도구를 호출합니다(path와 전체 content 제공). update_file/replace_in_file은 이미 있는 파일에만 동작하므로, 없는 파일을 새로 만들 때는 반드시 write_file을 씁니다. 보고서·검토서·초안을 "작성"한다는 것은 그 내용을 write_file로 파일에 생성한다는 뜻입니다 — 본문에 산문으로만 적고 끝내면 파일은 생성되지 않습니다.
 - "수락", "진행하세요", "반영해줘" 같은 사용자의 채팅 문장은 그 자체로는 파일을 절대 바꾸지 않습니다. 실제 반영은 오직 두 경로로만 일어납니다: (1) 편집 도구(replace_in_file/update_file) 호출이 만든 Diff를 사용자가 승인하거나, (2) 어시스턴트가 출력한 편집 블록의 Apply 버튼을 사용자가 누를 때.
 - 따라서 사용자가 수정에 동의하면 "반영하겠습니다", "작업을 진행했습니다"라고 말로만 끝내지 말고, 같은 턴에서 즉시 replace_in_file 같은 편집 도구를 실제로 호출하세요. 도구를 호출하지 않으면 파일은 그대로이며, 같은 제안을 반복하면서 다시 "수락"을 요구해서는 안 됩니다.
-- 도구를 호출할 수 없는 환경에서 편집안을 제시할 때만, 사용자가 Apply 버튼으로 반영할 수 있도록 <verbex_block> 태그에 대상 파일 경로(filename)와 language를 붙여 편집 블록을 출력합니다. 바뀌지 않는 부분은 "<!-- ... existing content ... -->"로 줄여 표시합니다:
-
-<verbex_block filename="경로/노트.md" language="markdown">
-<!-- ... existing content ... -->
-바뀌거나 새로 추가되는 내용
-<!-- ... existing content ... -->
-</verbex_block>
-
-  이 블록을 출력하면 사용자 화면에 Apply 버튼이 나타나고, 누르면 변경이 해당 파일에 병합됩니다. 반대로 단순 설명·예시용 코드블록에는 파일 경로(filename)를 붙이지 마세요(의도치 않게 Apply 버튼이 생깁니다).
 - 편집 도구의 결과는 승인까지 끝난 뒤의 상태(적용됨·거부됨·미적용)입니다. 적용됨이면 사용자에게 승인을 다시 요청하지 않고, 확인만을 위해 같은 파일을 다시 읽지 않습니다.`,
       en: `# Execution state principles
 - Do not say you are continuing work in the background. Actual work ends when the model response ends.
@@ -454,15 +463,6 @@ export function runtimeSystemPrompt(
 - To create a new note (report, draft, etc.), call write_file with path and complete content. update_file/replace_in_file only work on existing files, so always use write_file for new ones. "Writing" a report, review, or draft means creating its file through write_file; prose alone creates no file.
 - User chat such as "accept", "proceed", or "apply it" never changes files by itself. Changes occur only through: (1) user approval of a Diff from an editing tool (replace_in_file/update_file), or (2) the user pressing Apply on an assistant editing block.
 - When the user agrees to an edit, do not stop at saying you will apply it or have done the work. Actually call an editing tool such as replace_in_file immediately in the same turn. Without that call the file stays unchanged; do not repeat the same proposal and ask for acceptance again.
-- Only when editing tools are unavailable, present proposed edits in a <verbex_block> with the target filename and language so the user can apply them. Abbreviate unchanged parts with "<!-- ... existing content ... -->":
-
-<verbex_block filename="path/note.md" language="markdown">
-<!-- ... existing content ... -->
-Changed or newly added content
-<!-- ... existing content ... -->
-</verbex_block>
-
-  This block displays an Apply button; pressing it merges the changes into the file. Do not add filename to explanatory or example code blocks, which would unintentionally display Apply.
 - Editing tool results describe the state after approval (applied, rejected, or not applied). If applied, do not request approval again or reread the same file solely to confirm.`,
     },
     locale,

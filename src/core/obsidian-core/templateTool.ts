@@ -16,6 +16,7 @@ import { parseHeadings, splitLines } from '../tools/noteSlicing'
 import { corePluginDisabledError } from './corePluginMeta'
 import { assertSafeWritePath, exactMarkdownFile } from './exactVaultFile'
 import { insertUnderHeading } from './insertUnderHeading'
+import { countTemplateCommands } from './templateCommands'
 import {
   type TemplatesOptions,
   cleanTemplatesFolder as cleanFolder,
@@ -154,7 +155,14 @@ async function listTemplates(app: App, folder: string): Promise<ToolResult> {
           en: ` | ## sections: ${h2.join(', ')}`,
         })
       : ''
-    rows.push(`- ${file.path} — ${firstTitle}${sectionPart}`)
+    const count = countTemplateCommands(content)
+    const commandPart = count
+      ? L({
+          ko: ` | 템플릿 명령 ${count}개(이 도구로 만들 수 없음)`,
+          en: ` | ${count} template command(s) (not usable with this tool)`,
+        })
+      : ''
+    rows.push(`- ${file.path} — ${firstTitle}${sectionPart}${commandPart}`)
   }
   return {
     kind: 'read',
@@ -345,6 +353,18 @@ export async function executeTemplateTool(
     )
     after = inserted.content
     fallbackNotice = inserted.fallbackNotice
+  }
+
+  const count = countTemplateCommands(after)
+  if (count > 0) {
+    return {
+      kind: 'error',
+      refusedTemplatePath: resolved.file.path,
+      message: L({
+        ko: `노트를 만들지 않았습니다. 템플릿 ${resolved.file.path}에는 이 도구가 실행하지 않는 템플릿 명령(<% … %>)이 ${count}개 있습니다. 이 도구는 title·date·time 자리만 채웁니다. 템플릿을 read_file로 읽고, 명령 자리에 실제 값을 넣은 본문을 write_file로 ${target}에 쓰면 됩니다.`,
+        en: `The note was not created. Template ${resolved.file.path} contains ${count} template command(s) (<% … %>) that this tool does not run; it only fills title, date and time. Read the template with read_file, put the actual values in place of the commands, and write the note to ${target} with write_file.`,
+      }),
+    }
   }
 
   return changeHelper('create_from_template', {

@@ -57,6 +57,7 @@ export async function runSelectionLlm(
             model,
             messages,
             selectionRequest.responseFormat,
+            settings.verbex.context.reservedOutputTokens,
           ),
           buildSelectionLLMOptions(model, signal),
         ),

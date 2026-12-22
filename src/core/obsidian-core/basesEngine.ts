@@ -103,6 +103,7 @@ export class BasesEngine {
     >,
     private readonly app: App,
     private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
+    private readonly guardRenderContainer?: (el: HTMLElement) => void,
   ) {}
 
   private findPendingFor = (
@@ -280,9 +281,16 @@ export class BasesEngine {
     }
     delete modifiedView.limit
     const singleBase = { ...baseObj, views: [modifiedView] }
-    const markdown = `\`\`\`base\n${stringifyYaml(singleBase)}\`\`\``
+    const yaml = stringifyYaml(singleBase)
+    let longestBackticks = 0
+    for (const match of yaml.matchAll(/`+/g)) {
+      longestBackticks = Math.max(longestBackticks, match[0].length)
+    }
+    const fence = '`'.repeat(Math.max(3, longestBackticks + 1))
+    const markdown = `${fence}base\n${yaml}${fence}`
 
     const element = document.createElement('div')
+    this.guardRenderContainer?.(element)
     element.style.cssText = OFFSCREEN_STYLE
     document.body.appendChild(element)
 

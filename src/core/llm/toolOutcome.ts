@@ -17,6 +17,8 @@ export type AgentToolOutcome = {
   mutation: 'none' | 'applied' | 'partial' | 'unknown'
   /** Vault path an applied change actually wrote, even when the tool args name none. */
   changedPath?: string
+  /** Template that create_from_template/daily_note refused because it still holds commands. */
+  refusedTemplatePath?: string
   /** 이름 사전 점검 실패 — 같은 도구가 이 폴더에 나중에 적용하면 A13 해소. */
   retryFolder?: string
   links?: { updated: number; unchanged: number; broken: number; total: number }
