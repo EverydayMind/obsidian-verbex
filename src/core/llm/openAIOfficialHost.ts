@@ -27,6 +27,7 @@ export function isOfficialOpenAIBaseUrl(
 export function defaultApiModeForNewModel(
   provider: { type?: string; baseUrl?: string | null } | null | undefined,
 ): 'responses' | 'chat-completions' {
+  if (provider?.type === 'chatgpt') return 'responses'
   return provider?.type === 'openai' &&
     isOfficialOpenAIBaseUrl(provider.baseUrl)
     ? 'responses'

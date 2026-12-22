@@ -14,6 +14,7 @@ import { raiseLimitAdvice, suggestedOutputLimit } from '../llm/outputLimitRaise'
 export function finishedChunkText(
   step: Pick<ChatStepResult, 'text' | 'finishReason'>,
   request: { modelId: string; contextWindow: number; outputBudget: number },
+  canRaiseLimit = true,
 ): string {
   const reason = step.finishReason
   if (!reason || reason === 'stop') return step.text
@@ -30,10 +31,10 @@ export function finishedChunkText(
   }
   const tokens = request.outputBudget.toLocaleString('en-US')
   const cut = L({
-    ko: `응답이 출력 한도(${tokens} 토큰)에서 잘려 멈췄습니다.`,
-    en: `A response hit the output limit (${tokens} tokens).`,
+    ko: `응답이 출력 한도${canRaiseLimit ? `(${tokens} 토큰)` : ''}에서 잘려 멈췄습니다.`,
+    en: `A response hit the output limit${canRaiseLimit ? ` (${tokens} tokens)` : ''}.`,
   })
-  const raiseTo = suggestedOutputLimit(request)
+  const raiseTo = canRaiseLimit ? suggestedOutputLimit(request) : undefined
   const remedy =
     raiseTo === undefined
       ? L({

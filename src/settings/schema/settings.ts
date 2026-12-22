@@ -1,4 +1,7 @@
+import { fromStoredSettings } from '../planRowStorage'
+
 import { SETTINGS_SCHEMA_VERSION, SETTING_MIGRATIONS } from './migrations'
+import { removeRetiredProviders } from './migrations/removeRetiredProviders'
 import { VerbexSettings, verbexSettingsSchema } from './setting.types'
 
 function migrateSettings(
@@ -26,7 +29,11 @@ function migrateSettings(
 
 export function parseVerbexSettings(data: unknown): VerbexSettings {
   try {
-    const migratedData = migrateSettings(data as Record<string, unknown>)
+    // One row of an unknown type would invalidate the whole list, so this runs
+    // for every version and not only as a migration.
+    const migratedData = removeRetiredProviders(
+      migrateSettings(data as Record<string, unknown>),
+    )
     const settings = verbexSettingsSchema.parse(migratedData)
     const state = settings.embeddingIndexState
     // Versions before the explicit-rebuild flow persisted the target model as
@@ -57,10 +64,10 @@ export function parseVerbexSettings(data: unknown): VerbexSettings {
   }
 }
 
-/** Missing data uses schema defaults; stored data runs the migration chain. */
+/** Missing data uses schema defaults; stored data gets its plan rows back and runs the migration chain. */
 export function resolveLoadedSettings(raw: unknown): VerbexSettings {
   if (raw == null) {
     return verbexSettingsSchema.parse({ version: SETTINGS_SCHEMA_VERSION })
   }
-  return parseVerbexSettings(raw)
+  return parseVerbexSettings(fromStoredSettings(raw))
 }

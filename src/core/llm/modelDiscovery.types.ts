@@ -27,6 +27,7 @@ export type ModelDiscoveryEntry = {
   id: string
   // Wire value sent to the provider API.
   model: string
+  displayName?: string
   // Provider metadata is optional. Unknown must remain distinct from false.
   capabilities?: { chat?: boolean; embedding?: boolean }
   // Known context-window metadata from providers such as OpenRouter. It is

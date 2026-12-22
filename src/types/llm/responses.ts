@@ -47,7 +47,7 @@ export type ResponsesWireResponse = {
   status: string
   output: ResponsesOutputItem[]
   incomplete_details?: { reason?: string } | null
-  error?: { code?: string; message?: string } | null
+  error?: { code?: string; message?: string; param?: unknown } | null
   usage?: {
     input_tokens: number
     output_tokens: number

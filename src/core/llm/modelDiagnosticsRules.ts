@@ -102,7 +102,8 @@ export function isOpenAiCompatibleProviderType(
     type === 'openrouter' ||
     type === 'ollama' ||
     type === 'lmstudio' ||
-    type === 'openai-compatible'
+    type === 'openai-compatible' ||
+    type === 'chatgpt'
   )
 }
 

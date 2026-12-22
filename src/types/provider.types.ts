@@ -33,6 +33,7 @@ export const baseLlmProviderSchema = z.object({
  */
 export const PROVIDER_TYPES = [
   'openai',
+  'chatgpt',
   'openrouter',
   'claude',
   'gemini',
@@ -49,6 +50,7 @@ const providerVariant = <T extends (typeof PROVIDER_TYPES)[number]>(type: T) =>
 
 export const llmProviderSchema = z.discriminatedUnion('type', [
   providerVariant('openai'),
+  providerVariant('chatgpt'),
   providerVariant('openrouter'),
   providerVariant('claude'),
   providerVariant('gemini'),

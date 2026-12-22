@@ -2,6 +2,7 @@ import { App, Notice } from 'obsidian'
 import { useState } from 'react'
 
 import {
+  PLAN_PROVIDER_TYPES,
   PROVIDER_DEFAULT_BASE_URLS,
   PROVIDER_TYPES_INFO,
 } from '../../../constants'
@@ -26,6 +27,8 @@ import { ReactModal } from '../../common/ReactModal'
 import { ConfirmModal } from '../../modals/ConfirmModal'
 
 import { AddChatModelModal } from './AddChatModelModal'
+import { chatGptDiscoveryMessage } from './chatGptDiscoveryMessage'
+import { ChatGptPlanModal } from './ChatGptPlanModal'
 import { setProviderModalOpeners } from './providerModalOpeners'
 
 type ProviderFormComponentProps = {
@@ -62,7 +65,15 @@ export class EditProviderModal extends ReactModal<ProviderFormComponentProps> {
 
 setProviderModalOpeners({
   edit: (app, plugin, provider) => {
-    new EditProviderModal(app, plugin, provider).open()
+    if (provider.type === 'chatgpt') {
+      new ChatGptPlanModal(app, {
+        plugin,
+        openAdvanced: (advanced) =>
+          new EditProviderModal(app, plugin, advanced).open(),
+      }).open()
+    } else {
+      new EditProviderModal(app, plugin, provider).open()
+    }
   },
   add: (app, plugin) => {
     new AddProviderModal(app, plugin).open()
@@ -129,9 +140,13 @@ function ProviderFormComponent({
         new Notice(t('settings.providers.previewModels.unsupported'))
       } else if (result.models.length === 0) {
         new Notice(
-          result.errorCategory
-            ? t(`settings.chatModels.discovery.errors.${result.errorCategory}`)
-            : t('settings.chatModels.discovery.errors.empty'),
+          formData.type === 'chatgpt'
+            ? chatGptDiscoveryMessage(result)
+            : result.errorCategory
+              ? t(
+                  `settings.chatModels.discovery.errors.${result.errorCategory}`,
+                )
+              : t('settings.chatModels.discovery.errors.empty'),
         )
       } else {
         const preview = result.models
@@ -291,10 +306,12 @@ function ProviderFormComponent({
             <ObsidianDropdown
               value={formData.type}
               options={Object.fromEntries(
-                Object.entries(PROVIDER_TYPES_INFO).map(([key, info]) => [
-                  key,
-                  info.label,
-                ]),
+                Object.entries(PROVIDER_TYPES_INFO)
+                  .filter(
+                    ([key]) =>
+                      !PLAN_PROVIDER_TYPES.some((type) => type === key),
+                  )
+                  .map(([key, info]) => [key, info.label]),
               )}
               onChange={(value: string) =>
                 // Switching provider type does not carry over the old
@@ -323,62 +340,66 @@ function ProviderFormComponent({
         </>
       )}
 
-      <ObsidianSetting
-        name={t('settings.providers.apiKeyField.name')}
-        desc={
-          store
-            ? t('settings.providers.keychainDesc')
-            : t('settings.providers.apiKeyField.desc', {
-                providerLabel: providerTypeInfo.label,
-              })
-        }
-        required={providerTypeInfo.requireApiKey}
-      >
-        {store ? (
-          <ObsidianSecretInput
-            app={plugin.app}
-            value={formData.apiKeySecret ?? ''}
-            onChange={(name) => {
-              let apiKey = ''
-              try {
-                apiKey = name ? (store.get(name) ?? '') : ''
-              } catch {
-                /* Inaccessible secrets are empty. */
-              }
-              setFormData((prev) => ({
-                ...prev,
-                apiKeySecret: name || undefined,
-                apiKey,
-              }))
-            }}
-          />
-        ) : (
-          <ObsidianTextInput
-            value={formData.apiKey ?? ''}
-            placeholder={t('settings.providers.apiKeyField.placeholder')}
-            onChange={(value: string) =>
-              setFormData((prev) => ({ ...prev, apiKey: value }))
+      {formData.type !== 'chatgpt' && (
+        <>
+          <ObsidianSetting
+            name={t('settings.providers.apiKeyField.name')}
+            desc={
+              store
+                ? t('settings.providers.keychainDesc')
+                : t('settings.providers.apiKeyField.desc', {
+                    providerLabel: providerTypeInfo.label,
+                  })
             }
-          />
-        )}
-      </ObsidianSetting>
+            required={providerTypeInfo.requireApiKey}
+          >
+            {store ? (
+              <ObsidianSecretInput
+                app={plugin.app}
+                value={formData.apiKeySecret ?? ''}
+                onChange={(name) => {
+                  let apiKey = ''
+                  try {
+                    apiKey = name ? (store.get(name) ?? '') : ''
+                  } catch {
+                    /* Inaccessible secrets are empty. */
+                  }
+                  setFormData((prev) => ({
+                    ...prev,
+                    apiKeySecret: name || undefined,
+                    apiKey,
+                  }))
+                }}
+              />
+            ) : (
+              <ObsidianTextInput
+                value={formData.apiKey ?? ''}
+                placeholder={t('settings.providers.apiKeyField.placeholder')}
+                onChange={(value: string) =>
+                  setFormData((prev) => ({ ...prev, apiKey: value }))
+                }
+              />
+            )}
+          </ObsidianSetting>
 
-      <ObsidianSetting
-        name={t('settings.providers.baseUrlField.name')}
-        desc={baseUrlDesc}
-        required={providerTypeInfo.requireBaseUrl}
-      >
-        <ObsidianTextInput
-          value={formData.baseUrl ?? ''}
-          placeholder={
-            PROVIDER_DEFAULT_BASE_URLS[formData.type] ||
-            t('settings.providers.baseUrlField.placeholder')
-          }
-          onChange={(value: string) =>
-            setFormData((prev) => ({ ...prev, baseUrl: value }))
-          }
-        />
-      </ObsidianSetting>
+          <ObsidianSetting
+            name={t('settings.providers.baseUrlField.name')}
+            desc={baseUrlDesc}
+            required={providerTypeInfo.requireBaseUrl}
+          >
+            <ObsidianTextInput
+              value={formData.baseUrl ?? ''}
+              placeholder={
+                PROVIDER_DEFAULT_BASE_URLS[formData.type] ||
+                t('settings.providers.baseUrlField.placeholder')
+              }
+              onChange={(value: string) =>
+                setFormData((prev) => ({ ...prev, baseUrl: value }))
+              }
+            />
+          </ObsidianSetting>
+        </>
+      )}
 
       <details className="verbex-provider-advanced" open={tlsOpen}>
         <summary>{t('settings.providers.advancedTls')}</summary>
@@ -395,17 +416,19 @@ function ProviderFormComponent({
           />
         </ObsidianSetting>
 
-        <ObsidianSetting
-          name={t('settings.providers.tlsSkipVerifyField.name')}
-          desc={t('settings.providers.tlsSkipVerifyField.desc')}
-        >
-          <ObsidianToggle
-            value={formData.tlsSkipVerify ?? false}
-            onChange={(value: boolean) =>
-              setFormData((prev) => ({ ...prev, tlsSkipVerify: value }))
-            }
-          />
-        </ObsidianSetting>
+        {formData.type !== 'chatgpt' && (
+          <ObsidianSetting
+            name={t('settings.providers.tlsSkipVerifyField.name')}
+            desc={t('settings.providers.tlsSkipVerifyField.desc')}
+          >
+            <ObsidianToggle
+              value={formData.tlsSkipVerify ?? false}
+              onChange={(value: boolean) =>
+                setFormData((prev) => ({ ...prev, tlsSkipVerify: value }))
+              }
+            />
+          </ObsidianSetting>
+        )}
       </details>
 
       <ObsidianSetting
@@ -421,17 +444,19 @@ function ProviderFormComponent({
       </ObsidianSetting>
 
       <ObsidianSetting>
-        <ObsidianButton
-          text={
-            testing
-              ? t('settings.providers.testing')
-              : t('settings.providers.testConnection')
-          }
-          onClick={(...args) => {
-            void handleTestConnection(...args)
-          }}
-          disabled={testing}
-        />
+        {formData.type !== 'chatgpt' && (
+          <ObsidianButton
+            text={
+              testing
+                ? t('settings.providers.testing')
+                : t('settings.providers.testConnection')
+            }
+            onClick={(...args) => {
+              void handleTestConnection(...args)
+            }}
+            disabled={testing}
+          />
+        )}
         <ObsidianButton
           text={
             previewing

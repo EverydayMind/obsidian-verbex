@@ -23,6 +23,8 @@ import {
   EditProviderModal,
 } from '../modals/ProviderFormModal'
 
+import { ChatGptPlanCard } from './ChatGptPlanCard'
+
 type ProvidersSectionProps = {
   app: App
   plugin: VerbexPlugin
@@ -114,6 +116,13 @@ export function ProvidersSection({ app, plugin }: ProvidersSectionProps) {
       <div className="verbex-settings-desc">
         <span>{t('settings.providers.desc')}</span>
       </div>
+
+      <ChatGptPlanCard
+        plugin={plugin}
+        openAdvanced={(provider) =>
+          new EditProviderModal(app, plugin, provider).open()
+        }
+      />
 
       <div className="verbex-settings-table-container">
         <table className="verbex-settings-table">

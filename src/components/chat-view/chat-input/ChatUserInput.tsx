@@ -31,6 +31,7 @@ import { ObsidianDropdown } from '../../common/ObsidianDropdown'
 import { CreateTemplateModal } from '../../modals/TemplateFormModal'
 import { ObsidianMarkdown } from '../ObsidianMarkdown'
 
+import { ChatGptPlanBadge } from './ChatGptPlanBadge'
 import { ImageUploadButton } from './ImageUploadButton'
 import LexicalContentEditable from './LexicalContentEditable'
 import MentionableBadge from './MentionableBadge'
@@ -340,6 +341,7 @@ const ChatUserInput = forwardRef<ChatUserInputRef, ChatUserInputProps>(
                 modelId={modelId}
               />
             </div>
+            {variant === 'live' && <ChatGptPlanBadge />}
             {variant === 'live' && onContextModeChange && (
               <div className="verbex-chat-user-input-controls__context-mode">
                 <ObsidianDropdown

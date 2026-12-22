@@ -1,6 +1,8 @@
 import { PROVIDER_TYPES_INFO } from '../../constants'
 import { LLMProvider } from '../../types/provider.types'
 
+import { chatGptPlanReady } from './chatgpt/chatGptAccess'
+
 export type ModelDiscoveryReadiness =
   | 'provider_missing'
   | 'credentials_missing'
@@ -10,6 +12,8 @@ export type ModelDiscoveryReadiness =
 export function providerDiscoveryReadiness(
   provider: LLMProvider,
 ): 'credentials_missing' | 'base_url_missing' | 'ready' {
+  if (provider.type === 'chatgpt')
+    return chatGptPlanReady() ? 'ready' : 'credentials_missing'
   const info = PROVIDER_TYPES_INFO[provider.type]
   if (info.requireApiKey && !provider.apiKey?.trim())
     return 'credentials_missing'

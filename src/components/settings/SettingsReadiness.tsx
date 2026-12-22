@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSettings } from '../../contexts/settings-context'
 import {
   checkChatModelReadiness,
+  formatChatGptPlanReadinessMessage,
   isExecutionReady,
 } from '../../core/llm/modelReadiness'
 import {
@@ -140,7 +141,11 @@ export function SettingsReadiness({
           <ReadinessLine
             id="provider"
             done={false}
-            text={t('settings.readiness.providerNeeded')}
+            text={
+              unreadyProvider?.type === 'chatgpt'
+                ? formatChatGptPlanReadinessMessage()
+                : t('settings.readiness.providerNeeded')
+            }
             action={{
               label: unreadyProvider
                 ? providerSetupLabel(unreadyProvider)

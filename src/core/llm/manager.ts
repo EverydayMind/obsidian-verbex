@@ -3,6 +3,7 @@ import { ChatModel } from '../../types/chat-model.types'
 import { LLMProvider } from '../../types/provider.types'
 
 import { BaseLLMProvider, ConnectionTestResult } from './base'
+import { ChatGptPlanProvider } from './chatgpt/chatGptPlanProvider'
 import { ClaudeProvider } from './claudeProvider'
 import { LLMModelNotFoundException } from './exception'
 import { OpenAICompatibleProvider } from './openAICompatibleProvider'
@@ -11,6 +12,8 @@ export function getProviderClientFromProvider(
   provider: LLMProvider,
 ): BaseLLMProvider<LLMProvider> {
   switch (provider.type) {
+    case 'chatgpt':
+      return new ChatGptPlanProvider(provider)
     case 'openai':
     case 'gemini':
     case 'ollama':

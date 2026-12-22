@@ -13,7 +13,10 @@ import {
   hasRecommendedSettings,
   lookupModelProfile,
 } from '../../../core/llm/modelProfiles'
-import { autoAssignFirstUsableModel } from '../../../core/llm/modelReadiness'
+import {
+  autoAssignFirstUsableModel,
+  formatChatGptPlanReadinessMessage,
+} from '../../../core/llm/modelReadiness'
 import { defaultApiModeForNewModel } from '../../../core/llm/openAIOfficialHost'
 import { OpenAIApiMode } from '../../../core/llm/openAIRequestPolicy'
 import {
@@ -35,6 +38,7 @@ import { ReactModal } from '../../common/ReactModal'
 import { OpenAIApiSetting } from '../sections/models/OpenAIApiSetting'
 import { ToolCallProbeSetting } from '../sections/models/ToolCallProbeSetting'
 
+import { chatGptDiscoveryMessage } from './chatGptDiscoveryMessage'
 import {
   openAddProviderModal,
   openEditProviderModal,
@@ -126,6 +130,7 @@ function AddChatModelModalComponent({
       'ollama',
       'lmstudio',
       'openai-compatible',
+      'chatgpt',
     ].includes(provider.type)
 
   const [discovery, setDiscovery] = useState<ModelDiscoveryResult | null>(null)
@@ -333,7 +338,7 @@ function AddChatModelModalComponent({
         />
       </ObsidianSetting>
 
-      {showApiMode && (
+      {showApiMode && provider?.type !== 'chatgpt' && (
         <OpenAIApiSetting
           value={apiMode}
           onChange={setApiMode}
@@ -344,13 +349,15 @@ function AddChatModelModalComponent({
       {readiness !== 'ready' && (
         <div className="verbex-model-discovery__notice">
           <div>
-            {t(
-              readiness === 'provider_missing'
-                ? 'settings.chatModels.discovery.missingProvider'
-                : readiness === 'credentials_missing'
-                  ? 'settings.chatModels.discovery.missingApiKey'
-                  : 'settings.chatModels.discovery.missingBaseUrl',
-            )}
+            {provider?.type === 'chatgpt' && readiness === 'credentials_missing'
+              ? formatChatGptPlanReadinessMessage()
+              : t(
+                  readiness === 'provider_missing'
+                    ? 'settings.chatModels.discovery.missingProvider'
+                    : readiness === 'credentials_missing'
+                      ? 'settings.chatModels.discovery.missingApiKey'
+                      : 'settings.chatModels.discovery.missingBaseUrl',
+                )}
           </div>
           <div className="verbex-model-discovery__actions">
             <ObsidianButton
@@ -396,11 +403,13 @@ function AddChatModelModalComponent({
           {!isFetching && discovery?.status === 'error' && (
             <div className="verbex-model-discovery__notice verbex-model-discovery__notice--error">
               <div>
-                {discovery.errorCategory
-                  ? t(
-                      `settings.chatModels.discovery.errors.${discovery.errorCategory}`,
-                    )
-                  : discovery.safeErrorMessage}
+                {provider?.type === 'chatgpt'
+                  ? chatGptDiscoveryMessage(discovery)
+                  : discovery.errorCategory
+                    ? t(
+                        `settings.chatModels.discovery.errors.${discovery.errorCategory}`,
+                      )
+                    : discovery.safeErrorMessage}
               </div>
               <div className="verbex-model-discovery__actions">
                 <ObsidianButton
@@ -420,7 +429,7 @@ function AddChatModelModalComponent({
                 <div className="verbex-model-discovery__notice">
                   {t('settings.chatModels.discovery.curatedBadge')}
                   {discovery.errorCategory
-                    ? ` — ${t(`settings.chatModels.discovery.errors.${discovery.errorCategory}`)}`
+                    ? ` — ${provider?.type === 'chatgpt' ? chatGptDiscoveryMessage(discovery) : t(`settings.chatModels.discovery.errors.${discovery.errorCategory}`)}`
                     : ''}
                 </div>
               )}
@@ -466,7 +475,7 @@ function AddChatModelModalComponent({
                         onChange={() => toggleSelected(entry.id)}
                       />
                       <span className="verbex-model-discovery__item-label">
-                        {entry.id}
+                        {entry.displayName ?? entry.id}
                       </span>
                       {alreadyAdded && (
                         <span className="verbex-model-discovery__badge">

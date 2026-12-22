@@ -1,3 +1,4 @@
+import type { LLMProviderType } from '../../types/provider.types'
 import { isAbortError } from '../../utils/llm/retry'
 import type { RetryOptions } from '../../utils/llm/retry'
 
@@ -44,6 +45,7 @@ export function needsLargerOutput(
 export function createCompletionRetry(deps: {
   route: CoverageFinalNoticeRoute
   contextWindow: number
+  providerType?: LLMProviderType
   /** A limit the user set for this model is a ceiling, so nothing is resent. */
   modelLimit?: number
   /** Throws when the run is no longer active. */
@@ -58,7 +60,8 @@ export function createCompletionRetry(deps: {
   clearText: () => void
 }) {
   let emptyUsed = deps.route !== 'chat' && deps.route !== 'document_job'
-  let limitUsed = emptyUsed || deps.modelLimit !== undefined
+  const canRaise = deps.providerType !== 'chatgpt'
+  let limitUsed = !canRaise || emptyUsed || deps.modelLimit !== undefined
 
   const { contextWindow } = deps
   const withFacts = (
@@ -67,7 +70,7 @@ export function createCompletionRetry(deps: {
     retry: OutputLimitFacts['retry'],
     largerFits = true,
   ): ChatStepResult =>
-    result.finishReason === 'length'
+    canRaise && result.finishReason === 'length'
       ? {
           ...result,
           outputLimit: {

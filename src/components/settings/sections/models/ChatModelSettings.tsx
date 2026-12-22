@@ -201,6 +201,7 @@ function ChatModelSettingsComponent({
 
     if (
       form.maxOutputTokens.trim() &&
+      model.providerType !== 'chatgpt' &&
       (!Number.isInteger(Number(form.maxOutputTokens)) ||
         Number(form.maxOutputTokens) < MODEL_OUTPUT_TOKENS_MIN ||
         Number(form.maxOutputTokens) > MODEL_OUTPUT_TOKENS_MAX)
@@ -341,7 +342,7 @@ function ChatModelSettingsComponent({
         settings={plugin.settings}
       />
 
-      {isOpenAiCompatible && (
+      {isOpenAiCompatible && model.providerType !== 'chatgpt' && (
         <OpenAIApiSetting
           value={form.apiMode}
           onChange={(value) => updateField('apiMode', value)}
@@ -615,25 +616,27 @@ function ChatModelSettingsComponent({
         />
       </ObsidianSetting>
 
-      <ObsidianSetting
-        name={t('settings.chatModels.maxOutputTokensField.name')}
-        desc={t('settings.chatModels.maxOutputTokensField.desc')}
-      >
-        <ObsidianTextInput
-          value={form.maxOutputTokens}
-          type="number"
-          placeholder={t(
-            'settings.chatModels.maxOutputTokensField.placeholder',
-            {
-              value: resolveOutputBudget(
-                { ...draft, maxOutputTokens: undefined },
-                plugin.settings.verbex.context.reservedOutputTokens,
-              ).toLocaleString(),
-            },
-          )}
-          onChange={(value: string) => updateField('maxOutputTokens', value)}
-        />
-      </ObsidianSetting>
+      {model.providerType !== 'chatgpt' && (
+        <ObsidianSetting
+          name={t('settings.chatModels.maxOutputTokensField.name')}
+          desc={t('settings.chatModels.maxOutputTokensField.desc')}
+        >
+          <ObsidianTextInput
+            value={form.maxOutputTokens}
+            type="number"
+            placeholder={t(
+              'settings.chatModels.maxOutputTokensField.placeholder',
+              {
+                value: resolveOutputBudget(
+                  { ...draft, maxOutputTokens: undefined },
+                  plugin.settings.verbex.context.reservedOutputTokens,
+                ).toLocaleString(),
+              },
+            )}
+            onChange={(value: string) => updateField('maxOutputTokens', value)}
+          />
+        </ObsidianSetting>
+      )}
 
       <ObsidianSetting
         name={t('settings.chatModels.promptLevelField.name')}

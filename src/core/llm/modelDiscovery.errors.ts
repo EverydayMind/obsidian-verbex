@@ -1,5 +1,6 @@
 import { HttpRequestError } from '../../utils/llm/httpTransport'
 
+import { ChatGptPlanError } from './chatgpt/chatGptErrors'
 import {
   LLMAPIKeyInvalidException,
   LLMAPIKeyNotSetException,
@@ -31,6 +32,19 @@ export class ModelDiscoveryUnsupportedError extends Error {
 export function classifyDiscoveryError(
   error: unknown,
 ): NonNullable<ModelDiscoveryResult['errorCategory']> {
+  if (error instanceof ChatGptPlanError) {
+    switch (error.kind) {
+      case 'not_connected':
+      case 'plan_not_allowed':
+      case 'token_rejected':
+      case 'not_eligible':
+        return 'auth'
+      case 'temporarily_unavailable':
+        return 'server'
+      default:
+        return 'endpoint'
+    }
+  }
   if (
     error instanceof LLMAPIKeyNotSetException ||
     error instanceof LLMAPIKeyInvalidException

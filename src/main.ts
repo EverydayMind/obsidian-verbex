@@ -52,6 +52,8 @@ import {
   installEvaluation,
   stopEvaluation,
 } from './core/evaluation/evaluationRuntime'
+import { registerChatGptPlanAccess } from './core/llm/chatgpt/chatGptAccess'
+import type { ChatGptConnection } from './core/llm/chatgpt/ChatGptConnection'
 import {
   ModelDiscoveryCache,
   createModelDiscoveryCache,
@@ -174,6 +176,11 @@ import {
 } from './security/providerPrivacy'
 import { assertUserVaultPath } from './security/vaultPathPolicy'
 import {
+  createChatGptConnection,
+  publishChatGptPlanSettings,
+} from './settings/chatGptPlanSettings'
+import { toStoredSettings } from './settings/planRowStorage'
+import {
   hydrateProviderSecrets,
   migrateProviderKeysToKeychain,
   providerSecretStore,
@@ -281,6 +288,9 @@ export default class VerbexPlugin extends Plugin {
   settingsChangeListeners: ((newSettings: VerbexSettings) => void)[] = []
   mcpManager: McpManager | null = null
   mcpOAuth!: McpOAuthService
+  chatGptConnection!: ChatGptConnection
+  private unregisterChatGptPlanAccess?: () => void
+  private publishedChatGptSession = ''
   private mcpInitialization: Promise<McpManager> | null = null
   dbManager: DatabaseManager | null = null
   ragEngine: RAGEngine | null = null
@@ -410,6 +420,11 @@ export default class VerbexPlugin extends Plugin {
     this.mcpOAuth = new McpOAuthService(this.app, (url) => {
       window.open(url, '_blank', 'noopener')
     })
+    this.chatGptConnection = createChatGptConnection(this.app)
+    this.unregisterChatGptPlanAccess = registerChatGptPlanAccess(
+      this.chatGptConnection.access,
+    )
+    this.chatGptConnection.subscribe(() => this.refreshChatGptPlanConnection())
     this.mcpToolAdapter = new McpToolAdapter(
       () => this.getMcpManager('agent-tools'),
       (request, signal) => requestMcpApproval(this.app, request, signal),
@@ -1330,6 +1345,8 @@ export default class VerbexPlugin extends Plugin {
     this.nativeProviderHost?.dispose()
     this.mcpToolAdapter?.dispose()
     this.mcpOAuth?.dispose()
+    this.chatGptConnection?.dispose()
+    this.unregisterChatGptPlanAccess?.()
 
     // clear all timers
     this.timeoutIds.forEach((id) => window.clearTimeout(id))
@@ -1384,7 +1401,7 @@ export default class VerbexPlugin extends Plugin {
     const migration = store
       ? migrateProviderKeysToKeychain(loaded, store)
       : { settings: loaded, migrated: [], failed: [] }
-    const persisted = stripProviderSecrets(migration.settings)
+    const persisted = toStoredSettings(stripProviderSecrets(migration.settings))
     const shouldPersistSettings =
       rawSettings == null || !isEqual(rawSettings, persisted)
     this.startupDiagnostics.mark('settings:initial-save', {
@@ -1392,7 +1409,7 @@ export default class VerbexPlugin extends Plugin {
       saved: shouldPersistSettings,
     })
     if (shouldPersistSettings) {
-      await this.saveProviderSettings(persisted)
+      await this.saveData(persisted)
     }
     this.settings = hydrateProviderSecrets(migration.settings, store)
     if (migration.migrated.length)
@@ -1410,7 +1427,7 @@ export default class VerbexPlugin extends Plugin {
   }
 
   private async saveProviderSettings(settings: VerbexSettings) {
-    await this.saveData(stripProviderSecrets(settings))
+    await this.saveData(toStoredSettings(stripProviderSecrets(settings)))
   }
 
   refreshProviderSecrets(): boolean {
@@ -1431,6 +1448,18 @@ export default class VerbexPlugin extends Plugin {
     this.releaseEmbeddingIndexHold()
     this.settingsChangeListeners.forEach((listener) => listener(settings))
     return true
+  }
+
+  private refreshChatGptPlanConnection(): void {
+    // Tokens rotate every hour; readers only care about the session itself.
+    const session = JSON.stringify(this.chatGptConnection.access.current())
+    if (session === this.publishedChatGptSession) return
+    this.publishedChatGptSession = session
+    publishChatGptPlanSettings(
+      this.settings,
+      this.modelDiscoveryCache,
+      this.settingsChangeListeners,
+    )
   }
 
   async setSettings(newSettings: VerbexSettings) {

@@ -1,3 +1,4 @@
+import { ChatGptPlanError } from '../../core/llm/chatgpt/chatGptErrors'
 import {
   LLMAPIKeyInvalidException,
   LLMAPIKeyNotSetException,
@@ -56,6 +57,8 @@ export function isTimeoutError(error: unknown): boolean {
 }
 
 export function isToolChoiceGrammarLimitError(error: unknown): boolean {
+  if (error instanceof ChatGptPlanError)
+    return error.kind === 'unsupported' && error.details.field === 'tool_choice'
   if (getErrorStatus(error) !== 400) return false
   while (error instanceof Error && !(error instanceof HttpRequestError)) {
     error = getRawError(error)

@@ -3,8 +3,12 @@ import { nodeHttp, randomBytes } from '../../platform/node/api'
 import { runtimeTimers } from '../../platform/runtime'
 
 export const OAUTH_LOGIN_TIMEOUT_MS = 180_000
+export class OAuthCallbackDeclinedError extends Error {}
 /** One-use local callback. Unexpected requests cannot consume a pending login. */
-export async function openOAuthCallback(signal: AbortSignal) {
+export async function openOAuthCallback(
+  signal: AbortSignal,
+  options?: { path?: string; timeoutMs?: number },
+) {
   signal.throwIfAborted()
   const state = randomBytes(32).toString('base64url')
   let resolve!: (params: URLSearchParams) => void
@@ -35,7 +39,11 @@ export async function openOAuthCallback(signal: AbortSignal) {
     }
     response.end(t('runtimeR5.oauthReceived'))
     finish(
-      params.has('error') ? new Error(t('runtimeR5.oauthRejected')) : undefined,
+      params.get('error') === 'access_denied'
+        ? new OAuthCallbackDeclinedError(t('runtimeR5.oauthRejected'))
+        : params.has('error')
+          ? new Error(t('runtimeR5.oauthRejected'))
+          : undefined,
       params,
     )
   })
@@ -52,7 +60,7 @@ export async function openOAuthCallback(signal: AbortSignal) {
   const abort = () => finish(new Error(t('runtimeR5.oauthCancelled')))
   const timer = runtimeTimers.setTimeout(
     () => finish(new Error(t('runtimeR5.oauthTimeout'))),
-    OAUTH_LOGIN_TIMEOUT_MS,
+    options?.timeoutMs ?? OAUTH_LOGIN_TIMEOUT_MS,
   )
   signal.addEventListener('abort', abort, { once: true })
   try {
@@ -64,7 +72,10 @@ export async function openOAuthCallback(signal: AbortSignal) {
     const address = server.address()
     if (!address || typeof address === 'string')
       throw new Error(t('runtimeR5.oauthCallback'))
-    url = new URL(`http://127.0.0.1:${address.port}/verbex-oauth/callback`)
+    url = new URL(
+      options?.path ?? '/verbex-oauth/callback',
+      `http://127.0.0.1:${address.port}`,
+    )
     return { url: url.href, state, result, close: abort }
   } catch (error) {
     finish(error as Error)

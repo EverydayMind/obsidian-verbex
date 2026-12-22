@@ -435,6 +435,37 @@
   min-width: 0;
 }
 
+.verbex-chatgpt-plan-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--size-2-1) var(--size-4-1);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: var(--font-smallest);
+  color: var(--text-muted);
+}
+
+.verbex-chatgpt-plan-badge button {
+  background: transparent;
+  box-shadow: none;
+  color: var(--link-color);
+  font: inherit;
+  height: auto;
+  max-width: 100%;
+  padding: 0;
+  text-align: start;
+  text-decoration: underline;
+  white-space: normal;
+}
+
+.verbex-chatgpt-plan-badge button:focus-visible,
+.verbex-chatgpt-plan-card button:focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: 2px;
+}
+
 .verbex-chat-user-input-controls .verbex-chat-user-input-submit-button {
   display: flex;
   align-items: center;
@@ -1647,6 +1678,21 @@ body
 
 .verbex-settings-section:not(:first-child) {
   margin-top: var(--size-4-10);
+}
+
+.verbex-chatgpt-plan-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  margin-block: var(--size-4-3);
+  padding: var(--size-4-3);
+  overflow-wrap: anywhere;
+}
+
+.verbex-chatgpt-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-block: var(--size-4-2);
 }
 
 .verbex-settings-header {

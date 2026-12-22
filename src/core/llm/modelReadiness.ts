@@ -8,6 +8,7 @@ import { ChatModel } from '../../types/chat-model.types'
 import { EmbeddingModel } from '../../types/embedding-model.types'
 import { LLMProvider } from '../../types/provider.types'
 
+import { chatGptPlanAccess, chatGptPlanReady } from './chatgpt/chatGptAccess'
 import { ModelAlias, resolveChatModelId } from './modelSelection'
 import { validateOpenAIToolConfiguration } from './openAIRequestPolicy'
 import { OpenAIConfigurationError } from './responsesErrors'
@@ -105,7 +106,11 @@ export function checkChatModelReadiness(
   }
 
   const info = PROVIDER_TYPES_INFO[provider.type]
-  if (info.requireApiKey && !provider.apiKey?.trim()) {
+  if (
+    provider.type === 'chatgpt'
+      ? !chatGptPlanReady()
+      : info.requireApiKey && !provider.apiKey?.trim()
+  ) {
     return {
       status: 'credentials_missing',
       modelId: trimmed,
@@ -155,6 +160,14 @@ export function isSelectionReady(readiness: ChatModelReadiness): boolean {
  * submit pre-flight guard (Chat.tsx) and formatAgentErrorForUser.ts so both
  * surfaces describe the same fact the same way.
  */
+export function formatChatGptPlanReadinessMessage(): string {
+  return t(
+    chatGptPlanAccess()?.current()?.planAllowed === false
+      ? 'ui.chatgptPlan.errors.plan_not_allowed'
+      : 'ui.chatgptPlan.errors.not_connected',
+  )
+}
+
 export function formatChatModelReadinessMessage(
   readiness: ChatModelReadiness,
 ): string {
@@ -172,6 +185,8 @@ export function formatChatModelReadinessMessage(
         p0: readiness.modelId,
       })
     case 'credentials_missing':
+      if (readiness.provider.type === 'chatgpt')
+        return formatChatGptPlanReadinessMessage()
       if (readiness.provider.apiKeySecret)
         return t('ui.modelReadiness.keychainMissing')
       return t('ui.modelReadiness.providerHasNoAPIKeyEnterAn', {

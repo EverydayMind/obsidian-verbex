@@ -5,6 +5,7 @@ import { useCallback, useRef } from 'react'
 import { mutationFact } from '../../context/repeatedToolCalls'
 import { useApp } from '../../contexts/app-context'
 import { usePlugin } from '../../contexts/plugin-context'
+import { ChatGptPlanError } from '../../core/llm/chatgpt/chatGptErrors'
 import {
   LLMAPIKeyInvalidException,
   LLMAPIKeyNotSetException,
@@ -39,6 +40,7 @@ import { editorStateToPlainText } from './chat-input/utils/editor-state-to-plain
 import { buildChatSubmissionSnapshot } from './chatSubmissionSnapshot'
 import { iterationNoticeKey } from './iterationNoticeKey'
 import { QueryProgressState } from './QueryProgress'
+import { showChatGptPlanError } from './showChatGptPlanError'
 import { createFrameCoalescer } from './streamUpdateScheduler'
 
 type UseChatStreamManagerParams = {
@@ -702,6 +704,10 @@ export function useChatStreamManager({
       }
     },
     onError: (error) => {
+      if (error instanceof ChatGptPlanError) {
+        showChatGptPlanError(app, plugin, error)
+        return
+      }
       if (
         error instanceof LLMAPIKeyNotSetException ||
         error instanceof LLMAPIKeyInvalidException ||

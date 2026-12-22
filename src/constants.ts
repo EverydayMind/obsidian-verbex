@@ -33,12 +33,13 @@ export const RECOMMENDED_MODELS_FOR_CHAT: string[] = []
 export const RECOMMENDED_MODELS_FOR_APPLY: string[] = []
 export const RECOMMENDED_MODELS_FOR_EMBEDDING = [LOCAL_E5_FP16_MODEL_ID]
 
-export const PLAN_PROVIDER_TYPES: readonly LLMProviderType[] = [] as const
+export const PLAN_PROVIDER_TYPES: readonly LLMProviderType[] = ['chatgpt']
 
 // Default OpenAI-compatible API base URLs per provider type. Empty string
 // means the user must supply a base URL (no public default).
 export const PROVIDER_DEFAULT_BASE_URLS: Record<LLMProviderType, string> = {
   openai: 'https://api.openai.com/v1',
+  chatgpt: 'https://api.openai.com/v1',
   openrouter: 'https://openrouter.ai/api/v1',
   claude: 'https://api.anthropic.com/v1',
   gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -48,6 +49,15 @@ export const PROVIDER_DEFAULT_BASE_URLS: Record<LLMProviderType, string> = {
 }
 
 export const PROVIDER_TYPES_INFO = {
+  chatgpt: {
+    label: 'ChatGPT plan',
+    defaultProviderId: 'chatgpt',
+    requireApiKey: false,
+    requireBaseUrl: false,
+    supportEmbedding: false,
+    supportTools: true,
+    additionalSettings: [],
+  },
   openai: {
     label: 'OpenAI',
     defaultProviderId: 'openai',

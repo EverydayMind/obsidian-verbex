@@ -587,11 +587,11 @@ ${sections.join('\n\n')}`,
         inputBudget,
         options: input.signal ? { signal: input.signal } : undefined,
       }).then((step) =>
-        finishedChunkText(step, {
-          modelId: model.id,
-          contextWindow,
-          outputBudget,
-        }),
+        finishedChunkText(
+          step,
+          { modelId: model.id, contextWindow, outputBudget },
+          model.providerType !== 'chatgpt',
+        ),
       )
     try {
       const transformed = settings.verbex.context.batchTransformEngine

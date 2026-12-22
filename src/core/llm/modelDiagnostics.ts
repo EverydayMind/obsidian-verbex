@@ -27,6 +27,7 @@ import {
   isOpenAiCompatibleProviderType,
 } from './modelDiagnosticsRules'
 import { OpenAICompatibleProvider } from './openAICompatibleProvider'
+import { resolveOpenAICompatibility } from './openAIRequestPolicy'
 import { OpenRouterEndpointsResult } from './openRouterEndpoints'
 import { probeToolCall } from './toolCallProbe'
 
@@ -342,11 +343,16 @@ export async function runModelDiagnostics(
     reasoningComparison = { ...reasoningComparison, default: defaultProbe }
     if (isAbortedNow()) return finalize()
 
-    const noneProbe = await runReasoningProbe('reasoning_none', {
-      toolTurnReasoningEffort: 'none',
-    })
-    reasoningComparison = { ...reasoningComparison, none: noneProbe }
-    if (isAbortedNow()) return finalize()
+    if (
+      draft.providerType !== 'chatgpt' ||
+      resolveOpenAICompatibility(draft)?.supportsNone === true
+    ) {
+      const noneProbe = await runReasoningProbe('reasoning_none', {
+        toolTurnReasoningEffort: 'none',
+      })
+      reasoningComparison = { ...reasoningComparison, none: noneProbe }
+      if (isAbortedNow()) return finalize()
+    }
 
     const lowProbe = await runReasoningProbe('reasoning_low', {
       toolTurnReasoningEffort: 'low',

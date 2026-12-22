@@ -12,6 +12,7 @@ import {
 } from '../../utils/llm/httpTransport'
 import { parseJsonSseStream } from '../../utils/llm/sse'
 
+import { trackResponsesDoneItems } from './responsesDoneItems'
 import { ResponsesProtocolError } from './responsesErrors'
 import {
   RESPONSES_MESSAGE_SEPARATOR,
@@ -28,6 +29,12 @@ type ResponsesEvent = {
   delta?: string
   arguments?: string
   code?: string
+  param?: unknown
+}
+
+type ResponsesStreamOptions = {
+  fillTerminalOutputFromDoneItems?: boolean
+  mapFailure?: (code: unknown, param: unknown) => Error
 }
 
 /** Function calls become executable only after a successful terminal event. */
@@ -35,6 +42,7 @@ export async function* decodeResponsesStream(
   stream: StreamSource,
   scope: ResponsesScope,
   options?: LLMOptions,
+  streamOptions?: ResponsesStreamOptions,
 ): AsyncIterable<LLMResponseStreaming> {
   const controller = new AbortController()
   const abort = () => controller.abort(options?.signal?.reason)
@@ -51,6 +59,10 @@ export async function* decodeResponsesStream(
   let model = ''
   const calls = new Map<number, { id: string; arguments: string }>()
   const completedItems = new Map<number, ResponsesOutputItem>()
+  const assembly = streamOptions?.fillTerminalOutputFromDoneItems
+    ? trackResponsesDoneItems()
+    : undefined
+  const mapFailure = streamOptions?.mapFailure
   const chunk = (
     delta: LLMResponseStreaming['choices'][number]['delta'],
     finish_reason: string | null = null,
@@ -95,6 +107,7 @@ export async function* decodeResponsesStream(
           break
         }
         case 'response.output_item.added':
+          assembly?.added(event.output_index, event.item)
           if (event.item?.type === 'function_call') {
             if (event.output_index === undefined || !event.item.id)
               throw new ResponsesProtocolError(
@@ -146,6 +159,7 @@ export async function* decodeResponsesStream(
           break
         }
         case 'response.output_item.done':
+          assembly?.done(event.output_index, event.item)
           if (event.item && event.output_index !== undefined) {
             completedItems.set(event.output_index, event.item)
             const call = calls.get(event.output_index)
@@ -160,7 +174,12 @@ export async function* decodeResponsesStream(
           break
         case 'response.failed':
         case 'error':
-          throw responsesFailure(event.response?.error?.code ?? event.code)
+          throw mapFailure
+            ? mapFailure(
+                event.response?.error?.code ?? event.code,
+                event.response?.error?.param ?? event.param,
+              )
+            : responsesFailure(event.response?.error?.code ?? event.code)
         case 'response.completed':
         case 'response.incomplete': {
           if (!event.response)
@@ -176,11 +195,22 @@ export async function* decodeResponsesStream(
               'Responses terminal status mismatch.',
               text,
             )
-          // The terminal output is the source of truth for both protocols.
-          const response = await normalizeResponsesResponse(
-            event.response,
-            scope,
+          if (mapFailure && event.response.error)
+            throw mapFailure(
+              event.response.error.code,
+              event.response.error.param,
+            )
+          if (
+            mapFailure &&
+            event.type === 'response.incomplete' &&
+            (event.response.status !== 'incomplete' ||
+              !['max_output_tokens', 'content_filter'].includes(
+                event.response.incomplete_details?.reason ?? '',
+              ))
           )
+            throw new ResponsesProtocolError('Responses did not complete.')
+          const terminal = assembly?.complete(event.response) ?? event.response
+          const response = await normalizeResponsesResponse(terminal, scope)
           const choice = response.choices[0]
           const finalText = choice.message.content ?? ''
           if (!finalText.startsWith(text))
@@ -189,11 +219,11 @@ export async function* decodeResponsesStream(
               text,
             )
           const toolCalls = choice.message.tool_calls ?? []
-          const terminalOutput = event.response.output
+          const terminalOutput = terminal.output
           // Match delta Item identity to final Item identity; never invent call IDs.
           if (event.response.status === 'completed') {
             for (const [index, call] of calls) {
-              const item = event.response.output[index]
+              const item = terminalOutput[index]
               if (
                 item?.type !== 'function_call' ||
                 item.id !== call.id ||
@@ -205,7 +235,7 @@ export async function* decodeResponsesStream(
                 )
             }
             for (const [index, item] of completedItems) {
-              if (event.response.output[index]?.id !== item.id)
+              if (terminalOutput[index]?.id !== item.id)
                 throw new ResponsesProtocolError(
                   'Responses terminal Item identity mismatch.',
                   text,

@@ -43,6 +43,7 @@ export type OpenAiCompatibleChatModel = Extract<
       | 'ollama'
       | 'lmstudio'
       | 'openai-compatible'
+      | 'chatgpt'
   }
 >
 
@@ -72,6 +73,7 @@ export function isOpenAiCompatibleChatModel(
 ): model is OpenAiCompatibleChatModel {
   return (
     model.providerType === 'openai' ||
+    model.providerType === 'chatgpt' ||
     model.providerType === 'openrouter' ||
     model.providerType === 'ollama' ||
     model.providerType === 'lmstudio' ||
@@ -193,17 +195,21 @@ export function buildDraftChatModel(
         ? undefined
         : form.supportsTools === 'true',
     contextWindow: parsedContextWindow,
-    maxOutputTokens: parseIntInRange(
-      form.maxOutputTokens,
-      MODEL_OUTPUT_TOKENS_MIN,
-      MODEL_OUTPUT_TOKENS_MAX,
-    ),
+    maxOutputTokens:
+      model.providerType === 'chatgpt'
+        ? undefined
+        : parseIntInRange(
+            form.maxOutputTokens,
+            MODEL_OUTPUT_TOKENS_MIN,
+            MODEL_OUTPUT_TOKENS_MAX,
+          ),
     selectionTimeoutSec: parsedSelectionTimeoutSec,
     promptLevel: Number(form.promptLevel),
     extraInstructions: normalizedExtraInstructions,
     ...(isOpenAiCompatible
       ? {
-          apiMode: form.apiMode,
+          apiMode:
+            model.providerType === 'chatgpt' ? 'responses' : form.apiMode,
           openAICompatibility:
             form.supportsNone === 'inherit' && form.chatTools === 'inherit'
               ? undefined

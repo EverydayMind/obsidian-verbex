@@ -87,7 +87,7 @@ It returns vault paths, titles and snippets. It needs Obsidian 1.12.2 or later o
 Installing from Community plugins gives you keyword (BM25) search. Semantic search needs the offline pack from the release page or an embedding provider.
 
 1. Install **Verbex** from Community plugins and enable it.
-2. Open **Settings → Verbex**, and in the Providers section add a model provider and pick or create its API key (the key is kept in Obsidian's keychain). Supported: OpenAI, Anthropic, Google Gemini, OpenRouter, Ollama, LM Studio and any OpenAI-compatible endpoint.
+2. Open **Settings → Verbex**, and in the Providers section add a model provider and pick or create its API key (the key is kept in Obsidian's keychain). Supported: OpenAI, Anthropic, Google Gemini, OpenRouter, Ollama, LM Studio and any OpenAI-compatible endpoint. If you have a ChatGPT plan, you can [sign in with ChatGPT](#using-your-chatgpt-plan) instead of using an API key.
 3. Add a chat model for that provider and select it.
 4. Run **Open chat** from the command palette and ask something about your vault, for example: `Which meeting notes from October still have unchecked action items?`
 
@@ -100,6 +100,19 @@ Copy `main.js`, `manifest.json` and `styles.css` from a release into `.obsidian/
 ### Offline pack (Windows x64, optional)
 
 Each release also has `verbex-<version>-offline-windows-x64.zip`. It contains the same plugin plus the files the plugin otherwise downloads on demand (database runtime, tokenizer table) and a local embedding runtime (Node.js, ONNX Runtime and the `multilingual-e5-small` model). Extract it into `.obsidian/plugins/verbex/` if the computer has no internet access or if you want embeddings computed locally.
+
+## Using your ChatGPT plan
+
+With a ChatGPT account you can use OpenAI models through the usage included in your plan, without an API key.
+
+1. In **Settings → Verbex**, choose **Continue with ChatGPT** on the **ChatGPT plan** card and finish signing in in your browser. Allow plan usage when asked.
+2. Choose **Add models**, pick the models you want and select one in the chat.
+
+- Usage counts toward your ChatGPT plan. **Manage usage** opens the ChatGPT settings page where you can set a limit for Verbex. When a limit is reached, Verbex stops and says so; it does not switch to another provider.
+- It works for chat models only. Embedding search needs another provider or the offline pack.
+- Your plan, account type, workspace or region may not allow use in apps. OpenAI offers this as a preview and may change it.
+- You can register more than one account and switch between them. **Sign out** deletes the sign-in tokens on this device and asks OpenAI to revoke them.
+- Claude subscriptions cannot be used this way, because Anthropic does not allow other apps to use them. Use an Anthropic API key for Claude models.
 
 ## Companion plugins
 
@@ -119,10 +132,12 @@ A tool from another plugin is not visible to the model until you approve that pl
 - Files in your vault change only through permission check → approval → checkpoint → apply. Delete and move always ask, even in auto mode.
 - Applied changes can be restored from checkpoints.
 - Provider API keys are stored in Obsidian's keychain (Settings → Keychain), not in the plugin's settings file, and are redacted from run records and logs. Each device needs its own keys.
+- ChatGPT sign-in tokens are kept in the same keychain and are never written to the settings file, run records or logs. Each device signs in separately.
 
 ## Disclosures
 
 - **Network use.** Your request and the note content the agent selects are sent to the model provider you configure. If you configure a remote embedding provider, the note text being indexed and the text you search with (the related notes text search and the note link suggestion command) are sent to it; the automatic link suggestion list uses local embeddings only. Nothing is sent anywhere else by default, and there is no telemetry.
+- **ChatGPT plan (only if you sign in).** Signing in stores your email, account identifier and sign-in tokens in Obsidian's keychain on this device. Requests and the note content the agent selects go directly from this computer to `api.openai.com`; signing in, renewing and signing out use `auth.openai.com`. While you sign in, Verbex listens on a local address (`127.0.0.1`) for the browser's answer. Verbex is not made or endorsed by OpenAI.
 - **On-demand downloads.** If the files are not present in the plugin folder, Verbex downloads the PGlite database runtime from `unpkg.com` (the first time the embedding database is opened) and a tokenizer table from `tiktoken.pages.dev` (when it first counts tokens). The offline pack includes both.
 - **YouTube.** If you put a YouTube link in a message, the transcript is fetched from `youtube.com`.
 - **MCP servers.** If you configure MCP servers, Verbex starts the commands you entered and exchanges data with them.

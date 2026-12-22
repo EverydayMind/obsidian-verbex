@@ -148,7 +148,8 @@ const openAiCompatibleChatModel = <
     | 'openrouter'
     | 'ollama'
     | 'lmstudio'
-    | 'openai-compatible',
+    | 'openai-compatible'
+    | 'chatgpt',
 >(
   providerType: T,
 ) =>
@@ -180,6 +181,7 @@ const openAiCompatibleChatModel = <
 
 export const chatModelSchema = z.discriminatedUnion('providerType', [
   openAiCompatibleChatModel('openai'),
+  openAiCompatibleChatModel('chatgpt'),
   openAiCompatibleChatModel('ollama'),
   openAiCompatibleChatModel('lmstudio'),
   openAiCompatibleChatModel('openai-compatible'),

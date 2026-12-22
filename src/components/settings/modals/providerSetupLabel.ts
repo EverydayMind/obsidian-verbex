@@ -7,6 +7,7 @@ import type { LLMProvider } from '../../../types/provider.types'
  * when that is what is missing, otherwise the generic provider setup wording.
  */
 export function providerSetupLabel(provider: LLMProvider): string {
+  if (provider.type === 'chatgpt') return t('ui.chatgptPlan.openSettings')
   return providerDiscoveryReadiness(provider) === 'credentials_missing'
     ? t('settings.chatModels.discovery.enterApiKey', { provider: provider.id })
     : t('settings.chatModels.discovery.setupProvider')

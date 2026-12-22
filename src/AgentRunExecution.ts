@@ -451,6 +451,7 @@ export class AgentRunExecution {
       const withCompletionRetry = createCompletionRetry({
         route: coverageFinalNoticeRoute,
         contextWindow: resolveContextWindow(model),
+        providerType: model.providerType,
         modelLimit: model.maxOutputTokens,
         assertActive: () => assertWorkActive(input.signal),
         onEmptyFinish: (outcome) => {

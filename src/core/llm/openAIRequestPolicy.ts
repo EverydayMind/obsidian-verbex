@@ -18,6 +18,7 @@ const KNOWN_COMPATIBILITY: Record<string, OpenAICompatibility> = {
 }
 
 export function resolveOpenAIApiMode(model: ChatModel): OpenAIApiMode {
+  if (model.providerType === 'chatgpt') return 'responses'
   return 'apiMode' in model
     ? (model.apiMode ?? 'chat-completions')
     : 'chat-completions'
@@ -28,13 +29,13 @@ export function resolveOpenAICompatibility(
 ): OpenAICompatibility | undefined {
   if (!isResponsesModel(model)) return undefined
   const known =
-    model.providerType === 'openai'
+    model.providerType === 'openai' || model.providerType === 'chatgpt'
       ? KNOWN_COMPATIBILITY[model.model]
       : undefined
   const override = model.openAICompatibility
   if (!known && !override) return undefined
   return {
-    supportsNone: true,
+    supportsNone: model.providerType !== 'chatgpt',
     chatCompletionsTools: 'any',
     ...known,
     ...override,
@@ -46,6 +47,7 @@ export function isResponsesModel(model: ChatModel): model is Extract<
   {
     providerType:
       | 'openai'
+      | 'chatgpt'
       | 'openrouter'
       | 'ollama'
       | 'lmstudio'
@@ -54,6 +56,7 @@ export function isResponsesModel(model: ChatModel): model is Extract<
 > {
   return [
     'openai',
+    'chatgpt',
     'openrouter',
     'ollama',
     'lmstudio',
@@ -67,7 +70,11 @@ export function validateOpenAIToolConfiguration(
 ): void {
   const compatibility = resolveOpenAICompatibility(model)
   if (!compatibility) return
-  if (effort === 'none' && !compatibility.supportsNone) {
+  if (
+    model.providerType !== 'chatgpt' &&
+    effort === 'none' &&
+    !compatibility.supportsNone
+  ) {
     throw new OpenAIConfigurationError(
       `${model.model} does not support reasoning effort none. Select low or another supported effort.`,
     )
