@@ -27,6 +27,7 @@ import {
   type CommitTicket,
   parseReceipt,
 } from './commitProtocol'
+import { preparedSaveReport } from './commitSaveReport'
 import { bindCommitStatus, commitFact } from './commitStatus'
 import { RESULT_LIMITS, copyJson } from './descriptorReader'
 import { trySavedOutputAnchors } from './outputAnchorRead'
@@ -210,7 +211,7 @@ export async function executeCommitTool(
         !(await trySavedOutputAnchors(call, prepared, receipt.state))
       )
         return paused('applied', wording.anchorChanges(observed))
-      const warnings = receipt.warnings.slice(0, 10).map((item) => `- ${item}`)
+      const warnings = receipt.warnings.slice(0, 10)
       return toolSucceeded(
         [
           wording.banner(providerId, tool.name, handle.pluginVersion),
@@ -219,7 +220,10 @@ export async function executeCommitTool(
             ? [wording.template(preparation.template.path)]
             : []),
           facts,
-          ...(warnings.length ? [wording.warnings(), ...warnings] : []),
+          ...preparedSaveReport(preparation.report, warnings),
+          ...(warnings.length
+            ? [wording.warnings(), ...warnings.map((item) => `- ${item}`)]
+            : []),
         ].join('\n'),
         {
           ...common(),

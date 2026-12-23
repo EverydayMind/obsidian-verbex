@@ -71,6 +71,8 @@ export type ChatStepResult = {
   reasoning: string | null
   toolCalls: ToolCall[]
   finishReason: string | null
+  /** The reason a provider gave when it stopped the stream partway. */
+  providerError?: string
   usage: ResponseUsage
   usageEstimated: boolean
   /** Non-fatal routing notices (e.g. an unconfigured step model). */
@@ -295,6 +297,7 @@ export async function runChatStep(
         let finishReason: string | null = null
         let usage: ResponseUsage | undefined
         let provider: string | undefined
+        let providerError: string | undefined
         let responsesReplay: ResponsesReplayState | undefined
         // A turn that emits a tool call is an intermediate agent step, not the
         // final answer — its prose must never settle in the answer bubble. Some
@@ -314,6 +317,7 @@ export async function runChatStep(
         for await (const chunk of chunks) {
           if (chunk.usage) usage = chunk.usage
           if (chunk.provider) provider = chunk.provider
+          if (chunk.providerError) providerError = chunk.providerError
           const choice = chunk.choices[0]
           if (!choice) continue
           if (choice.delta.responsesReplay)
@@ -361,6 +365,7 @@ export async function runChatStep(
           finishReason,
           usage,
           provider,
+          providerError,
           toolCalls,
           responsesReplay,
         }
@@ -385,6 +390,9 @@ export async function runChatStep(
           })),
       ),
       finishReason: streamed.finishReason,
+      ...(streamed.providerError
+        ? { providerError: streamed.providerError }
+        : {}),
       usage: streamed.usage ?? (await estimateUsage(messages, streamed.text)),
       usageEstimated,
       warnings,

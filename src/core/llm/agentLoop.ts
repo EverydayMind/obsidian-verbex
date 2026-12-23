@@ -365,8 +365,8 @@ export async function runAgentLoop(
     ...(repeatedTool && result.stoppedReason === 'max_iterations'
       ? {
           finalText: L({
-            ko: `${result.failureReason === 'iteration_budget' ? '자동 반복 한도에 도달하여 작업을 완료하지 못했습니다.' : result.finalText} ${repeatedTool.name} 도구를 같은 인자로 ${repeatedTool.count}회 호출했습니다. ${mutationFact(repeatedTool)} 요청을 나누거나 필요한 값·범위를 직접 알려 주세요.`,
-            en: `${result.failureReason === 'iteration_budget' ? 'The task could not be completed within the automatic iteration limit.' : result.finalText} The ${repeatedTool.name} tool was called ${repeatedTool.count} times with the same arguments. ${mutationFact(repeatedTool)} Split the request or provide the required values/scope directly.`,
+            ko: `${result.failureReason === 'iteration_budget' ? '자동 반복 한도에 도달하여 작업을 완료하지 못했습니다.' : result.finalText} \`${repeatedTool.name}\` 도구를 같은 인자로 ${repeatedTool.count}회 호출했고 결과가 같았습니다. ${mutationFact(repeatedTool)} 요청을 나누거나 필요한 값·범위를 직접 알려 주세요.`,
+            en: `${result.failureReason === 'iteration_budget' ? 'The task could not be completed within the automatic iteration limit.' : result.finalText} The \`${repeatedTool.name}\` tool was called ${repeatedTool.count} times with the same arguments and the same result. ${mutationFact(repeatedTool)} Split the request or provide the required values/scope directly.`,
           }),
         }
       : {}),
@@ -777,7 +777,7 @@ async function runAgentLoopInternal(
           scope: executionResult.mutationScope ?? 'unspecified',
           ...(!executionResult.privateTranscript &&
           executionResult.mutationScope !== 'browser'
-            ? { target: mutationCallTarget(call) }
+            ? { target: mutationCallTarget(call, executionResult) }
             : {}),
           status: mutationStatus,
           ...(executionResult.recoveryRecordFailed

@@ -68,8 +68,12 @@ export function laterAppliedMutationCount(
     : 0
 }
 
-/** The fixed target or the explicit path of a call. */
-export function mutationCallTarget(call: ToolCallRequest): string | undefined {
+/** The file a plugin save wrote, the fixed target, or the explicit path of a call. */
+export function mutationCallTarget(
+  call: ToolCallRequest,
+  outcome?: Pick<AgentToolOutcome, 'commit'>,
+): string | undefined {
+  if (outcome?.commit) return outcome.commit.destination
   const fixedTarget = TOOL_REGISTRY[call.name]?.fixedTargetPath
   if (fixedTarget) return fixedTarget
   try {

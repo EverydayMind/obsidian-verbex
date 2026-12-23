@@ -75,7 +75,7 @@ export class RepeatedToolCalls {
   private mutation: RepeatedToolSummary['mutation'] = 'none'
   private readonly calls = new Map<
     string,
-    { name: string; count: number; hash: string }
+    { name: string; count: number; unchanged: number; hash: string }
   >()
 
   async observe(
@@ -92,7 +92,8 @@ export class RepeatedToolCalls {
     const hash = await sha256Hex(outcome.displayText)
     const previous = this.calls.get(key)
     const count = (previous?.count ?? 0) + 1
-    this.calls.set(key, { name: call.name, count, hash })
+    const unchanged = previous?.hash === hash ? previous.unchanged + 1 : 1
+    this.calls.set(key, { name: call.name, count, unchanged, hash })
     if (
       outcome.userRejected ||
       outcome.notApplied === 'observation_step' ||
@@ -111,11 +112,12 @@ export class RepeatedToolCalls {
     }
   }
 
+  /** Only calls that kept returning the same result: a check repeated after edits is progress. */
   mostRepeated(): RepeatedToolSummary | undefined {
     let best: RepeatedToolSummary | undefined
-    for (const item of this.calls.values())
-      if (item.count >= 3 && (!best || item.count > best.count))
-        best = { name: item.name, count: item.count, mutation: this.mutation }
+    for (const { name, unchanged: count } of this.calls.values())
+      if (count >= 3 && (!best || count > best.count))
+        best = { name, count, mutation: this.mutation }
     return best
   }
 }

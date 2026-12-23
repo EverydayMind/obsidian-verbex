@@ -74,8 +74,8 @@ export function skillAppliesToContext(
 }
 
 /**
- * A model-visible directive limiting the agent to a skill's declared
- * `allowed-tools` while that skill is active, or null when the skill declares no
+ * A model-visible directive limiting a skill's own procedure to its declared
+ * `allowed-tools`, or null when the skill declares no
  * restriction (absent or empty list). This enforces the declaration as an
  * explicit instruction rather than by stripping tool schemas — an empty list is
  * treated as "unspecified" (no restriction), so a writing skill that omits a
@@ -97,8 +97,8 @@ export function allowedToolsDirective(
   }
   return L(
     {
-      ko: `[도구 제한] 이 스킬 작업에는 다음 도구만 사용하세요: ${tools.join(', ')}.`,
-      en: `[Tool restriction] For this skill task, use only these tools: ${tools.join(', ')}.`,
+      ko: `[도구 제한] 이 Skill의 절차에는 다음 도구만 사용하세요: ${tools.join(', ')}. 요청의 다른 부분에는 이 요청에 있는 다른 도구를 그대로 사용하세요.`,
+      en: `[Tool restriction] For this Skill's own procedure, use only these tools: ${tools.join(', ')}. For the other parts of the request, use the other tools in this request as usual.`,
     },
     locale,
   )

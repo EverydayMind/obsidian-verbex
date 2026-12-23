@@ -66,7 +66,7 @@ Verbex는 볼트를 작업 공간으로 쓰는 문서 업무용 AI 에이전트�
 - 노트로 만드는 차트는 월 × 종류처럼 두 기준을 함께 세어 누적 막대로 그릴 수 있습니다.
 - Windows 줄바꿈(CRLF)으로 저장된 노트도 이제 편집됩니다. 에이전트가 LF 줄바꿈으로 인용한 글을 CRLF 줄과 맞춰 찾습니다.
 - 한글(HWPX)로 내보낼 노트라면 그렇게 말하십시오. 에이전트가 HWPX Exporter가 그릴 수 있는 정적 차트를 넣습니다.
-- Chart Hands 0.12.0 이상을 권장합니다. 이전 판이 설치돼 있으면 Verbex가 안내를 보입니다.
+- Chart Hands 0.12.0 이상을 권장합니다(차트를 HWPX 문서에 넣으려면 Chart Hands 0.15.0과 HWPX Exporter 0.9.36 이상). 이전 판이 설치돼 있으면 Verbex가 안내를 보입니다.
 
 ## Obsidian Connectors와 함께 쓰기
 

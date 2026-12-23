@@ -147,7 +147,7 @@ export const ui1 = {
     toolWasCalledTimesWithTheSame:
       '{p0} 도구를 같은 인자로 {p1}회 호출했습니다. {p2} 요청을 나누거나 필요한 값·범위를 직접 알려 주세요.',
     increaseMaxAutoToolRequestsInSettings:
-      '설정의 "Max auto tool requests" 값을 올리거나 대화를 이어서 진행하세요.',
+      '설정의 "최대 자동 도구 실행 횟수" 값을 올리거나 대화를 이어서 진행하세요.',
     simplePromptLevelCapsAutoToolRuns:
       "이 모델은 시스템 프롬프트 수준이 '간단히'라서 자동 도구 실행이 {p0}회까지입니다. 모델 설정에서 수준을 '기본값'으로 바꾸면 '최대 자동 도구 실행 횟수'({p1}회)를 따릅니다. 대화를 이어서 진행해도 됩니다.",
     appliedAsIsAfterTheUserAccepted:

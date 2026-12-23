@@ -19,6 +19,8 @@ export type LLMResponseNonStreaming = LLMResponseBase & {
 export type LLMResponseStreaming = LLMResponseBase & {
   choices: StreamingChoice[]
   object: 'chat.completion.chunk'
+  /** Why the provider stopped the stream, safe to show. */
+  providerError?: string
 }
 
 export type LLMResponse = LLMResponseNonStreaming | LLMResponseStreaming

@@ -66,7 +66,7 @@ Notes:
 - Charts of your notes can count two keys together, such as month × kind, for stacked bars.
 - Edits to notes with Windows line endings (CRLF) now work: text the agent quotes with LF line breaks is matched against CRLF lines.
 - For a note you will export to HWPX, say so. The agent inserts the static version of the chart that HWPX Exporter can render.
-- Chart Hands 0.12.0 or later is recommended; Verbex shows a notice when an older version is installed.
+- Chart Hands 0.12.0 or later is recommended (0.15.0 or later to put charts into HWPX documents, with HWPX Exporter 0.9.36 or later); Verbex shows a notice when an older version is installed.
 
 ## Working with Obsidian Connectors
 

@@ -256,7 +256,7 @@ function isProtectedTextNode(textNode: Text): boolean {
   // the assistant commonly wraps filenames and `[[wikilinks]]` in backticks
   // for emphasis, and those mentions should still open on click. Fenced
   // code blocks (`pre > code`) remain protected since `pre` still matches.
-  return Boolean(parent?.closest('a, pre, script, style'))
+  return Boolean(parent?.closest('a, pre, script, style, svg'))
 }
 
 function normalizeVaultPath(path: string): string {

@@ -55,6 +55,7 @@ import {
   buildOpenRouterEndpointsUrl,
   parseOpenRouterEndpointsResponse,
 } from './openRouterEndpoints'
+import { streamErrorReason } from './providerStreamError'
 import { assertNoResponsesReplay, responsesScope } from './responsesReplay'
 import { buildResponsesRequest } from './responsesRequest'
 import { normalizeResponsesResponse } from './responsesResponse'
@@ -580,6 +581,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
       }
       const chunkProvider = normalizeResponseProvider(chunk.provider)
       const usage = normalizeResponseUsage(chunk.usage)
+      const providerError = streamErrorReason(chunk, this.provider.apiKey)
       yield {
         id: chunk.id,
         choices: chunk.choices.map((choice) => ({
@@ -595,6 +597,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
         ...(chunkProvider ? { provider: chunkProvider } : {}),
         object: 'chat.completion.chunk',
         ...(usage ? { usage } : {}),
+        ...(providerError ? { providerError } : {}),
       }
     }
   }

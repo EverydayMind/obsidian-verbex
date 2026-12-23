@@ -4,6 +4,7 @@ import { ToolCallRequest } from '../../types/tool-call.types'
 import type { AgentLoopResult } from './agentLoop'
 import type { ChatStepResult } from './chatStep'
 import { outputLimitNotice } from './outputLimitNotice'
+import { providerStoppedNotice } from './providerStreamError'
 import { ResponsesProtocolError } from './responsesErrors'
 import { newAgentTurnId } from './responsesReplay'
 
@@ -138,7 +139,10 @@ export function incompleteAgentResult(
     finalText:
       result.finishReason === 'length'
         ? outputLimitNotice(result)
-        : result.text || `Provider response ended with ${result.finishReason}.`,
+        : result.finishReason === 'error'
+          ? providerStoppedNotice(result)
+          : result.text ||
+            `Provider response ended with ${result.finishReason}.`,
     stoppedReason:
       result.finishReason === 'degenerate_repetition'
         ? 'degenerate_repetition'
