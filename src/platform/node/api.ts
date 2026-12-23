@@ -60,11 +60,10 @@ export type ChildProcess = {
   on(event: 'exit', callback: (code: number | null) => void): void
 }
 type NodeChildProcess = {
-  fork(
-    module: string,
+  spawn(
+    command: string,
     args: string[],
     options: {
-      execPath: string
       env: Record<string, string | undefined>
       stdio: ['ignore', 'ignore', 'ignore', 'ipc']
       windowsHide?: boolean
@@ -120,8 +119,20 @@ export const createHash = (algorithm: string) =>
   load('crypto').createHash(algorithm)
 export const randomUUID = () => load('crypto').randomUUID()
 export const randomBytes = (size: number) => load('crypto').randomBytes(size)
-export const fork: NodeChildProcess['fork'] = (...args) =>
-  load('child_process').fork(...args)
+// Obsidian ships with Electron's runAsNode fuse off. From Electron 45 on,
+// child_process.fork() then throws, whatever execPath it gets; spawn with an
+// IPC channel works in every version.
+export function startNodeWorker(
+  execPath: string,
+  script: string,
+  env: Record<string, string | undefined>,
+): ChildProcess {
+  return load('child_process').spawn(execPath, [script], {
+    env,
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    windowsHide: true,
+  })
+}
 export const existsSync = (path: string) => load('fs').existsSync(path)
 export const join = (...parts: string[]) => load('path').join(...parts)
 export function gzipAsync(data: Uint8Array, level = 6): Promise<NodeBuffer> {

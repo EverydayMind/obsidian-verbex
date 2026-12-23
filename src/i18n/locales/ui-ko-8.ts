@@ -2,9 +2,11 @@ export const ui8 = {
   embeddingActivity: {
     none: '임베딩 색인: 이번 실행에서 갱신 기록 없음',
     waiting: '임베딩 색인: 갱신 대기 중',
+    retrying: '임베딩 색인: 갱신하지 못해 간격을 두고 다시 시도합니다 ({p0})',
     updating: '임베딩 색인: 갱신 중 (청크 {p0}/{p1}, 파일 {p2}개)',
     hold: '임베딩 색인: 갱신 보류 ({p0})',
     runtime_missing: '로컬 런타임 없음',
+    runtime_failed: '로컬 프로그램을 시작하지 못함',
     configuration: '설정 필요',
     authentication: '인증 실패',
     last: '마지막 갱신 {p0} · 파일 {p1}개',

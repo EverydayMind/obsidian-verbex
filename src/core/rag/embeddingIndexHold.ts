@@ -17,9 +17,42 @@ export function embeddingSettingsChanged(
 export function shouldHoldEmbeddingIndex(kind: EmbeddingErrorKind): boolean {
   return (
     kind === 'runtime_missing' ||
+    kind === 'runtime_failed' ||
     kind === 'configuration' ||
     kind === 'authentication'
   )
+}
+
+const BASE_RETRY_DELAY_MS = 10_000
+const MAX_RETRY_DELAY_MS = 600_000
+
+export class EmbeddingIndexRetry {
+  private failures = 0
+  private nextTryAt = 0
+  private readonly reported = new Set<string>()
+
+  fail(message: string, now: number): boolean {
+    this.failures += 1
+    const backoff = Math.min(
+      BASE_RETRY_DELAY_MS * 2 ** Math.min(this.failures - 1, 10),
+      MAX_RETRY_DELAY_MS,
+    )
+    this.nextTryAt = now + backoff
+    const isNew = !this.reported.has(message)
+    this.reported.add(message)
+    return isNew
+  }
+
+  delay(now: number): number {
+    if (this.failures === 0) return BASE_RETRY_DELAY_MS
+    return Math.max(BASE_RETRY_DELAY_MS, this.nextTryAt - now)
+  }
+
+  reset(): void {
+    this.failures = 0
+    this.nextTryAt = 0
+    this.reported.clear()
+  }
 }
 
 export function initialSearchSettings(

@@ -79,6 +79,7 @@ import {
   shouldNotifyEmbeddingIndex,
 } from './core/rag/embeddingIndexActivity'
 import {
+  EmbeddingIndexRetry,
   embeddingSettingsChanged,
   initialSearchSettings,
   shouldHoldEmbeddingIndex,
@@ -95,7 +96,10 @@ import { FullIndexApprovalRequiredError } from './core/rag/fullIndexGate'
 import { resolveLinkedMarkdownFile } from './core/rag/linkedMarkdown'
 import { configureLocalE5, disposeLocalE5 } from './core/rag/localE5'
 import { configureLocalE5Gpu } from './core/rag/localE5Gpu'
-import { isLocalE5RuntimeInstalled } from './core/rag/localE5Runtime'
+import {
+  LocalEmbeddingRuntimeFailedError,
+  isLocalE5RuntimeInstalled,
+} from './core/rag/localE5Runtime'
 import { RAGEngine } from './core/rag/ragEngine'
 import {
   type RelatedCandidate,
@@ -308,6 +312,7 @@ export default class VerbexPlugin extends Plugin {
   private timeoutIds: number[] = []
   private pendingVaultIndexUpdate = false
   private embeddingIndexHold: EmbeddingHold | null = null
+  private readonly embeddingIndexRetry = new EmbeddingIndexRetry()
   readonly embeddingIndexActivity = new EmbeddingIndexActivityStore()
   readonly indexApproval = new IndexApprovalCoordinator({
     app: this.app,
@@ -327,7 +332,7 @@ export default class VerbexPlugin extends Plugin {
     cancel: () => this.cancelEmbeddingIndexRebuild(),
     isActive: () => this.lifecycle.isActive,
   })
-  private runtimeMissingNotified = false
+  private runtimeNotified = false
   private readonly openErrorModals = new Set<string>()
   private documentIndexing: DocumentIndexingControl | null = null
   private readonly inputActivity = new InputActivityTracker()
@@ -785,9 +790,10 @@ export default class VerbexPlugin extends Plugin {
             return notice.hide()
           console.error(error)
           failed = true
+          const kind = classifyEmbeddingError(error)
           if (this.lifecycle.isActive)
             notice.setMessage(
-              classifyEmbeddingError(error) === 'runtime_missing'
+              kind === 'runtime_missing' || kind === 'runtime_failed'
                 ? `${t('notices.index.embeddingFailed')}\n${error instanceof Error ? error.message : String(error)}`
                 : t('notices.index.embeddingFailed'),
             )
@@ -2140,7 +2146,7 @@ export default class VerbexPlugin extends Plugin {
                   this.settings,
                   dbManager.getVectorManager(),
                   this.verbexController.lexicalIndex,
-                  () => this.showRuntimeMissingNotice(),
+                  (error) => this.showRuntimeNotice(error),
                   (event) => {
                     if (event.type === 'start')
                       this.embeddingIndexActivity.start()
@@ -2154,6 +2160,9 @@ export default class VerbexPlugin extends Plugin {
                         ...result,
                         finishedAt: Date.now(),
                       })
+                      if (result.ok) {
+                        this.embeddingIndexRetry.reset()
+                      }
                       if (
                         shouldNotifyEmbeddingIndex(
                           event.source,
@@ -2551,7 +2560,7 @@ export default class VerbexPlugin extends Plugin {
     this.backgroundScheduler.schedule(
       'embedding-index',
       () => this.updateDirtyVaultIndex(),
-      10_000,
+      this.embeddingIndexRetry.delay(Date.now()),
       { requireInputIdle: INPUT_IDLE_GATES.embedding },
     )
   }
@@ -2559,6 +2568,8 @@ export default class VerbexPlugin extends Plugin {
   private cancelPendingVaultIndexUpdate() {
     this.pendingVaultIndexUpdate = false
     this.embeddingIndexActivity.setPending(false)
+    this.embeddingIndexRetry.reset()
+    this.embeddingIndexActivity.setFailure(undefined)
     this.embeddingIndexQueue.clear()
     this.backgroundScheduler.cancel('embedding-index')
   }
@@ -2591,6 +2602,8 @@ export default class VerbexPlugin extends Plugin {
         this.scheduleVaultIndexUpdateTimer()
         return
       }
+      this.embeddingIndexRetry.reset()
+      this.embeddingIndexActivity.setFailure(undefined)
       if (
         ragEngine.hasDirtyVaultIndex() ||
         this.embeddingIndexQueue.hasPending()
@@ -2618,14 +2631,13 @@ export default class VerbexPlugin extends Plugin {
       this.embeddingIndexQueue.requeue(work)
       this.pendingVaultIndexUpdate = true
       if (error instanceof FullIndexApprovalRequiredError) return
+      const message = error instanceof Error ? error.message : String(error)
+      const isNew = this.embeddingIndexRetry.fail(message, Date.now())
       const state = this.settings.embeddingIndexState
       if (state?.phase === 'rebuilding') {
         try {
           await this.persistEmbeddingIndexState(
-            failEmbeddingIndexRebuild(
-              state,
-              error instanceof Error ? error.message : String(error),
-            ),
+            failEmbeddingIndexRebuild(state, message),
           )
         } catch (persistError) {
           console.error(
@@ -2634,16 +2646,24 @@ export default class VerbexPlugin extends Plugin {
           )
         }
       }
-      console.error('Failed to update vault index from file change:', error)
+      if (isNew) {
+        console.error('Failed to update vault index from file change:', error)
+      }
       const kind = classifyEmbeddingError(error)
       if (shouldHoldEmbeddingIndex(kind)) {
         this.embeddingIndexHold = kind
+        this.embeddingIndexActivity.setFailure(undefined)
         this.embeddingIndexActivity.setHold(kind)
-        if (kind === 'runtime_missing') this.showRuntimeMissingNotice()
+        if (kind === 'runtime_missing' || kind === 'runtime_failed') {
+          this.showRuntimeNotice(error)
+        }
         return
       }
+      this.embeddingIndexActivity.setFailure(message)
       this.scheduleVaultIndexUpdateTimer()
-      new Notice(t('ui.main.verbexCouldNotUpdateTheVaultIndex'))
+      if (isNew) {
+        new Notice(t('ui.main.verbexCouldNotUpdateTheVaultIndex'))
+      }
     }
   }
 
@@ -2666,20 +2686,31 @@ export default class VerbexPlugin extends Plugin {
     this.embeddingIndexHold = waiting ? 'approval' : null
     this.embeddingIndexActivity.setHold(waiting ? 'approval' : undefined)
     if (waiting) return
+    this.embeddingIndexRetry.reset()
+    this.embeddingIndexActivity.setFailure(undefined)
     if (this.pendingVaultIndexUpdate || this.embeddingIndexQueue.hasPending())
       this.scheduleVaultIndexUpdateTimer()
   }
 
-  private showRuntimeMissingNotice() {
-    if (this.runtimeMissingNotified) return
-    this.runtimeMissingNotified = true
+  private showRuntimeNotice(error: unknown) {
+    if (this.runtimeNotified) return
+    this.runtimeNotified = true
+    const failed = error instanceof LocalEmbeddingRuntimeFailedError
     const fragment = createFragment((el) => {
-      el.createEl('p', { text: t('ui.main.embeddingRuntimeMissing') })
-      const download = el.createEl('button', {
-        text: t('ui.main.embeddingGetOfflinePack'),
+      el.createEl('p', {
+        text: failed
+          ? t('ui.main.embeddingRuntimeFailed', { p0: error.reason })
+          : t('ui.main.embeddingRuntimeMissing'),
       })
-      download.onclick = () =>
-        window.open('https://github.com/EverydayMind/obsidian-verbex/releases')
+      if (!failed) {
+        const download = el.createEl('button', {
+          text: t('ui.main.embeddingGetOfflinePack'),
+        })
+        download.onclick = () =>
+          window.open(
+            'https://github.com/EverydayMind/obsidian-verbex/releases',
+          )
+      }
       const switchButton = el.createEl('button', {
         text: t('ui.main.embeddingSwitchToKeyword'),
       })

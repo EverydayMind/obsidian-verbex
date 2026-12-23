@@ -7,7 +7,11 @@ export function embeddingActivityText(
 ): string {
   if (bm25) return t('ui.embeddingActivity.disabled')
   if (!activity) return t('ui.embeddingActivity.none')
-  if (activity.phase === 'waiting') return t('ui.embeddingActivity.waiting')
+  if (activity.phase === 'waiting') {
+    return activity.failure
+      ? t('ui.embeddingActivity.retrying', { p0: activity.failure })
+      : t('ui.embeddingActivity.waiting')
+  }
   if (activity.phase === 'updating') {
     const p = activity.progress
     return t('ui.embeddingActivity.updating', {
@@ -21,6 +25,7 @@ export function embeddingActivityText(
     if (reason === 'approval') return t('ui.indexApproval.waiting')
     const label =
       reason === 'runtime_missing' ||
+      reason === 'runtime_failed' ||
       reason === 'configuration' ||
       reason === 'authentication'
         ? t(`ui.embeddingActivity.${reason}`)

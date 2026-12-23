@@ -32,7 +32,10 @@ import {
   type FullRunPlan,
   MIN_FULL_RUN_FILES,
 } from '../../../core/rag/fullIndexGate'
-import { LocalEmbeddingRuntimeMissingError } from '../../../core/rag/localE5Runtime'
+import {
+  LocalEmbeddingRuntimeFailedError,
+  LocalEmbeddingRuntimeMissingError,
+} from '../../../core/rag/localE5Runtime'
 import { SourceTextReader } from '../../../core/rag/sourceTextReader'
 import { DatabaseSaveException } from '../../../database/exception'
 import {
@@ -202,6 +205,7 @@ export function createIndexAbortContext(
 
 export type EmbeddingErrorKind =
   | 'runtime_missing'
+  | 'runtime_failed'
   | 'configuration'
   | 'authentication'
   | 'connectivity'
@@ -214,6 +218,7 @@ export type EmbeddingErrorUi = 'notice' | 'error_modal'
 export function embeddingErrorUi(kind: EmbeddingErrorKind): EmbeddingErrorUi {
   if (
     kind === 'runtime_missing' ||
+    kind === 'runtime_failed' ||
     kind === 'configuration' ||
     kind === 'authentication' ||
     kind === 'connectivity' ||
@@ -240,7 +245,7 @@ export function showEmbeddingErrorNotice(
   kind: EmbeddingErrorKind,
   error: unknown,
 ): void {
-  if (kind === 'runtime_missing') return
+  if (kind === 'runtime_missing' || kind === 'runtime_failed') return
   new Notice(
     `${embeddingErrorNoticeMessage(kind)}\n${error instanceof Error ? error.message : coerceString(error)}`,
     EMBEDDING_FAILURE_NOTICE_DURATION_MS,
@@ -251,6 +256,7 @@ export function showEmbeddingErrorNotice(
 export function classifyEmbeddingError(error: unknown): EmbeddingErrorKind {
   if (error instanceof LocalEmbeddingRuntimeMissingError)
     return 'runtime_missing'
+  if (error instanceof LocalEmbeddingRuntimeFailedError) return 'runtime_failed'
   if (
     error instanceof LLMAPIKeyNotSetException ||
     error instanceof LLMBaseUrlNotSetException
@@ -323,6 +329,7 @@ export class VectorManager {
   // clearing), so derived caches such as the BM25 index can be invalidated
   // regardless of which code path triggered the mutation
   private indexMutationListeners: ((event: IndexMutationEvent) => void)[] = []
+  private readonly reportedAutomaticErrors = new Set<string>()
 
   private async requestSave() {
     return this.runSaveCallback(this.saveCallback)
@@ -550,7 +557,7 @@ export class VectorManager {
     )
     let completedChunks = 0
     try {
-      return await this.updateVaultIndexInternal(
+      const changed = await this.updateVaultIndexInternal(
         embeddingModel,
         { ...options, signal: abortContext.signal },
         (progress) => {
@@ -563,6 +570,8 @@ export class VectorManager {
         () => abortContext.timedOut,
         onSummary,
       )
+      this.reportedAutomaticErrors.clear()
+      return changed
     } finally {
       if (abortContext.signal.aborted) {
         await this.requestSave()
@@ -978,6 +987,7 @@ export class VectorManager {
             const kind = classifyEmbeddingError(error)
             if (
               kind === 'runtime_missing' ||
+              kind === 'runtime_failed' ||
               kind === 'configuration' ||
               kind === 'authentication' ||
               kind === 'connectivity' ||
@@ -1024,20 +1034,33 @@ export class VectorManager {
       if (!isEmbeddingIndexAbortError(error)) {
         const kind = classifyEmbeddingError(error)
         const ui = embeddingErrorUi(kind)
-        if (ui === 'notice') {
-          showEmbeddingErrorNotice(kind, error)
-        } else {
-          const errorDetails =
-            `Failed to process ${failedChunks.length} file(s):\n\n` +
-            failedChunks
-              .map((chunk) => `File: ${chunk.path}\nError: ${chunk.error}`)
-              .join('\n\n')
+        const message = errorMessage(error)
+        const suppressDuplicate =
+          options.source === 'automatic' &&
+          this.reportedAutomaticErrors.has(message)
+        if (
+          options.source === 'automatic' &&
+          kind !== 'runtime_missing' &&
+          kind !== 'runtime_failed'
+        ) {
+          this.reportedAutomaticErrors.add(message)
+        }
+        if (!suppressDuplicate) {
+          if (ui === 'notice') {
+            showEmbeddingErrorNotice(kind, error)
+          } else {
+            const errorDetails =
+              `Failed to process ${failedChunks.length} file(s):\n\n` +
+              failedChunks
+                .map((chunk) => `File: ${chunk.path}\nError: ${chunk.error}`)
+                .join('\n\n')
 
-          this.reportError(
-            t('ui.main.vectorEmbeddingTitle'),
-            t('ui.main.vectorEmbeddingMessage'),
-            `[Error Log]\n\n${error instanceof Error ? error.message : coerceString(error)}\n\n${errorDetails}`,
-          )
+            this.reportError(
+              t('ui.main.vectorEmbeddingTitle'),
+              t('ui.main.vectorEmbeddingMessage'),
+              `[Error Log]\n\n${error instanceof Error ? error.message : coerceString(error)}\n\n${errorDetails}`,
+            )
+          }
         }
       }
     } finally {

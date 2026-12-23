@@ -2,9 +2,9 @@ import { LOCAL_E5_FP16_MODEL_ID } from '../../constants'
 import {
   ChildProcess,
   existsSync,
-  fork,
   join,
   nodeProcess,
+  startNodeWorker,
 } from '../../platform/node/api'
 import { EmbeddingModelClient } from '../../types/embedding'
 import { forwardRejection } from '../../utils/forwardRejection'
@@ -14,7 +14,11 @@ import {
   embedLocalE5Gpu,
   isLocalE5GpuWorkerAlive,
 } from './localE5Gpu'
-import { localE5CpuFiles, localE5RuntimeMissing } from './localE5Runtime'
+import {
+  localE5CpuFiles,
+  localE5RuntimeFailed,
+  localE5RuntimeMissing,
+} from './localE5Runtime'
 
 // The model reads only the first 512 tokens, and the bundled tokenizer
 // overflows the call stack on inputs with more than about 120,000 tokens.
@@ -64,16 +68,22 @@ function startWorker(): ChildProcess {
     !localE5CpuFiles.every((file) => existsSync(join(runtimeDirectory, file)))
   )
     throw localE5RuntimeMissing()
-  const current = fork(join(directory, 'local-embedding', 'worker.cjs'), [], {
-    execPath: join(directory, 'local-embedding', 'node.exe'),
-    env: { ...nodeProcess().env, NODE_OPTIONS: '', NODE_PATH: '' },
-    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-    windowsHide: true,
-  })
+  let current: ChildProcess
+  try {
+    current = startNodeWorker(
+      join(directory, 'local-embedding', 'node.exe'),
+      join(directory, 'local-embedding', 'worker.cjs'),
+      { ...nodeProcess().env, NODE_OPTIONS: '', NODE_PATH: '' },
+    )
+  } catch (error) {
+    throw localE5RuntimeFailed(error)
+  }
   worker = current
+  let answered = false
   current.on(
     'message',
     (message: { id: number; vectors?: number[][]; error?: string }) => {
+      if (worker === current) answered = true
       const request = pending.get(message.id)
       if (!request) return
       pending.delete(message.id)
@@ -91,9 +101,15 @@ function startWorker(): ChildProcess {
     for (const request of pending.values()) request.reject(error)
     pending.clear()
   }
-  current.on('error', fail)
+  current.on('error', (error) =>
+    fail(answered ? error : localE5RuntimeFailed(error)),
+  )
   current.on('exit', (code) =>
-    fail(new Error(`Local embedding worker exited (${String(code)})`)),
+    fail(
+      answered
+        ? new Error(`Local embedding worker exited (${String(code)})`)
+        : localE5RuntimeFailed(`exit code ${String(code)}`),
+    ),
   )
   return current
 }

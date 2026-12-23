@@ -2,9 +2,12 @@ export const ui8 = {
   embeddingActivity: {
     none: 'Embedding index: no update in this session',
     waiting: 'Embedding index: update pending',
+    retrying:
+      'Embedding index: the update failed and will be tried again later ({p0})',
     updating: 'Embedding index: updating (chunks {p0}/{p1}, {p2} files)',
     hold: 'Embedding index: update on hold ({p0})',
     runtime_missing: 'local runtime missing',
+    runtime_failed: 'the local program did not start',
     configuration: 'needs configuration',
     authentication: 'authentication failed',
     last: 'Last update {p0} · {p1} files',

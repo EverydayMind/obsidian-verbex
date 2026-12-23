@@ -201,6 +201,8 @@ export const ui0 = {
     reviewUnresolvedBrowserOperations: '미해결 브라우저 작업 검토',
     embeddingRuntimeMissing:
       '의미 검색용 로컬 임베딩 런타임이 설치되어 있지 않습니다. 키워드 검색은 그대로 동작합니다.',
+    embeddingRuntimeFailed:
+      '의미 검색용 로컬 프로그램을 시작하지 못했습니다. 키워드 검색은 그대로 동작합니다. Obsidian을 다시 시작해도 되풀이되면 개발자에게 알려 주세요.\n원인: {p0}',
     embeddingGetOfflinePack: '오프라인 팩 받기',
     embeddingSwitchToKeyword: '키워드 검색으로 전환',
     vectorSaveTitle: '오류: 저장 실패',
@@ -282,7 +284,7 @@ export const ui0 = {
     verbexBM25IndexMayBeOutOf:
       'Verbex: BM25 인덱스가 최신 상태가 아닐 수 있습니다. 상태 보기를 확인하세요.',
     verbexCouldNotUpdateTheVaultIndex:
-      'Verbex가 볼트 색인을 갱신하지 못했습니다. 명령 팔레트에서 "수정된 파일 인덱스 갱신"을 실행하세요.',
+      'Verbex가 볼트 색인을 갱신하지 못했습니다. 간격을 늘려 가며 다시 시도합니다. 바로 해 보려면 명령 팔레트에서 "수정된 파일 인덱스 갱신"을 실행하세요.',
   },
   ChangeApprovalNotes: {
     create: '새로 만듦',

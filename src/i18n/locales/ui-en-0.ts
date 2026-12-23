@@ -200,6 +200,8 @@ export const ui0 = {
     reviewUnresolvedBrowserOperations: 'Review unresolved browser operations',
     embeddingRuntimeMissing:
       'The local embedding runtime for semantic search is not installed. Keyword search still works.',
+    embeddingRuntimeFailed:
+      'The local program for semantic search could not be started. Keyword search still works. If this comes back after restarting Obsidian, please tell the developer.\nCause: {p0}',
     embeddingGetOfflinePack: 'Get the offline pack',
     embeddingSwitchToKeyword: 'Switch to keyword search',
     vectorSaveTitle: 'Error: save failed',
@@ -283,7 +285,7 @@ export const ui0 = {
     verbexBM25IndexMayBeOutOf:
       'Verbex: BM25 index may be out of date. Check the status view.',
     verbexCouldNotUpdateTheVaultIndex:
-      'Verbex could not update the vault index. Use "Verbex: Update modified file index" from the command palette.',
+      'Verbex could not update the vault index. It will try again at growing intervals. To try now, use "Verbex: Update modified file index" from the command palette.',
   },
   ChangeApprovalNotes: {
     create: 'Create',

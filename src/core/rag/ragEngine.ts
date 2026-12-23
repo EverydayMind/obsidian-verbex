@@ -299,7 +299,9 @@ export class RAGEngine {
     settings: VerbexSettings,
     vectorManager: VectorManager,
     lexicalIndex?: LexicalIndexRepository,
-    private readonly onEmbeddingRuntimeMissing: () => void = () => {},
+    private readonly onEmbeddingRuntimeUnavailable: (
+      error: unknown,
+    ) => void = () => {},
     private readonly onIndexActivity: (event: {
       type: 'start' | 'progress' | 'finish' | 'refused'
       source: 'automatic' | 'manual'
@@ -681,6 +683,10 @@ export class RAGEngine {
       if (this.indexAbortController === controller) {
         this.indexAbortController = null
       }
+    }
+    if (summary.totalFiles > summary.failedFiles) {
+      this.semanticFailureUntil = 0
+      this.lastSemanticFailureNoticeAt = 0
     }
     if (this.vaultIndexDirtyVersion === dirtyVersionAtStart) {
       this.vaultIndexDirty = false
@@ -2267,9 +2273,10 @@ export class RAGEngine {
     const kind = classifyEmbeddingError(error)
     if (embeddingErrorUi(kind) !== 'notice') return false
 
-    if (kind === 'runtime_missing') {
+    if (kind === 'runtime_missing' || kind === 'runtime_failed') {
+      const alreadyUnavailable = this.semanticFailureUntil === Infinity
       this.semanticFailureUntil = Infinity
-      this.onEmbeddingRuntimeMissing()
+      if (!alreadyUnavailable) this.onEmbeddingRuntimeUnavailable(error)
       return true
     }
 
