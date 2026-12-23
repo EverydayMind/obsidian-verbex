@@ -9,6 +9,7 @@ import { ui15 } from './ui-en-15'
 import { ui16 } from './ui-en-16'
 import { ui17 } from './ui-en-17'
 import { ui18 } from './ui-en-18'
+import { ui19 } from './ui-en-19'
 import { ui2 } from './ui-en-2'
 import { ui3 } from './ui-en-3'
 import { ui4 } from './ui-en-4'
@@ -260,6 +261,7 @@ export const en = {
     ...ui16,
     ...ui17,
     ...ui18,
+    ...ui19,
   },
   linkSuggestions: {
     commandName: 'Suggest note link for typed text',
@@ -1307,7 +1309,7 @@ export const en = {
     index: {
       rebuilding: 'Verbex: Rebuilding vault index…',
       updating: 'Verbex: Updating vault index…',
-      progress: 'Verbex: Indexing chunks {completed} / {total}',
+      progress: 'Verbex: Indexing the vault {percent}% ({completed} / {total})',
       rateLimited: '(waiting for the rate limit to reset)',
       rebuilt: 'Verbex: Vault index rebuilt',
       updated: 'Verbex: Vault index updated',

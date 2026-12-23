@@ -5,6 +5,7 @@ import type { NativeProviderHost } from '../../provider/interop/NativeProviderHo
 import type { SessionGrant } from '../../provider/interop/sessionGrants'
 
 import { revokeSessionGrant } from './revokeSessionGrant'
+import { useExporterConnected } from './useExporterConnected'
 
 export default function SessionGrants({
   host,
@@ -17,6 +18,7 @@ export default function SessionGrants({
   const [notice, setNotice] = useState('')
   const capture = host.options?.outputAnchorCapture
   const [captureEnabled, setCaptureEnabled] = useState(false)
+  const providerConnected = useExporterConnected(host)
   useEffect(() => {
     const update = () =>
       setGrants(
@@ -33,10 +35,9 @@ export default function SessionGrants({
     update()
     return capture?.subscribe(update)
   }, [capture, conversationId])
-  if (!grants.length && !notice && !capture) return null
   return (
     <>
-      {capture && conversationId && (
+      {capture && conversationId && (providerConnected || captureEnabled) && (
         <div className="verbex-session-grants">
           <button
             type="button"

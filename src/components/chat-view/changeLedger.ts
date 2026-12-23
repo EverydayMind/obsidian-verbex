@@ -5,6 +5,7 @@ import { inlineCode } from '../../utils/inlineCode'
 export function changeLedger(
   mutations: AgentLoopResult['mutations'],
   priorApplied: boolean,
+  notes: readonly string[] = [],
 ): { content: string; applied: number } | undefined {
   if (!mutations.length)
     return priorApplied
@@ -64,7 +65,7 @@ export function changeLedger(
         p0: mutations.length,
         p1: summary,
       }),
-      ...(scopeSummary
+      ...(scopes.provider_session || scopes.browser
         ? [
             t('ui.changeLedger.appliedScopes', {
               p0: counts.applied + counts.partial,
@@ -79,6 +80,7 @@ export function changeLedger(
         ? [t('ui.changeLedger.sessionNotSaved')]
         : []),
       ...lines,
+      ...notes,
     ].join('\n'),
     applied: counts.applied + counts.partial,
   }

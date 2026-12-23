@@ -19,19 +19,35 @@ import { PromptVariables, StepOutput } from './PromptTemplateEngine'
 /** Human-readable label for each retrieval source, so the model can judge how
  *  much to trust an item (an explicit attachment vs. a one-shared-tag relative). */
 
-function formatItem(item: VerbexContextTraceItem): string {
+export function formatContextItem(item: VerbexContextTraceItem): string {
   const heading = item.heading ? ` › ${item.heading}` : ''
-  const snippet = item.snippet.trim()
+  const snippet = (item.expandedSnippet ?? item.snippet).trim()
   const notice = item.formatSource ? `\n  ${FORMAT_SOURCE_NOTICE()}` : ''
-  if (isDocumentPath(item.path))
-    return `- [${item.path}${heading}] (document_extract; KORDOC extraction; original formatting, footnotes and image text may be omitted${item.documentOcrCandidatePages?.length ? '; OCR candidate pages with missing or unreliable text: ' + item.documentOcrCandidatePages.join(', ') : ''})${notice}\n${indent(snippet)}`
+  const documentNotice = isDocumentPath(item.path)
+    ? L({
+        ko: '; 문서에서 뽑은 글(서식·각주·그림 속 글자는 빠질 수 있음)',
+        en: '; text extracted from a document (formatting, footnotes and text in images may be missing)',
+      }) +
+      (item.documentOcrCandidatePages?.length
+        ? L({
+            ko: `; 텍스트가 없거나 불확실한 OCR 후보 페이지: ${item.documentOcrCandidatePages.join(', ')}`,
+            en: `; OCR candidate pages with missing or unreliable text: ${item.documentOcrCandidatePages.join(', ')}`,
+          })
+        : '')
+    : ''
   const location = item.sourceCitation
     ? L({
         ko: `\n  출처 링크: ${citationLink(item.sourceCitation)}`,
         en: `\n  Source link: ${citationLink(item.sourceCitation)}`,
       })
     : ''
-  return `- [${item.path}${heading}] (${provenance(item)})${location}${notice}\n${indent(snippet)}`
+  const properties = item.properties?.length
+    ? L({
+        ko: `\n  속성: ${item.properties.map(([key, value]) => `${key}: ${value}`).join(' · ')}`,
+        en: `\n  Properties: ${item.properties.map(([key, value]) => `${key}: ${value}`).join(' · ')}`,
+      })
+    : ''
+  return `- [${item.path}${heading}] (${provenance(item)}${documentNotice})${location}${properties}${notice}\n${indent(snippet)}`
 }
 
 /**
@@ -59,7 +75,7 @@ function group(
 ): string {
   return items
     .filter((item) => item.included_in_context && sources.includes(item.source))
-    .map(formatItem)
+    .map(formatContextItem)
     .join('\n\n')
 }
 

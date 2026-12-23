@@ -19,7 +19,19 @@ import {
 } from '../../../core/rag/documentSources/indexableSources'
 import { extractorKey } from '../../../core/rag/documentSources/projection'
 import { documentEmbeddingChunks } from '../../../core/rag/documentSources/sourceEmbedding'
+import { tableEmbeddingChunks } from '../../../core/rag/documentSources/textFileParts'
+import {
+  isTablePath,
+  isTextFilePath,
+  mayEmbedTextFiles,
+} from '../../../core/rag/documentSources/textFiles'
+import { embeddingDestination } from '../../../core/rag/embeddingDestination'
 import type { EmbeddingIndexMutation } from '../../../core/rag/embeddingIndexQueue'
+import {
+  FullIndexApprovalRequiredError,
+  type FullRunPlan,
+  MIN_FULL_RUN_FILES,
+} from '../../../core/rag/fullIndexGate'
 import { LocalEmbeddingRuntimeMissingError } from '../../../core/rag/localE5Runtime'
 import { SourceTextReader } from '../../../core/rag/sourceTextReader'
 import { DatabaseSaveException } from '../../../database/exception'
@@ -60,6 +72,26 @@ export type IndexMutationEvent =
       paths: readonly string[]
     }
 
+type IndexRunLimits = {
+  excludePatterns: string[]
+  includePatterns: string[]
+  source?: 'automatic' | 'manual'
+  /** Asked before a run of the engine's own that covers most of the vault. */
+  mayRunFullIndex?: (plan: FullRunPlan) => boolean
+}
+
+/** `embedText` is sent to the model in place of the stored rows of a table. */
+type SourceChunk = {
+  pageContent: string
+  embedText?: string
+  metadata: VectorMetaData
+}
+type PendingChunk = Omit<
+  InsertEmbedding,
+  'model' | 'dimension' | 'embedding'
+> & { metadata: VectorMetaData; embedText?: string }
+
+const INSERT_ROWS = 100
 const FILE_READ_CONCURRENCY = 8
 const COOPERATIVE_YIELD_EVERY = 8
 
@@ -489,12 +521,10 @@ export class VectorManager {
    */
   async updateVaultIndex(
     embeddingModel: EmbeddingModelClient,
-    options: {
+    options: IndexRunLimits & {
       chunkSize: number
       chunkOverlap?: number
       chunkStrategy?: 'markdown_structure' | 'token_window'
-      excludePatterns: string[]
-      includePatterns: string[]
       reindexAll?: boolean
       excludeOpenFiles?: boolean
       /** Apply only the coalesced vault mutations when supplied. */
@@ -543,12 +573,10 @@ export class VectorManager {
 
   private async updateVaultIndexInternal(
     embeddingModel: EmbeddingModelClient,
-    options: {
+    options: IndexRunLimits & {
       chunkSize: number
       chunkOverlap?: number
       chunkStrategy?: 'markdown_structure' | 'token_window'
-      excludePatterns: string[]
-      includePatterns: string[]
       reindexAll?: boolean
       excludeOpenFiles?: boolean
       /** Apply only the coalesced vault mutations when supplied. */
@@ -600,6 +628,7 @@ export class VectorManager {
       })
       throwIfIndexAborted(options.signal, isTimedOut())
       filesToIndex = dirtyPlan.filesToIndex
+      await this.requireApproval(embeddingModel, filesToIndex, options)
       deletedPaths = [...dirtyPlan.pathsToDelete]
       deletedStaleVectors = deletedPaths.length > 0
       await this.repository.deleteVectorsForMultipleFiles(
@@ -627,6 +656,7 @@ export class VectorManager {
         isTimedOut,
       })
       throwIfIndexAborted(options.signal, isTimedOut())
+      await this.requireApproval(embeddingModel, filesToIndex, options)
       const pathsToReplace = filesToIndex.map((file) => file.path)
       await this.repository.deleteVectorsForMultipleFiles(
         pathsToReplace,
@@ -688,30 +718,42 @@ export class VectorManager {
               return []
             }
 
-            const fileDocuments = source?.document
-              ? documentEmbeddingChunks(source)
-              : await chunkMarkdownForEmbedding(sanitizedContent, {
-                  chunkSize: options.chunkSize,
-                  chunkOverlap: options.chunkOverlap ?? 0,
-                  chunkStrategy: options.chunkStrategy ?? 'token_window',
-                })
-            return fileDocuments.map(
-              (chunk): Omit<InsertEmbedding, 'model' | 'dimension'> => {
-                const termStats = computeTermFreq(chunk.pageContent)
-                return {
-                  path: file.path,
-                  mtime: file.stat.mtime,
-                  content: chunk.pageContent,
-                  metadata: {
-                    ...chunk.metadata,
-                    startLine: chunk.metadata.startLine,
-                    endLine: chunk.metadata.endLine,
-                    termFreq: termStats.termFreq,
-                    termLength: termStats.length,
-                  },
-                }
-              },
+            const settings = documentQueue(this.app).settings
+            if (
+              source?.kind === 'text' &&
+              !mayEmbedTextFiles(settings, embeddingModel.id)
             )
+              return []
+
+            const fileDocuments: SourceChunk[] = source?.document
+              ? documentEmbeddingChunks(source)
+              : isTablePath(file.path)
+                ? tableEmbeddingChunks(
+                    file.path,
+                    sanitizedContent,
+                    options.chunkSize,
+                  )
+                : await chunkMarkdownForEmbedding(sanitizedContent, {
+                    chunkSize: options.chunkSize,
+                    chunkOverlap: options.chunkOverlap ?? 0,
+                    chunkStrategy: options.chunkStrategy ?? 'token_window',
+                  })
+            return fileDocuments.map((chunk): PendingChunk => {
+              const termStats = computeTermFreq(chunk.pageContent)
+              return {
+                ...(chunk.embedText ? { embedText: chunk.embedText } : {}),
+                path: file.path,
+                mtime: file.stat.mtime,
+                content: chunk.pageContent,
+                metadata: {
+                  ...chunk.metadata,
+                  startLine: chunk.metadata.startLine,
+                  endLine: chunk.metadata.endLine,
+                  termFreq: termStats.termFreq,
+                  termLength: termStats.length,
+                },
+              }
+            })
           } catch (error) {
             if (options.signal?.aborted) {
               throw new EmbeddingIndexAbortError(
@@ -779,7 +821,7 @@ export class VectorManager {
     })
 
     let completedChunks = 0
-    const batchChunks = chunkArray(contentChunks, 100)
+    const batchChunks = batchesOfWholeFiles(contentChunks, INSERT_ROWS)
     const failedChunks: {
       path: string
       metadata: VectorMetaData
@@ -790,6 +832,11 @@ export class VectorManager {
 
     // Batch chunks per embedding API call to reduce request overhead.
     const EMBEDDING_BATCH_SIZE = 32
+    const destinationOf = () =>
+      embeddingDestination(documentQueue(this.app).settings, embeddingModel.id)
+        .key
+    // The client keeps this address even when the settings change meanwhile.
+    const destination = destinationOf()
 
     try {
       for (const batchChunk of batchChunks) {
@@ -827,6 +874,17 @@ export class VectorManager {
                 async () => {
                   throwIfIndexAborted(options.signal, isTimedOut())
                   for (const chunk of subBatch) {
+                    if (
+                      isTextFilePath(chunk.path) &&
+                      (destinationOf() !== destination ||
+                        !mayEmbedTextFiles(
+                          documentQueue(this.app).settings,
+                          embeddingModel.id,
+                        ))
+                    )
+                      throw new EmbeddingIndexAbortError(
+                        'Text file embedding consent changed',
+                      )
                     if (chunk.metadata.sourceKind !== 'document') continue
                     const file = this.app.vault.getFileByPath(chunk.path)
                     const settings = documentQueue(this.app).settings
@@ -843,7 +901,7 @@ export class VectorManager {
                   }
                   return abortable(
                     embeddingModel.getEmbeddings(
-                      subBatch.map((chunk) => chunk.content),
+                      subBatch.map((chunk) => chunk.embedText ?? chunk.content),
                       { signal: options.signal },
                     ),
                     options.signal,
@@ -945,14 +1003,16 @@ export class VectorManager {
           )
         }
         throwIfIndexAborted(options.signal, isTimedOut())
-        if (this.startupDiagnostics) {
-          await this.startupDiagnostics.measure(
-            'embedding:index:insert',
-            () => this.repository.insertVectors(embeddingChunks),
-            { vectorCount: embeddingChunks.length },
-          )
-        } else {
-          await this.repository.insertVectors(embeddingChunks)
+        for (const rows of chunkArray(embeddingChunks, INSERT_ROWS)) {
+          if (this.startupDiagnostics) {
+            await this.startupDiagnostics.measure(
+              'embedding:index:insert',
+              () => this.repository.insertVectors(rows),
+              { vectorCount: rows.length },
+            )
+          } else {
+            await this.repository.insertVectors(rows)
+          }
         }
         for (const chunk of embeddingChunks) {
           insertedPaths.add(chunk.path)
@@ -1016,6 +1076,40 @@ export class VectorManager {
       )
     }
     return true
+  }
+
+  /**
+   * Stops a run that amounts to indexing the whole vault unless the user has
+   * allowed it. Text files are not counted: adding them has its own question.
+   */
+  private async requireApproval(
+    embeddingModel: EmbeddingModelClient,
+    filesToIndex: readonly TFile[],
+    options: IndexRunLimits,
+  ): Promise<void> {
+    const notes = filesToIndex.filter((file) => !isTextFilePath(file.path))
+    if (!options.mayRunFullIndex || notes.length < MIN_FULL_RUN_FILES) return
+    const settings = documentQueue(this.app).settings
+    const total = listIndexableSources(this.app, settings, true).filter(
+      (file) =>
+        !isTextFilePath(file.path) &&
+        this.shouldIndexFileForOptions(
+          file,
+          options.excludePatterns,
+          options.includePatterns,
+        ),
+    ).length
+    const indexed = await this.repository.getIndexedFilePaths(embeddingModel)
+    const allowed = options.mayRunFullIndex({
+      target: embeddingDestination(settings, embeddingModel.id).key,
+      modelId: embeddingModel.id,
+      files: notes.length,
+      bytes: notes.reduce((sum, file) => sum + (file.stat.size ?? 0), 0),
+      total,
+      empty: indexed.length === 0,
+      source: options.source ?? 'automatic',
+    })
+    if (!allowed) throw new FullIndexApprovalRequiredError()
   }
 
   async clearAllVectors(embeddingModel: EmbeddingModelClient) {
@@ -1243,6 +1337,27 @@ export class VectorManager {
   async getEmbeddingStats(): Promise<EmbeddingDbStats[]> {
     return await this.repository.getEmbeddingStats()
   }
+}
+
+/**
+ * A run that is cut off must not leave a file half stored: its modified time
+ * would match and the rest would never be added.
+ */
+function batchesOfWholeFiles<T extends { path: string }>(
+  chunks: T[],
+  size: number,
+): T[][] {
+  const batches: T[][] = []
+  let batch: T[] = []
+  for (const chunk of chunks) {
+    if (batch.length >= size && batch.at(-1)?.path !== chunk.path) {
+      batches.push(batch)
+      batch = []
+    }
+    batch.push(chunk)
+  }
+  if (batch.length) batches.push(batch)
+  return batches
 }
 
 async function mapWithConcurrency<T, R>(

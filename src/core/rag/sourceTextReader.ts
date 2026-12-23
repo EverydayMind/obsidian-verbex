@@ -15,10 +15,11 @@ import {
   isGeneratedSidecar,
   shouldIndexSource,
 } from './documentSources/indexableSources'
+import { isTextFilePath, readTextSource } from './documentSources/textFiles'
 import { DocumentProjection } from './documentSources/types'
 
 export type SourceText = {
-  kind: 'markdown' | 'document'
+  kind: 'markdown' | 'document' | 'text'
   text: string
   revision: string
   document?: DocumentProjection
@@ -40,6 +41,7 @@ export class SourceTextReader {
         revision: createHash('sha256').update(text).digest('hex'),
       }
     }
+    if (isTextFilePath(path)) return readTextSource(this.app, file)
     const status = await this.inspectDocument(path)
     if (status.state !== 'ready') return null
     const p = status.projection

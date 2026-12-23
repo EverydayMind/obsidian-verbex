@@ -10,6 +10,7 @@ import { ui15 } from './ui-ko-15'
 import { ui16 } from './ui-ko-16'
 import { ui17 } from './ui-ko-17'
 import { ui18 } from './ui-ko-18'
+import { ui19 } from './ui-ko-19'
 import { ui2 } from './ui-ko-2'
 import { ui3 } from './ui-ko-3'
 import { ui4 } from './ui-ko-4'
@@ -254,6 +255,7 @@ export const ko = {
     ...ui16,
     ...ui17,
     ...ui18,
+    ...ui19,
   },
   linkSuggestions: {
     commandName: '입력 중인 글과 비슷한 노트 링크 제안',
@@ -379,8 +381,8 @@ export const ko = {
         desc: '사용자의 추가 승인 단계를 거치지 않고 에이전트가 백그라운드에서 연속적으로 실행할 수 있는 도구 호출 건수 상한선입니다. 값을 높이면 여러 단계가 필요한 작업을 한 번에 끝내지만, 예기치 못한 호출 루프로 인해 토큰 API 비용이 증가할 수 있습니다.',
       },
       nextButtonMessage: {
-        name: 'NEXT 버튼 메시지',
-        desc: "채팅 화면의 'NEXT' 진행 버튼을 클릭했을 때 사용자가 직접 타이핑하지 않고 자동으로 전송되는 문구입니다. (예: '진행하세요', 'go ahead')",
+        name: "'계속' 버튼 메시지",
+        desc: "채팅 화면의 '계속' 버튼을 클릭했을 때 사용자가 직접 타이핑하지 않고 자동으로 전송되는 문구입니다. (예: '진행하세요', 'go ahead')",
       },
     },
     agent: {
@@ -1299,7 +1301,7 @@ export const ko = {
     index: {
       rebuilding: 'Verbex: 볼트 색인을 다시 만드는 중…',
       updating: 'Verbex: 볼트 색인을 갱신하는 중…',
-      progress: 'Verbex: 청크 색인 중 {completed} / {total}',
+      progress: 'Verbex: 볼트 색인 중 {percent}% ({completed} / {total})',
       rateLimited: '(요청 한도가 풀리기를 기다리는 중)',
       rebuilt: 'Verbex: 볼트 색인을 다시 만들었습니다',
       updated: 'Verbex: 볼트 색인을 갱신했습니다',

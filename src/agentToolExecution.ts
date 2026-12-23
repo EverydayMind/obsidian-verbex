@@ -15,7 +15,10 @@ import {
   vaultMutated,
 } from './core/llm/toolOutcome'
 import { refuseFrontmatterDrop } from './core/tools/frontmatterDropRefusal'
-import { localReadLimit } from './core/tools/readFilesBudget'
+import {
+  type LocalCallFacts,
+  localReadLimit,
+} from './core/tools/localCallFacts'
 import { nonChangeResultOutcome } from './core/tools/readOutcome'
 import {
   CANONICAL_TOOL_MAP,
@@ -78,6 +81,10 @@ export function createAgentToolExecution(ctx: Context): Required<
     )
     return outcome
   }
+  const localFacts = (call: ToolCallRequest): LocalCallFacts => ({
+    ...localReadLimit(ctx.readFilesLimit?.(call)),
+    exposedToolNames: [...(ctx.definedNames ?? ctx.callableToolNames)],
+  })
   const execute = async (call: ToolCallRequest, openOutput?: boolean) => {
     assertWorkActive(input.signal)
     if (call.name === REQUEST_TOOLS)
@@ -102,7 +109,7 @@ export function createAgentToolExecution(ctx: Context): Required<
             ctx.providerSnapshot,
             input.companionScope,
             rejectionNotes,
-            ctx.readFilesLimit?.(call),
+            localFacts(call),
           ),
         ),
       ctx.isPrivateTool(call.name),
@@ -207,7 +214,7 @@ export function createAgentToolExecution(ctx: Context): Required<
                       turnId: call.id,
                       snapshot: providerSnapshot,
                       scope: input.companionScope,
-                      ...localReadLimit(ctx.readFilesLimit?.(call)),
+                      ...localFacts(call),
                     },
                   )
               : {

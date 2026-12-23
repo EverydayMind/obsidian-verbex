@@ -18,6 +18,7 @@ export function embeddingActivityText(
   }
   if (activity.phase === 'hold') {
     const reason = activity.holdReason
+    if (reason === 'approval') return t('ui.indexApproval.waiting')
     const label =
       reason === 'runtime_missing' ||
       reason === 'configuration' ||

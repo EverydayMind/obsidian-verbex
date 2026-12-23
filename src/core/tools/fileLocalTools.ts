@@ -14,12 +14,14 @@ import { cachedLinkTargets } from '../../utils/vault-relations'
 import { formatProblems } from '../argumentProblems'
 import { executeRenderBaseTool } from '../obsidian-core/renderBaseTool'
 import { isDocumentPath } from '../rag/documentSources/indexableSources'
+import { readVaultText } from '../rag/documentSources/textFiles'
 import { SourceTextReader } from '../rag/sourceTextReader'
 import { linkUpdateNotes, linkerEntries } from '../tidy/tidyLocalTools'
 import { backlinkers, folderOf } from '../tidy/tidyVault'
 import { appendFileMentions } from '../vault-facts/fileMentions'
 
 import { appendFileContent, toCrlf } from './appendFileContent'
+import { batchReadWriteHint } from './batchReadWriteHint'
 import { readFiles } from './documentFileReads'
 import { boundActiveContent, boundFrontmatter } from './fileActiveBounds'
 import { executeFileCompositionTool } from './fileComposition'
@@ -646,7 +648,12 @@ export async function executeFileTool(
         typeof args.max_tokens === 'number' && args.max_tokens > 0
           ? args.max_tokens
           : null
-      const budget = maxTokensArg ?? ctx.getContextBudget()
+      const writeHint = batchReadWriteHint(ctx.exposedToolNames)
+      const budget = Math.max(
+        0,
+        (maxTokensArg ?? ctx.getContextBudget()) -
+          (writeHint ? estimateTokens(`\n\n${writeHint}`) : 0),
+      )
 
       const exact = listedFiles(ctx, folderQuery)
       const folderEntry = ctx.app.vault.getAbstractFileByPath(folderPath)
@@ -736,7 +743,7 @@ export async function executeFileTool(
           )
           continue
         }
-        const content = await ctx.app.vault.cachedRead(file)
+        const content = await readVaultText(ctx.app, file)
         const section = `===== ${file.path} =====\n${content}`
         const tokens = estimateTokens(section)
         if (included.length === 0 && tokens > budget) {
@@ -792,7 +799,7 @@ export async function executeFileTool(
           omittedPaths: omitted.slice(0, 50),
           ...(nextOffset !== undefined ? { nextOffset } : {}),
         },
-        text: `${header}\n\n${sections.join('\n\n')}${nextOffset !== undefined ? `\nnextOffset=${nextOffset}` : ''}`,
+        text: `${header}\n\n${sections.join('\n\n')}${nextOffset !== undefined ? `\nnextOffset=${nextOffset}` : ''}${included.length && writeHint ? `\n\n${writeHint}` : ''}`,
       }
     }
 

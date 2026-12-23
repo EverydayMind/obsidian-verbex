@@ -103,7 +103,7 @@ export const ui3 = {
     workflow: 'Workflow: {p0}',
     noActiveContext: '활성 Skill/Workflow 없음',
     continueResponse: '응답 계속하기',
-    next: 'NEXT',
+    next: '계속',
     stopGeneration: '생성 중단',
     currentConversation: '현재 대화',
     verbexInitializationFailed: 'Verbex 초기화 실패: ',

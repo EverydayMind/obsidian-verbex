@@ -7,6 +7,8 @@ export const ui6 = {
       unspecified: 'scope unspecified',
     },
     appliedScopes: 'Applied calls {p0} ({p1})',
+    folderLinkGaps:
+      '- Links {p2} of the {p1} notes in {p0}. Not linked ({p3}): {p4}',
     recoveryRecordMissing:
       'Applied calls without a recovery record: {p0} — excluded from automatic rollback.',
     sessionNotSaved: 'Working-copy edits are not file saves.',

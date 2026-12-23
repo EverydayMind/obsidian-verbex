@@ -4,6 +4,7 @@ import { truncateTextToTokens } from '../batch/contextPacker'
 import { isDocumentPath } from '../rag/documentSources/indexableSources'
 import { SourceTextReader } from '../rag/sourceTextReader'
 
+import { batchReadWriteHint } from './batchReadWriteHint'
 import * as documentReadText from './documentReadText'
 import {
   ToolArgs,
@@ -38,6 +39,11 @@ export async function readFiles(
     args.max_tokens,
     ctx.getContextBudget(),
     ctx.readFilesTokenLimit,
+  )
+  const writeHint = batchReadWriteHint(ctx.exposedToolNames)
+  const bodyBudget = Math.max(
+    0,
+    maxTokens - (writeHint ? estimateTokens(`\n\n${writeHint}`) : 0),
   )
   const sections: string[] = []
   const missing: string[] = []
@@ -74,7 +80,7 @@ export async function readFiles(
       continue
     }
     const header = `<!-- verbex-read-file:${path} -->\n## File: ${path}${document?.state === 'ready' ? ` (disk_projection, version=${document.version})` : ''}\n\n${document?.state === 'ready' && document.projection.truncated ? documentReadText.partialProjection() : ''}`
-    const remaining = maxTokens - usedTokens
+    const remaining = bodyBudget - usedTokens
     if (remaining < 200) {
       omitted.push(path)
       continue
@@ -185,6 +191,7 @@ export async function readFiles(
       ),
       ...recovery,
       ...sections,
+      ...(sections.length ? [writeHint] : []),
     ]
       .filter(Boolean)
       .join('\n\n'),

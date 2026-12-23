@@ -19,6 +19,7 @@ import { fallbackNotes } from './noteQueryFrontmatterFallback'
 import { numericText } from './noteQueryNumericText'
 import { rowValue } from './noteQueryRowValue'
 import { sortFact } from './noteQuerySortFact'
+import { tellingFields } from './noteQueryTellingFields'
 import * as modelText from './noteQueryToolsText'
 import { taskResult } from './taskQueryResult'
 
@@ -163,9 +164,10 @@ export async function executeNoteQuery(
         q.sort_by,
         q.order,
       )
+    const fields = [...displayFields(q), ...tellingFields(result.notes, q)]
     let returned = 0
     for (const n of result.notes.slice(q.offset, q.offset + q.limit)) {
-      const line = `\n${n.path}${displayFields(q)
+      const line = `\n${n.path}${fields
         .map((f) => `\t${f}=${rowValue(n, f)}`)
         .join('')}`
       if (returned && text.length + line.length > 11700) break

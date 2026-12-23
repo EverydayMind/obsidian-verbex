@@ -4,6 +4,7 @@ import { App, CachedMetadata, TFile, normalizePath } from 'obsidian'
 import { isAiPrivatePath } from '../../../security/aiPrivatePaths'
 import { VerbexSettings } from '../../../settings/schema/setting.types'
 
+import { isIndexableTextFile, isTextFilePath } from './textFiles'
 import { DEFAULT_DOCUMENT_SETTINGS } from './types'
 
 export function documentSettings(settings?: VerbexSettings) {
@@ -76,7 +77,9 @@ export function shouldIndexSource(
     return false
   const docs = documentSettings(settings)
   const binary = isDocumentPath(path)
-  if (
+  if (isTextFilePath(path)) {
+    if (!isIndexableTextFile(file, settings, embed)) return false
+  } else if (
     file.extension !== 'md' &&
     !(
       binary &&
@@ -111,9 +114,11 @@ export function listIndexableSources(
   settings?: VerbexSettings,
   embed = false,
 ): TFile[] {
-  const files = documentSettings(settings).enabled
-    ? app.vault.getFiles()
-    : app.vault.getMarkdownFiles()
+  const files =
+    documentSettings(settings).enabled ||
+    settings?.verbex.search.textFiles?.enabled
+      ? app.vault.getFiles()
+      : app.vault.getMarkdownFiles()
   return files.filter((file) => shouldIndexSource(file, settings, embed, app))
 }
 

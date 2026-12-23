@@ -211,6 +211,11 @@ export function StatusViewRoot({ controller, plugin }: StatusViewRootProps) {
             controller.getSettings().verbex.search.mode === 'bm25',
           )}
         </div>
+        {snapshot.embeddingActivity?.holdReason === 'approval' && (
+          <button onClick={() => void plugin.indexApproval.review()}>
+            {t('ui.indexApproval.review')}
+          </button>
+        )}
         {snapshot.lexicalIndex ? (
           <div className="verbex-settings-desc">
             BM25: {snapshot.lexicalIndex.indexPath} ·{' '}

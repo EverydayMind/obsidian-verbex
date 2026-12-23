@@ -27,6 +27,7 @@ export function readOnlyAgentPorts(
     maxContextTokens,
     omitCurrentNoteBody,
     formatSources,
+    expandExcerpts,
   ) =>
     builder.build({
       query,
@@ -35,6 +36,7 @@ export function readOnlyAgentPorts(
       maxContextTokens,
       omitCurrentNoteBody,
       formatSources,
+      expandExcerpts,
     })
   const prompt = new SystemPromptBuilder(host.getApp(), settings)
   prompt.setPendingPluginApprovalsSource(

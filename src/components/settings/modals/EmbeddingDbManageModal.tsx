@@ -116,51 +116,34 @@ function EmbeddingDbManageModalComponent({
   })
 
   const handleRebuildIndex = async (modelId: string) => {
-    new ConfirmModal(app, {
-      title: t('settings.rag.rebuildIndexModal.title', { model: modelId }),
-      message: t('settings.rag.rebuildIndexModal.message', { model: modelId }),
-      ctaText: t('settings.rag.rebuildIndexModal.cta'),
-      onConfirm: () => {
-        void (async () => {
-          try {
-            setIndexProgressMap((prev) => {
-              const next = new Map(prev)
-              next.set(modelId, {
-                completedChunks: 0,
-                totalChunks: 0,
-                totalFiles: 0,
-              })
-              return next
-            })
-            await plugin.rebuildEmbeddingIndex(modelId, (progress) => {
-              setIndexProgressMap((prev) => {
-                const newMap = new Map(prev)
-                newMap.set(modelId, progress)
-                return newMap
-              })
-            })
-          } catch (error) {
-            console.error(error)
-            if (
-              !isEmbeddingIndexAbortError(error) ||
-              (error instanceof Error && /timed?\s*out/i.test(error.message))
-            ) {
-              new Notice(
-                `${t('settings.embeddingModels.errors.rebuildFailed')}\n${error instanceof Error ? error.message : String(error)}`,
-                15000,
-              )
-            }
-          } finally {
-            setIndexProgressMap((prev) => {
-              const newMap = new Map(prev)
-              newMap.delete(modelId)
-              return newMap
-            })
-            await refetch()
-          }
-        })()
-      },
-    }).open()
+    const setProgress = (progress: IndexProgress) =>
+      setIndexProgressMap((prev) => new Map(prev).set(modelId, progress))
+    try {
+      const started = await plugin.indexApproval.rebuildModel(
+        modelId,
+        () =>
+          setProgress({ completedChunks: 0, totalChunks: 0, totalFiles: 0 }),
+        setProgress,
+      )
+      if (!started) return
+    } catch (error) {
+      console.error(error)
+      if (
+        !isEmbeddingIndexAbortError(error) ||
+        (error instanceof Error && /timed?\s*out/i.test(error.message))
+      ) {
+        new Notice(
+          `${t('settings.embeddingModels.errors.rebuildFailed')}\n${error instanceof Error ? error.message : String(error)}`,
+          15000,
+        )
+      }
+    }
+    setIndexProgressMap((prev) => {
+      const next = new Map(prev)
+      next.delete(modelId)
+      return next
+    })
+    await refetch()
   }
 
   const handleRemoveIndex = async (modelId: string) => {
@@ -245,9 +228,9 @@ function EmbeddingDbManageModalComponent({
                     aria-label={t(
                       'settings.embeddingModels.actionsAria.cancelRebuild',
                     )}
-                    onClick={() => void plugin.cancelEmbeddingIndexRebuild()}
+                    onClick={() => void plugin.indexApproval.stop()}
                   >
-                    {t('settings.embeddingModels.actionsAria.cancelRebuild')}
+                    {t('ui.indexApproval.stop')}
                   </button>
                 </td>
               ) : (

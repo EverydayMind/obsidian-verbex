@@ -12,6 +12,11 @@ import { formatAgentCatalogContext } from './agentCatalogContext'
 import { formatContextBodies } from './agentContextBodies'
 import { automaticCollectionGuidance } from './automaticCollectionGuidance'
 import { type FitMode, fitAgentContext } from './baseContextFit'
+import {
+  candidateScopeGuidance,
+  contextBodyGuidance,
+  contextScopeGuidance,
+} from './contextScopeGuidance'
 
 /** Context presentation owns no controller or UI state. Retrieval is the only port. */
 export class AgentContextPresenter {
@@ -37,10 +42,7 @@ export class AgentContextPresenter {
     const guidance = [
       L({ ko: '## 컨텍스트 관리 지침', en: `## Context management guidance` }),
       automaticCollectionGuidance(context, exposedToolNames),
-      L({
-        ko: '- 아래 본문 포함 항목은 이미 컨텍스트에 있으므로 중복해서 읽지 마세요.',
-        en: `- Items with bodies below are already in context; do not read them again.`,
-      }),
+      contextBodyGuidance(context),
       ...(context.items.some((item) => item.truncatedForFit)
         ? [
             L({
@@ -79,6 +81,7 @@ export class AgentContextPresenter {
         }),
       )
     }
+    blocks.push(contextScopeGuidance(context, exposedToolNames))
     return blocks.filter((block) => block.trim()).join('\n\n')
   }
 
@@ -142,6 +145,7 @@ export class AgentContextPresenter {
     query: string,
     currentFile: TFile | null | undefined,
     budget: number,
+    exposedToolNames?: ReadonlySet<string>,
   ): Promise<string> {
     try {
       const trace = await this.retrieve(query, currentFile, budget)
@@ -158,7 +162,7 @@ export class AgentContextPresenter {
           ko: '아래는 이번 질문과 관련해 Vault에서 검색된 노트 후보입니다(경로·출처·관련도만 표시). 답변에 필요하면 read_file 또는 부분 읽기 도구로 직접 확인하고, 무관하면 무시하세요. 이미 이전 대화에 본문이 있는 노트는 다시 읽지 마세요.',
           en: `These note candidates were retrieved from the Vault for this question (paths, sources and relevance only). If needed for the answer, inspect them with read_file or partial reading tools; otherwise ignore them. Do not reread notes whose bodies are already in earlier conversation.`,
         }),
-        candidates,
+        candidates + candidateScopeGuidance(exposedToolNames),
       ].join('\n')
     } catch {
       return ''

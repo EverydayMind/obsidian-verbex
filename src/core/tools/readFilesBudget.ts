@@ -1,13 +1,4 @@
 import { L } from '../../i18n/modelText'
-import type { ProviderExecutionContext } from '../../provider/providerTurnTypes'
-
-export type LocalExecutionContext = ProviderExecutionContext & {
-  readFilesTokenLimit?: number
-}
-
-export function localReadLimit(limit: number | undefined) {
-  return limit === undefined ? {} : { readFilesTokenLimit: limit }
-}
 
 export function readFilesBudget(
   requested: unknown,

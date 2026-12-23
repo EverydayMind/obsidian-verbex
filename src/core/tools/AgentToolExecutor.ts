@@ -36,8 +36,8 @@ import {
 import { refuseFrontmatterDrop } from './frontmatterDropRefusal'
 import { indexCallProblem } from './indexArgumentValidation'
 import { dispatchJob, isJobTool } from './jobToolDispatch'
+import type { LocalCallFacts } from './localCallFacts'
 import { parseToolArgs } from './parseToolArgs'
-import { localReadLimit } from './readFilesBudget'
 import { nonChangeResultOutcome } from './readOutcome'
 import { resolveDocumentJobLocalPorts } from './resolveDocumentJobLocalPorts'
 import {
@@ -76,7 +76,7 @@ export class AgentToolExecutor {
     providerSnapshot?: ProviderRegistrySnapshot,
     companionScope?: HwpEditScope,
     rejectionNotes?: Parameters<typeof applyLocalChange>[0]['rejectionNotes'],
-    readFilesTokenLimit?: number,
+    localFacts?: LocalCallFacts,
   ): Promise<AgentToolExecutionResult> {
     const indexProblem = indexCallProblem(call)
     if (indexProblem) return toolFailed(indexProblem, { mutationScope: 'none' })
@@ -219,7 +219,7 @@ export class AgentToolExecutor {
         runId,
         signal,
         snapshot: providerSnapshot,
-        ...localReadLimit(readFilesTokenLimit),
+        ...localFacts,
       },
     )
     const result = refuseFrontmatterDrop(executed)

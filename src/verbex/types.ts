@@ -411,7 +411,11 @@ export type VerbexContextTraceItem = {
   score: number | null
   heading: string | null
   snippet: string
+  expandedSnippet?: string
+  properties?: [string, string][]
   formatSource?: boolean
+  /** The snippet holds the whole text of the current note, not an excerpt. */
+  wholeNote?: boolean
   included_in_context: boolean
   exclusionReason?: 'lexical_gate' | 'final_fit'
   truncatedForFit?: boolean

@@ -134,8 +134,10 @@ export const ui1 = {
     acceptTheCurrentResultWithoutFurtherAttempts:
       '수정을 더 시도하지 않고 현재 결과를 그대로 채택하시겠습니까?',
     applyAsIsY: '그대로 반영(Y)',
-    evidenceLedgerSearchCandidatesSourceDocumentsReturned:
-      '근거 ledger: 검색 후보 {p0}개, 읽기 결과를 받은 원문 {p1}개 (전체 검토 여부는 범위 기록 참조)',
+    sourcesRead: '읽은 자료 {p0}개',
+    evidenceCandidates: ' · 도구로 찾은 후보 {p0}개',
+    indexingNotice: '볼트를 색인하는 중입니다 ({p0}%).',
+    indexingKeywordFallback: ' 끝날 때까지는 키워드 검색 위주로 답합니다.',
     theModelRepeatedlyReturnedPlainTextInstead:
       '모델이 실제 tool_call 대신 일반 텍스트를 반복했습니다. ',
     theLastToolResultMayNotHave:

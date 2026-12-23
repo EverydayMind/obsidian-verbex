@@ -235,9 +235,33 @@ export function isLocalE5Warm(device: 'cpu' | 'webgpu' = 'cpu'): boolean {
   return lastDevice === 'webgpu' && gpuValidated && isLocalE5GpuWorkerAlive()
 }
 
+const warmRequests = new Map<'cpu' | 'webgpu', Promise<void>>()
+
 export async function warmLocalE5(
   device: 'cpu' | 'webgpu' = 'cpu',
   signal?: AbortSignal,
 ): Promise<void> {
-  await getLocalE5Client(device).getEmbedding('verbex', { signal })
+  if (signal?.aborted) throw new Error('Local E5 warm-up aborted')
+  let request = warmRequests.get(device)
+  if (!request) {
+    request = getLocalE5Client(device)
+      .getEmbedding('verbex')
+      .then(() => undefined)
+    warmRequests.set(device, request)
+    void request
+      .finally(() => {
+        warmRequests.delete(device)
+      })
+      .catch(() => undefined)
+  }
+  if (!signal) return request
+  await new Promise<void>((resolve, reject) => {
+    const abort = () => reject(new Error('Local E5 warm-up aborted'))
+    signal.addEventListener('abort', abort, { once: true })
+    request
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', abort))
+      .catch(() => undefined)
+    if (signal.aborted) abort()
+  })
 }

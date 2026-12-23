@@ -28,7 +28,8 @@ export const census = {
   call: '호출 {call}: {count}개',
   zero: '호출 {call}: 후보 0개',
   literal: '글자 조건에 맞은 결과이며 뜻이 맞는지는 확인하지 않았습니다',
-  explanation: '근거 ledger는 끝까지 읽은 원문, 이 카드는 전수 조회 결과',
+  explanation:
+    '읽은 자료는 읽기 도구로 연 노트·문서(일부만 읽은 것 포함), 이 카드는 전수 조회 결과',
   note: '노트',
   date: '날짜',
   location: '위치',

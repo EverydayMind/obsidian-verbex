@@ -10,7 +10,7 @@ import {
 } from 'obsidian'
 
 import { VERBEX_DIR } from '../constants'
-import { Bm25Index, computeTermFreq } from '../core/rag/bm25'
+import { Bm25Index, computeTermFreq, tokenize } from '../core/rag/bm25'
 import { groupDocumentResults } from '../core/rag/documentSources/companions'
 import {
   documentLexicalSegments,
@@ -23,6 +23,8 @@ import {
   matchesSourcePattern as matchesVaultPattern,
   shouldIndexSource,
 } from '../core/rag/documentSources/indexableSources'
+import { textFileLexicalSegments } from '../core/rag/documentSources/textFileParts'
+import { isTextFilePath } from '../core/rag/documentSources/textFiles'
 import {
   extractMarkdownLinkTargets,
   resolveLinkedMarkdownFile,
@@ -33,6 +35,9 @@ import { isAiPrivatePath } from '../security/aiPrivatePaths'
 import { VerbexSettings } from '../settings/schema/setting.types'
 import { StartupDiagnostics } from '../utils/startupDiagnostics'
 import { ensureVaultDir, nowIso } from '../verbex/vault'
+
+import { fileNameTermScore } from './fileNameTerms'
+import { prioritizeNamedDates, questionDates } from './questionDates'
 
 export { matchesVaultPattern }
 
@@ -78,6 +83,8 @@ export type LexicalDocument = {
 }
 
 export type LexicalSearchResult = {
+  nameDate?: boolean
+  needsOcr?: boolean
   documentOcrCandidatePages?: number[]
   source: 'bm25'
   path: string
@@ -333,6 +340,14 @@ export class LexicalIndexRepository {
         changed = dropLexicalSource(documents, file.path) || changed
         continue
       }
+      if (isTextFilePath(file.path)) {
+        changed = dropLexicalSource(documents, file.path) || changed
+        for (const segment of await textFileLexicalSegments(this.app, file)) {
+          documents.set(segment.path, segment)
+          changed = true
+        }
+        continue
+      }
       if (file.extension !== 'md') {
         changed = dropLexicalSource(documents, file.path) || changed
         const p = await documentQueue(this.app).store.read(file.path)
@@ -531,7 +546,7 @@ export class LexicalIndexRepository {
     query: string,
     limit?: number,
     signal?: AbortSignal,
-    options?: { pathPrefix?: string },
+    options?: { pathPrefix?: string; preferNamedDates?: boolean },
   ): Promise<LexicalSearchResult[]> {
     throwIfAborted(signal)
     await this.ensureLoaded()
@@ -567,10 +582,15 @@ export class LexicalIndexRepository {
       }
       allResults = [...exact, ...named, ...rest]
     }
+    let namedDates: ReadonlySet<string> = new Set()
     const seenPaths = new Set<string>()
-    const accept = ({ index }: (typeof allResults)[number]): boolean => {
+    const sourcePathOf = (index: number): string => {
       const d = this.snapshot?.documents[index]
-      const path = d?.sourcePath ?? d?.path ?? ''
+      return d?.sourcePath ?? d?.path ?? ''
+    }
+    const eligible = (index: number): boolean => {
+      const d = this.snapshot?.documents[index]
+      const path = sourcePathOf(index)
       if (!matchesPathPrefix(path, options?.pathPrefix)) return false
       if (isAiPrivatePath(path)) return false
       const file = this.app.vault.getFileByPath?.(path)
@@ -582,9 +602,26 @@ export class LexicalIndexRepository {
           file.stat.mtime !== d.mtime)
       )
         return false
-      if (seenPaths.has(path)) return false
+      return true
+    }
+    const accept = ({ index }: (typeof allResults)[number]): boolean => {
+      const path = sourcePathOf(index)
+      if (seenPaths.has(path) || !eligible(index)) return false
       seenPaths.add(path)
       return true
+    }
+    const dates = options?.preferNamedDates ? questionDates(query) : []
+    if (dates.length) {
+      const prioritized = prioritizeNamedDates(
+        allResults,
+        dates,
+        (hit) => sourcePathOf(hit.index),
+        fileNameTermScore(query),
+        (hit) => exactFile(hit.index) > 0,
+        (hit) => eligible(hit.index),
+      )
+      allResults = prioritized.hits
+      namedDates = prioritized.named
     }
     // Stop judging once `max` results are taken; any other `max` keeps the
     // full filter-then-slice. The cut is before snippets and grouping.
@@ -614,6 +651,8 @@ export class LexicalIndexRepository {
           : body
         return {
           source: 'bm25' as const,
+          ...(document?.needsOcr ? { needsOcr: true } : {}),
+          ...(namedDates.has(sourcePathOf(index)) ? { nameDate: true } : {}),
           ...(document?.documentOcrCandidatePages
             ? { documentOcrCandidatePages: document.documentOcrCandidatePages }
             : {}),
@@ -629,7 +668,7 @@ export class LexicalIndexRepository {
               : findBestHeading(content, query),
           snippet: document?.needsOcr
             ? 'Scanned document: body not indexed (needs OCR)'
-            : buildSnippet(content, query),
+            : buildSearchSnippet(content, query),
           included_in_context: false,
         }
       }),
@@ -852,6 +891,8 @@ export class LexicalIndexRepository {
       files,
       FILE_READ_CONCURRENCY,
       async (file): Promise<LexicalDocument[]> => {
+        if (isTextFilePath(file.path))
+          return textFileLexicalSegments(this.app, file)
         if (file.extension !== 'md') {
           const p = await documentQueue(this.app).store.read(file.path)
           if (
@@ -1160,6 +1201,48 @@ export function buildSnippet(content: string, query: string): string {
   if (splitsPair(start)) start--
   if (splitsPair(end)) end++
   return normalized.slice(start, end)
+}
+
+function buildSearchSnippet(content: string, query: string): string {
+  const text = content.replace(/\s+/g, ' ').trim()
+  if (!text) return ''
+  if (typeof prepareSimpleSearch === 'function') {
+    const match = prepareSimpleSearch(query)(text)
+    if (match?.matches.length) return buildSnippet(content, query)
+  }
+  const lower = text.toLowerCase()
+  const terms = [...new Set(tokenize(query).filter((term) => term.length >= 2))]
+  const positions = new Set<number>()
+  for (const term of terms) {
+    let from = 0
+    for (let count = 0; count < 200; count++) {
+      const found = lower.indexOf(term, from)
+      if (found < 0) break
+      positions.add(found)
+      from = found + 1
+    }
+  }
+  let best = -1
+  let bestScore = 0
+  for (const position of [...positions].sort((a, b) => a - b)) {
+    const window = lower.slice(position, position + 160)
+    const score = terms.filter((term) => window.includes(term)).length
+    if (score > bestScore) {
+      best = position
+      bestScore = score
+    }
+  }
+  if (best < 0) return buildSnippet(content, query)
+  let start = Math.max(0, best - 40)
+  let end = Math.min(start + SNIPPET_LENGTH, text.length)
+  const splitsPair = (offset: number) =>
+    offset > 0 &&
+    offset < text.length &&
+    /[\uD800-\uDBFF]/.test(text[offset - 1]) &&
+    /[\uDC00-\uDFFF]/.test(text[offset])
+  if (splitsPair(start)) start--
+  if (splitsPair(end)) end++
+  return text.slice(start, end)
 }
 
 function firstMatchOffset(text: string, query: string): number {

@@ -317,6 +317,7 @@ export async function assembleAgentContext({
         contextAssemblyBudget,
         currentNoteDigest !== null,
         formatSources,
+        plan.isFirstTurn && contextPolicy.effectiveMode === 'full',
       )
     : null
   if (context) {
@@ -402,6 +403,7 @@ export async function assembleAgentContext({
     }
   }
 
+  let followUpGrounding = ''
   if (
     !plan.isFirstTurn &&
     context === null &&
@@ -425,17 +427,12 @@ export async function assembleAgentContext({
         })
       }
     } else if (!plan.bareContinuation) {
-      const grounding = await ports.presenter.buildFollowUpGrounding(
+      followUpGrounding = await ports.presenter.buildFollowUpGrounding(
         input.request,
         textCurrentFile,
         contextAssemblyBudget,
+        exposedToolNames,
       )
-      if (grounding) {
-        assembler.addSection({
-          id: 'followup_grounding',
-          content: grounding,
-        })
-      }
     }
   }
 
@@ -461,6 +458,12 @@ export async function assembleAgentContext({
   const turnNotes = providerTurnContext(providerCompanionScope, providerNotes)
   if (turnNotes)
     assembler.addSection({ id: 'companion_edit_scope', content: turnNotes })
+  // After the long plugin guides, so its last line sits next to the question.
+  if (followUpGrounding)
+    assembler.addSection({
+      id: 'followup_grounding',
+      content: followUpGrounding,
+    })
 
   const { deferState: durableDeferState, turns } =
     await ports.runs.loadRunContextState(input.runId)

@@ -7,6 +7,8 @@ export const ui6 = {
       unspecified: '범위 미상',
     },
     appliedScopes: '적용 호출 {p0}({p1})',
+    folderLinkGaps:
+      '- {p0} 폴더의 노트 {p1}개 가운데 {p2}개를 링크했습니다. 링크하지 않은 노트 {p3}개: {p4}',
     recoveryRecordMissing:
       '복원 기록 없는 적용 호출 {p0}건 — 자동 복원 대상에서 빠집니다.',
     sessionNotSaved: '작업본 편집은 파일 저장이 아닙니다.',

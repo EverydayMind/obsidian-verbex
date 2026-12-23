@@ -6,16 +6,18 @@ import {
 } from '../core/tools/noteSlicing'
 import { estimateTokens } from '../utils/llm/estimateTokens'
 
-export function boundSourceText(text: string, budget: number): string {
-  let low = 0,
-    high = text.length
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2)
-    if (estimateTokens(text.slice(0, mid)) <= budget) low = mid
-    else high = mid - 1
-  }
-  return text.slice(0, low)
-}
+import {
+  ExcerptLine,
+  addExcerptSlice,
+  bestLines,
+  boundSourceText,
+  completeTables,
+  fillBlankGaps,
+  formatWindows,
+  tableHeaders,
+} from './excerptWindows'
+
+export { boundSourceText } from './excerptWindows'
 
 /** Extract exact, non-overlapping source windows; offsets refer to original text. */
 export function sourceExcerpt(
@@ -23,8 +25,41 @@ export function sourceExcerpt(
   query: string,
   maxChars: number,
   baseLine = 1,
+  shownLines?: ReadonlySet<number>,
+  table?: { chars: number; only?: boolean },
 ): string {
-  if (!content.trim() || maxChars < 40) return ''
+  return sourceExcerptWithLines(
+    content,
+    query,
+    maxChars,
+    baseLine,
+    shownLines,
+    table,
+  ).text
+}
+
+export function sourceExcerptWithLines(
+  content: string,
+  query: string,
+  maxChars: number,
+  baseLine = 1,
+  shownLines?: ReadonlySet<number>,
+  table?: { chars: number; only?: boolean },
+): { text: string; lines: ReadonlySet<number> } {
+  const empty = { text: '', lines: new Set<number>() }
+  if (!content.trim() || maxChars < 40) return empty
+  const trimmed = content.trimEnd()
+  if (!shownLines?.size && trimmed.length + 45 <= maxChars) {
+    const last = trimmed.split('\n').length + baseLine - 1
+    const result = `[L${baseLine}-${last}; ${baseLine > 1 ? 'chunk ' : ''}offsets 0-${trimmed.length}]\n${trimmed}`
+    if (result.length <= maxChars)
+      return {
+        text: result,
+        lines: new Set(
+          Array.from({ length: last - baseLine + 1 }, (_, i) => i + baseLine),
+        ),
+      }
+  }
   const terms = [...new Set(tokenize(query))]
   const lines = content.split('\n')
   const offsets: number[] = []
@@ -33,90 +68,82 @@ export function sourceExcerpt(
     offsets.push(offset)
     offset += line.length + 1
   }
-  const scored = lines
-    .map((line, index) => {
-      const lower = line.toLowerCase()
-      const hits = terms.filter((term) => lower.includes(term))
-      return {
-        index,
-        score: hits.length,
-        hit: hits.length ? Math.min(...hits.map((t) => lower.indexOf(t))) : 0,
-      }
-    })
-    .filter((row) => row.score > 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-  const chosen: typeof scored = []
-  for (const row of scored) {
-    if (chosen.every((other) => Math.abs(other.index - row.index) > 4))
-      chosen.push(row)
-    if (chosen.length === 3) break
-  }
-  if (!chosen.length) chosen.push({ index: 0, score: 0, hit: 0 })
+  const chosen = bestLines(lines, terms, baseLine, shownLines)
+  const nothingNew = !chosen.length && !!shownLines?.size
+  if (nothingNew && !table) return empty
+  if (!chosen.length && !nothingNew) chosen.push({ index: 0, score: 0, hit: 0 })
   chosen.splice(Math.max(1, Math.min(3, Math.floor(maxChars / 120))))
-  const tableStarts = new Set<number>()
+  const headers = tableHeaders(lines)
+  let selected = new Map<number, ExcerptLine>()
+  const fits = (candidate: Map<number, ExcerptLine>): boolean =>
+    formatWindows(content, candidate, baseLine).length <= maxChars
+  const add = (indices: number[]): boolean => {
+    const candidate = new Map(selected)
+    for (const index of indices) {
+      if (!candidate.has(index))
+        candidate.set(index, {
+          start: offsets[index],
+          end: offsets[index] + lines[index].length,
+        })
+    }
+    if (candidate.size === selected.size || !fits(candidate)) return false
+    selected = candidate
+    return true
+  }
+  const addLine = (index: number, hit: boolean): boolean => {
+    if (shownLines?.has(index + baseLine)) return false
+    const header = headers.get(index)
+    if (header === undefined) return add([index])
+    if (add([header, header + 1, index])) return true
+    return hit && index > header + 1 ? add([index]) : false
+  }
+  const addSlice = (index: number, hit: number): boolean => {
+    const candidate = addExcerptSlice(
+      content,
+      lines[index],
+      offsets[index],
+      index,
+      hit,
+      maxChars,
+      selected,
+      fits,
+    )
+    if (!candidate) return false
+    selected = candidate
+    return true
+  }
   for (const row of chosen) {
-    if (!/^\s*\|/.test(lines[row.index])) continue
-    let first = row.index
-    while (first > 0 && /^\s*\|/.test(lines[first - 1])) first--
-    if (
-      first < row.index &&
-      /^\s*\|?[\s:|-]+\|\s*$/.test(lines[first + 1] ?? '')
-    )
-      tableStarts.add(first)
+    if (!addLine(row.index, true) && !/^\s*\|/.test(lines[row.index]))
+      addSlice(row.index, row.hit)
   }
-  const windows: { start: number; end: number; label: string }[] = []
-  const capacity = Math.max(
-    1,
-    Math.floor(
-      (maxChars - (chosen.length + tableStarts.size) * 70) /
-        (chosen.length + tableStarts.size),
-    ),
-  )
-  for (const first of tableStarts) {
-    const start = offsets[first],
-      end = offsets[first + 2] - 1
-    // Never manufacture a shortened table header. The reading tools can fetch a larger one.
-    if (end - start <= capacity)
-      windows.push({
-        start,
-        end,
-        label: `[L${first + 1}-${first + 2}; offsets ${start}-${end}]`,
-      })
+  if (!selected.size && chosen.length) addSlice(chosen[0].index, chosen[0].hit)
+  for (let distance = 1; distance < lines.length; distance++) {
+    let added = false
+    for (const row of chosen) {
+      for (const index of [row.index + distance, row.index - distance]) {
+        if (index >= 0 && index < lines.length && addLine(index, false))
+          added = true
+      }
+    }
+    if (!added) break
   }
-  for (const row of chosen) {
-    const lineStart = offsets[row.index]
-    const start = Math.max(
-      offsets[Math.max(0, row.index - 1)],
-      lineStart + row.hit - Math.floor(capacity / 4),
-    )
-    const end = Math.min(
-      content.length,
-      start + capacity,
-      offsets[row.index + 3] ?? content.length,
-    )
-    const startLine = offsets.filter((n) => n <= start).length
-    const endLine = offsets.filter((n) => n < end).length
-    if (windows.some((w) => w.start <= start && w.end >= end)) continue
-    windows.push({
-      start,
-      end,
-      label: `[L${startLine}-${endLine}; offsets ${start}-${end}]`,
+  fillBlankGaps(selected, lines, baseLine, shownLines, add)
+  if (table)
+    selected = completeTables({
+      content,
+      lines,
+      offsets,
+      headers,
+      selected,
+      baseLine,
+      shown: shownLines,
+      maxChars: maxChars + table.chars,
+      only: table.only,
     })
+  return {
+    text: formatWindows(content, selected, baseLine),
+    lines: new Set([...selected.keys()].map((index) => index + baseLine)),
   }
-  const merged: typeof windows = []
-  for (const window of windows.sort((a, b) => a.start - b.start)) {
-    const prior = merged.at(-1)
-    if (prior && prior.end >= window.start)
-      prior.end = Math.max(prior.end, window.end)
-    else merged.push({ ...window })
-  }
-  return merged
-    .map((w) => {
-      const first = baseLine - 1 + offsets.filter((n) => n <= w.start).length
-      const last = baseLine - 1 + offsets.filter((n) => n < w.end).length
-      return `[L${first}-${last}; ${baseLine > 1 ? 'chunk ' : ''}offsets ${w.start}-${w.end}]\n${content.slice(w.start, w.end)}`
-    })
-    .join('\n…\n')
 }
 
 function budgetedExcerpt(

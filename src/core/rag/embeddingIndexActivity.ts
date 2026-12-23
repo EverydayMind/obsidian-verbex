@@ -1,5 +1,8 @@
 import type { EmbeddingErrorKind } from '../../database/modules/vector/VectorManager'
 
+/** `approval`: a whole-vault run waits for the user's answer. */
+export type EmbeddingHold = EmbeddingErrorKind | 'approval'
+
 export type EmbeddingIndexActivity = {
   phase: 'idle' | 'waiting' | 'updating' | 'hold'
   progress?: {
@@ -7,7 +10,7 @@ export type EmbeddingIndexActivity = {
     totalChunks: number
     totalFiles: number
   }
-  holdReason?: EmbeddingErrorKind
+  holdReason?: EmbeddingHold
   lastRun?: {
     finishedAt: number
     totalFiles: number
@@ -37,7 +40,7 @@ export function shouldNotifyEmbeddingIndex(
 export class EmbeddingIndexActivityStore {
   private pending = false
   private updating = false
-  private hold: EmbeddingErrorKind | undefined
+  private hold: EmbeddingHold | undefined
   private progress: EmbeddingIndexActivity['progress']
   private lastRun: EmbeddingIndexActivity['lastRun']
   private listeners = new Set<(activity: EmbeddingIndexActivity) => void>()
@@ -62,7 +65,7 @@ export class EmbeddingIndexActivityStore {
     this.pending = pending
     this.emit()
   }
-  setHold(hold?: EmbeddingErrorKind): void {
+  setHold(hold?: EmbeddingHold): void {
     this.hold = hold
     this.emit()
   }
@@ -73,6 +76,12 @@ export class EmbeddingIndexActivityStore {
   }
   update(progress: NonNullable<EmbeddingIndexActivity['progress']>): void {
     this.progress = progress
+    this.emit()
+  }
+  /** The run did not take place, so the last one still stands. */
+  refuse(): void {
+    this.updating = false
+    this.progress = undefined
     this.emit()
   }
   finish(lastRun: NonNullable<EmbeddingIndexActivity['lastRun']>): void {

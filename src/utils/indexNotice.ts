@@ -17,6 +17,9 @@ export function formatIndexProgressNotice(
   >,
 ): string {
   const line = t('notices.index.progress', {
+    percent: Math.floor(
+      (progress.completedChunks / Math.max(progress.totalChunks, 1)) * 100,
+    ),
     completed: progress.completedChunks,
     total: progress.totalChunks,
   })

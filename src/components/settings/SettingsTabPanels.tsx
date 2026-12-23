@@ -25,6 +25,7 @@ import {
   RetrievalEvaluationSetting,
 } from './sections/RAGSection'
 import { TemplateSection } from './sections/TemplateSection'
+import { TextFileIndexSettings } from './sections/TextFileIndexSettings'
 import { ToolManagementSection } from './sections/ToolManagementSection'
 import { VaultConventionsSection } from './sections/VaultConventionsSection'
 import {
@@ -99,6 +100,7 @@ export function SearchPanel({ app, plugin }: PanelProps) {
           {t('settings.documentSearch.title')}
         </h2>
         <DocumentIndexSettings app={app} part="basic" />
+        <TextFileIndexSettings approval={plugin.indexApproval.textFiles} />
       </div>
       <div className="verbex-settings-section">
         <h2 className="verbex-settings-header">

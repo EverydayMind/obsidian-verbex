@@ -34,6 +34,7 @@ export class AgentContextRetrieval {
     maxContextTokens?: number,
     omitCurrentNoteBody = false,
     formatSources?: readonly string[],
+    expandExcerpts = false,
   ): Promise<VerbexContextTrace> {
     let resolvedBudget = maxContextTokens
     if (!resolvedBudget || resolvedBudget <= 0) {
@@ -64,6 +65,7 @@ export class AgentContextRetrieval {
       maxContextTokens: resolvedBudget,
       omitCurrentNoteBody,
       formatSources,
+      expandExcerpts,
     })
     this.ports.runs.setSnapshot({
       ...this.ports.runs.getSnapshot(),

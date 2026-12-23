@@ -10,7 +10,11 @@ import type { QueryProgressState } from '../components/chat-view/QueryProgress'
 import type { BasesEngine } from '../core/obsidian-core/basesEngine'
 import { formatEvaluatedViewsMarkdown } from '../core/obsidian-core/basesEngineResult'
 import { tokenize } from '../core/rag/bm25'
-import { isDocumentPath } from '../core/rag/documentSources/indexableSources'
+import {
+  isDocumentPath,
+  shouldIndexSource,
+} from '../core/rag/documentSources/indexableSources'
+import { readVaultText } from '../core/rag/documentSources/textFiles'
 import {
   extractMarkdownLinkTargets,
   resolveLinkedMarkdownFile,
@@ -39,7 +43,9 @@ import { markdownLinkRefs } from '../utils/vault-relations'
 import { isBinaryDocumentFile } from './agentSourcePolicy'
 import { documentSourceContext } from './documentSourceContext'
 import { effectiveContextBudget } from './effectiveContextBudget'
+import { expandContextItems } from './excerptExpansion'
 import { FORMAT_SOURCE_NOTICE } from './formatSourceNotice'
+import { indexedTables } from './indexedTables'
 import {
   LexicalIndexRepository,
   LexicalSearchResult,
@@ -83,9 +89,13 @@ export type SemanticSearchResult = {
  */
 export type SemanticSearchProvider = {
   forkReadOnly?: (onLocalEmbeddingUsed?: () => void) => SemanticSearchProvider
-  processQuery(input: { query: string }): Promise<SemanticSearchResult[]>
+  processQuery(input: {
+    query: string
+    waitForLocalEmbeddingStart?: boolean
+  }): Promise<SemanticSearchResult[]>
   processQueryHits?: (input: {
     query: string
+    waitForLocalEmbeddingStart?: boolean
     onSemanticOutcome?: (
       outcome: import('../core/rag/ragEngine').SemanticQueryOutcome,
     ) => void
@@ -108,13 +118,18 @@ export type SemanticSearchProvider = {
 }
 
 export type ContextItem = {
+  needsOcr?: boolean
   sourceCitation?: SourceCitation
   source: ContextSource
   path: string
   score: number | null
   heading: string | null
   snippet: string
+  expandedSnippet?: string
+  properties?: [string, string][]
   formatSource?: boolean
+  /** The snippet holds the whole text of the current note, not an excerpt. */
+  wholeNote?: boolean
   included_in_context: boolean
   exclusionReason?: 'lexical_gate' | 'final_fit'
   locator?: ChunkLocator
@@ -226,9 +241,11 @@ export class ContextBuilder {
     omitCurrentNoteBody = false,
     onQueryProgressChange,
     formatSources,
+    expandExcerpts = false,
   }: {
     query: string
     formatSources?: readonly string[]
+    expandExcerpts?: boolean
     currentFile?: TFile | null
     /**
      * Files the user explicitly attached as context (e.g. an `@file` or
@@ -341,7 +358,7 @@ export class ContextBuilder {
       const content = isDocumentPath(currentFile.path)
         ? ((await new SourceTextReader(this.app).read(currentFile.path))
             ?.text ?? '')
-        : await this.app.vault.cachedRead(currentFile)
+        : await readVaultText(this.app, currentFile)
       if (!omitCurrentNoteBody) {
         const metadataSummary = currentNoteMetadataSummary(
           this.app,
@@ -369,6 +386,9 @@ export class ContextBuilder {
           snippet: metadataSummary
             ? `${metadataSummary}\n${currentSnippet}`
             : currentSnippet,
+          ...(currentSnippet === content && !isDocumentPath(currentFile.path)
+            ? { wholeNote: true }
+            : {}),
           included_in_context: true,
         })
       }
@@ -456,6 +476,8 @@ export class ContextBuilder {
       let searchResults = await this.lexicalIndex.search(
         query,
         this.settings.verbex.search.topK,
+        undefined,
+        { preferNamedDates: true },
       )
       const excludedCount = searchResults.filter((item) =>
         excludeFormatSource(item.path),
@@ -464,6 +486,8 @@ export class ContextBuilder {
         searchResults = await this.lexicalIndex.search(
           query,
           this.settings.verbex.search.topK + excludedCount,
+          undefined,
+          { preferNamedDates: true },
         )
       searchResults = searchResults.filter(
         (item) => !excludeFormatSource(item.path),
@@ -484,7 +508,10 @@ export class ContextBuilder {
         (result) => result.score,
         this.settings.verbex.search.lexicalRelativeFloor,
       )
-      for (const result of floored.slice(0, this.settings.verbex.search.topK)) {
+      const retained = new Set(floored)
+      for (const result of searchResults
+        .filter((result) => result.nameDate || retained.has(result))
+        .slice(0, this.settings.verbex.search.topK)) {
         if (
           semanticPaths.has(result.path) ||
           searchPaths.has(`path:${result.path}`) ||
@@ -497,7 +524,7 @@ export class ContextBuilder {
       }
     }
 
-    const budgetedItems = includeWithinBudget(
+    let budgetedItems = includeWithinBudget(
       this.settings.verbex.search.gateStructuralRelations &&
         semanticScores.size === 0
         ? gateStructuralLexically(items, query, lexicalPaths)
@@ -506,6 +533,18 @@ export class ContextBuilder {
       this.settings.verbex.context.wikiTokenBudget,
       this.settings.verbex.context.searchResultTokenBudget,
     )
+    if (expandExcerpts) {
+      budgetedItems = await expandContextItems(
+        this.app,
+        budgetedItems,
+        query,
+        tokenBudget,
+        this.settings.verbex.context.searchResultTokenBudget,
+        indexedTables(this.lexicalIndex, query, (path) =>
+          shouldIndexSource({ path, extension: '' }, this.settings),
+        ),
+      )
+    }
     return {
       query,
       tokenBudget,
@@ -514,7 +553,14 @@ export class ContextBuilder {
           .filter((item) => item.included_in_context)
           .map(
             (item) =>
-              item.snippet +
+              (item.expandedSnippet ?? item.snippet) +
+              (item.properties?.length
+                ? '\n' +
+                  L({ ko: '  속성: ', en: '  Properties: ' }) +
+                  item.properties
+                    .map(([key, value]) => `${key}: ${value}`)
+                    .join(' · ')
+                : '') +
               (item.formatSource ? '\n' + FORMAT_SOURCE_NOTICE() : ''),
           )
           .join('\n\n'),
@@ -570,7 +616,7 @@ export class ContextBuilder {
           content = isDocumentPath(file.path)
             ? ((await new SourceTextReader(this.app).read(file.path))?.text ??
               '')
-            : await this.app.vault.cachedRead(file)
+            : await readVaultText(this.app, file)
         }
         if (!content.trim()) {
           continue
@@ -629,6 +675,7 @@ export class ContextBuilder {
         const graphFusionEnabled = this.settings.ragOptions.expandGraph
         const hits = await provider.processQueryHits({
           query,
+          waitForLocalEmbeddingStart: true,
           hitSelection: graphFusionEnabled
             ? {
                 limit: this.settings.verbex.search.topK,
@@ -700,7 +747,10 @@ export class ContextBuilder {
           }),
         )
       }
-      const results = await provider.processQuery({ query })
+      const results = await provider.processQuery({
+        query,
+        waitForLocalEmbeddingStart: true,
+      })
       const byPath = new Map<string, SemanticSearchResult>()
       for (const result of results) {
         if (isFormatSource(result.path)) continue
@@ -1102,6 +1152,7 @@ function retrievalHitScore(hit: RetrievalHit): number {
 function lexicalToContextItem(result: LexicalSearchResult): ContextItem {
   return {
     source: result.source,
+    ...(result.needsOcr ? { needsOcr: true } : {}),
     ...(result.documentOcrCandidatePages
       ? { documentOcrCandidatePages: result.documentOcrCandidatePages }
       : {}),

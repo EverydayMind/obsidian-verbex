@@ -1,17 +1,20 @@
 import type { ContextPackerResult } from '../core/batch/contextPacker'
 import type { CoverageDecision } from '../core/routing/scopeDecision'
-import type { AttachmentDigest } from '../verbex/types'
+import type { Mentionable } from '../types/mentionable'
+import type { AttachmentDigest, VerbexContextTrace } from '../verbex/types'
 
 import type { ContextPolicy } from './contextPolicy'
 import * as requestIntent from './requestIntent'
+import { wholeNoteDelivered } from './wholeNoteDelivered'
 
-/** A task-specific, single-source digest can satisfy the initial read directive.
- * Empty output, incomplete processing, or omitted packets fail closed. */
+/** The whole current note in the request, or a task-specific, single-source
+ * digest of it, can satisfy the initial read directive. Empty output,
+ * incomplete processing, or omitted packets fail closed. */
 export function requiresContextToolCall(
   policy: ContextPolicy,
   input: {
     request: string
-    mentionables?: unknown[]
+    mentionables?: Pick<Mentionable, 'type'>[]
     activeSkills?: unknown[]
     skillInstructions?: string | null
     companionScope?: unknown
@@ -27,14 +30,14 @@ export function requiresContextToolCall(
   },
   digests: AttachmentDigest[],
   packed: ContextPackerResult,
+  context?: VerbexContextTrace | null,
 ): boolean {
   if (!policy.requireToolCall) return false
   if (
     !plan.isFirstTurn ||
     plan.activeWorkflow ||
-    input.mentionables?.length ||
-    input.activeSkills?.length ||
-    input.skillInstructions ||
+    // The chat always attaches the open note itself; that is no other source.
+    input.mentionables?.some((item) => item.type !== 'current-file') ||
     input.companionScope ||
     input.browserContext ||
     input.pinnedConnectorTools?.length ||
@@ -59,6 +62,10 @@ export function requiresContextToolCall(
     )
   )
     return true
+  if (wholeNoteDelivered(context, packed, plan.effectiveCurrentFile?.path))
+    return false
+  // A skill may ask for the wording of the note, which a digest does not hold.
+  if (input.activeSkills?.length || input.skillInstructions) return true
   const digest = digests.length === 1 ? digests[0] : undefined
   const records = digest?.evidenceRecords
   const summary = digest?.evidenceSummary

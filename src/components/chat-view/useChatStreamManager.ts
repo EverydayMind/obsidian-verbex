@@ -40,6 +40,7 @@ import { insertAfterMessage } from './censusMessage'
 import { changeLedger } from './changeLedger'
 import { editorStateToPlainText } from './chat-input/utils/editor-state-to-plain-text'
 import { buildChatSubmissionSnapshot } from './chatSubmissionSnapshot'
+import { folderLinkGaps } from './folderLinkGaps'
 import { iterationNoticeKey } from './iterationNoticeKey'
 import { QueryProgressState } from './QueryProgress'
 import { showChatGptPlanError } from './showChatGptPlanError'
@@ -570,6 +571,7 @@ export function useChatStreamManager({
           )
         }
 
+        const gaps = folderLinkGaps(app, result.mutations)
         setChatMessages((previous) => {
           const responseIndex = previous.findIndex(
             (message) => message.id === responseId,
@@ -581,7 +583,7 @@ export function useChatStreamManager({
                 message.role === 'assistant' &&
                 (message.verbexChangeLedger?.applied ?? 0) > 0,
             )
-          const ledger = changeLedger(result.mutations, priorApplied)
+          const ledger = changeLedger(result.mutations, priorApplied, gaps)
           return ledger
             ? insertBeforeMessage(previous, responseId, [
                 {
@@ -609,10 +611,14 @@ export function useChatStreamManager({
                 id: uuidv4(),
                 verbexToolSummary: true,
                 content: [
-                  t(
-                    'ui.useChatStreamManager.evidenceLedgerSearchCandidatesSourceDocumentsReturned',
-                    { p0: discovered, p1: inspected.length },
-                  ) +
+                  t('ui.useChatStreamManager.sourcesRead', {
+                    p0: inspected.length,
+                  }) +
+                    (discovered > 0
+                      ? t('ui.useChatStreamManager.evidenceCandidates', {
+                          p0: discovered,
+                        })
+                      : '') +
                     (result.mutations.length === 0
                       ? t('ui.useChatStreamManager.noRecordedApply')
                       : ''),

@@ -121,6 +121,7 @@ export function initialAgentDirective({
   input,
   digests,
   packedContext,
+  context,
   turns,
 }: Pick<Plan, 'workflowRuntime'> & {
   plan: Extract<Plan['plan'], { kind: 'agent_loop' }>
@@ -130,6 +131,7 @@ export function initialAgentDirective({
     | 'contextPolicy'
     | 'digests'
     | 'packedContext'
+    | 'context'
     | 'turns'
   > & { toolsEnabled: boolean; input: AgentRunInput }) {
   return toolsEnabled &&
@@ -172,6 +174,7 @@ export function initialAgentDirective({
                 plan,
                 digests,
                 packedContext,
+                context,
               )
             ? { requireToolCall: true }
             : continuationRequiresToolCall({

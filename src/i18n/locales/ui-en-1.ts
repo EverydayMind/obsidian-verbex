@@ -137,8 +137,11 @@ export const ui1 = {
     acceptTheCurrentResultWithoutFurtherAttempts:
       'Accept the current result without further attempts to fix it?',
     applyAsIsY: 'Apply as is (Y)',
-    evidenceLedgerSearchCandidatesSourceDocumentsReturned:
-      'Evidence ledger: {p0} search candidates, {p1} source documents returned by reads (see scope records for review coverage)',
+    sourcesRead: 'Sources read: {p0}',
+    evidenceCandidates: ' · candidates found by tools: {p0}',
+    indexingNotice: 'Indexing the vault ({p0}%).',
+    indexingKeywordFallback:
+      ' Until it finishes, answers rely mostly on keyword search.',
     theModelRepeatedlyReturnedPlainTextInstead:
       'The model repeatedly returned plain text instead of an actual tool_call. ',
     theLastToolResultMayNotHave:

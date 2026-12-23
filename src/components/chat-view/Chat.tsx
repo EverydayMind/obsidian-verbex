@@ -82,10 +82,12 @@ import ChatUserInput, { ChatUserInputRef } from './chat-input/ChatUserInput'
 import { editorStateToPlainText } from './chat-input/utils/editor-state-to-plain-text'
 import { plainTextToEditorState } from './chat-input/utils/plain-text-to-editor-state'
 import { ChatContextSelector } from './ChatContextSelector'
+import { warmChatEmbedding } from './chatEmbeddingWarmup'
 import { ChatListDropdown } from './ChatListDropdown'
 import { ChatModelReadinessBanner } from './ChatModelReadinessBanner'
 import { buildConfirmedSelectionSubmission } from './companionSubmission'
 import { CompatibilityBanner } from './CompatibilityBanner'
+import IndexingNotice from './IndexingNotice'
 import OffscreenUnsavedCard, { OffscreenDoc } from './OffscreenUnsavedCard'
 import { PluginApprovalBanner } from './PluginApprovalBanner'
 import QueryProgress, { QueryProgressState } from './QueryProgress'
@@ -194,6 +196,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
   const [excludedToolNames, setExcludedToolNames] = useState<string[]>([])
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const proposalSeeds = useRef(new Map<string, ToolCallRequest[]>())
+  const embeddingWarmupStarted = useRef(false)
   const [auditLog, setAuditLog] = useState<AuditTurnRecord[]>([])
   const [focusedMessageId, setFocusedMessageId] = useState<string | null>(null)
   const [currentConversationId, setCurrentConversationId] =
@@ -1729,11 +1732,19 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
       />
       <CompatibilityBanner app={app} plugin={plugin} settings={settings} />
       {browserControl}
+      <IndexingNotice plugin={plugin} />
       <ChatUserInput
         key={inputMessage.id} // this is needed to clear the editor when the user submits a new message
         ref={(ref) => registerChatUserInputRef(inputMessage.id, ref)}
         initialSerializedEditorState={inputMessage.content}
         onChange={(content) => {
+          if (
+            !embeddingWarmupStarted.current &&
+            editorStateToPlainText(content).trim()
+          ) {
+            embeddingWarmupStarted.current = true
+            warmChatEmbedding(plugin.settings)
+          }
           setInputMessage((prevInputMessage) => ({
             ...prevInputMessage,
             content,

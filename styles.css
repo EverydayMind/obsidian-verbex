@@ -4506,3 +4506,29 @@ body .cm-tooltip.verbex-link-suggest-tooltip {
 .verbex-note-result-indent-4 {
   margin-inline-start: var(--size-4-8);
 }
+
+/* Whole-vault index approval: explanation dialog, notice buttons, chat line */
+.verbex-index-approval dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--size-4-2) var(--size-4-4);
+  margin: var(--size-4-3) 0;
+}
+
+.verbex-index-approval dt {
+  color: var(--text-muted);
+}
+
+.verbex-index-approval dd {
+  margin: 0;
+}
+
+.verbex-index-approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.verbex-query-progress button {
+  margin: 0 0 var(--size-4-1) var(--size-4-2);
+}

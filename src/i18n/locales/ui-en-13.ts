@@ -33,7 +33,7 @@ export const census = {
   literal:
     'These results match literal conditions; their meaning has not been checked',
   explanation:
-    'The evidence ledger lists source text read to the end; this card lists census query results',
+    'Sources read are the notes and documents opened by read tools (including partial reads); this card is the result of an exhaustive query.',
   note: 'Note',
   date: 'Date',
   location: 'Location',

@@ -13,6 +13,7 @@ import {
 import type { ConfigFolders } from '../../security/vaultPathPolicy'
 import { ProposedChange } from '../../verbex/types'
 import { prepareStructuredFields } from '../obsidian-core/structuredFileValidation'
+import { readVaultText } from '../rag/documentSources/textFiles'
 
 export type ToolResult =
   | {
@@ -266,7 +267,7 @@ export async function readToolText(
         !isAllowedHiddenConfigPath(ctx.app, file.path, ctx.configFolders))
     )
       return null
-    return ctx.app.vault.cachedRead(file)
+    return readVaultText(ctx.app, file)
   }
   if (
     !ctx.configFolders ||

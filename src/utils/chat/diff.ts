@@ -89,9 +89,14 @@ export function createDiffBlocks(
 
   const currentLines = previous
   const incomingLines = next
+  // Prevent trailing carriage returns from being trimmed during comparison.
   const advLineChanges = advDiffComputer.computeDiff(
-    currentLines,
-    incomingLines,
+    currentLines.some((line) => line.endsWith('\r'))
+      ? currentLines.map((line) => line.replace(/\r$/, '\u240d'))
+      : currentLines,
+    incomingLines.some((line) => line.endsWith('\r'))
+      ? incomingLines.map((line) => line.replace(/\r$/, '\u240d'))
+      : incomingLines,
     advOptions,
   ).changes
 

@@ -69,6 +69,18 @@ export function fitAgentContext(input: {
         return b.index - a.index
       })
     for (const { index } of removable) {
+      const item = trace.items[index]
+      if (!item.properties && !item.expandedSnippet) continue
+      const {
+        properties: _properties,
+        expandedSnippet: _expanded,
+        ...base
+      } = item
+      trace.items[index] = base
+      text = render()
+      if (estimateTokens(text) <= input.targetTokens) return result()
+    }
+    for (const { index } of removable) {
       trace.items[index] = {
         ...trace.items[index],
         included_in_context: false,

@@ -18,6 +18,7 @@ import { executeRestore } from './executeRestore'
 import { TidyLedger, executeFamilyTool } from './familyLocalTools'
 import { executeFileToolWithMentions } from './fileLocalTools'
 import { assertIndexArguments, executeIndexTool } from './indexLocalTools'
+import { type LocalExecutionContext, exposedNames } from './localCallFacts'
 import { createLocalCensus } from './localCensus'
 import { NOTE_LOCAL_NAMES, SEARCH_LOCAL_NAMES } from './localDispatchNames'
 import { createLocalQuerySessions } from './localQuerySessions'
@@ -34,7 +35,6 @@ import {
 } from './localToolCommon'
 import { executeNoteTool } from './noteLocalTools'
 import { assertQueryWorkflow, queryExports } from './queryExportDispatch'
-import type { LocalExecutionContext } from './readFilesBudget'
 import { getReportStyleToolDefinitions } from './reportStyleTools'
 import { executeSearchTool } from './searchLocalTools'
 import { readerProviders } from './sourceReadHint'
@@ -135,7 +135,7 @@ export class LocalToolRegistry {
       getSemanticProvider: this.getSemanticProvider,
       getToolRequestLogPath: this.getToolRequestLogPath,
       getPriorityFolder: this.getPriorityFolder,
-      exposedToolNames: providerContext?.snapshot?.toolNames,
+      exposedToolNames: exposedNames(providerContext),
       readFilesTokenLimit: providerContext?.readFilesTokenLimit,
       readerProviders: readerProviders(
         this.providerRegistry?.native?.getStatuses(),

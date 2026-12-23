@@ -1,5 +1,6 @@
 import { App, TFile } from 'obsidian'
 
+import { LOCAL_E5_FP16_MODEL_ID } from '../../constants'
 import { LexicalIndexRepository } from '../../context/LexicalIndex'
 import {
   EMBEDDING_FAILURE_NOTICE_DURATION_MS,
@@ -22,7 +23,11 @@ import {
   selectDiverseRetrievalHits,
 } from '../routing/retrievalRouting'
 
-import { Bm25Index, computeTermFreq } from './bm25'
+import {
+  type ChunkKeywordIndex,
+  ChunkKeywordIndexBuilds,
+  type IndexedChunkCandidate,
+} from './chunkKeywordIndex'
 import { dailyNoteExclusion } from './dailyNoteFilter'
 import { groupDocumentResults } from './documentSources/companions'
 import {
@@ -31,6 +36,7 @@ import {
   shouldIndexSource,
 } from './documentSources/indexableSources'
 import { extractorKey } from './documentSources/projection'
+import { isTextFilePath, mayEmbedTextFiles } from './documentSources/textFiles'
 import { getEmbeddingModelClient } from './embedding'
 import { embeddingSettingsChanged } from './embeddingIndexHold'
 import type { EmbeddingIndexMutation } from './embeddingIndexQueue'
@@ -38,6 +44,10 @@ import {
   getActiveEmbeddingModelId,
   isEmbeddingIndexReady,
 } from './embeddingIndexState'
+import {
+  FullIndexApprovalRequiredError,
+  type FullRunPlan,
+} from './fullIndexGate'
 import {
   type DiscoveredGraphRelation,
   discoverAdjacentChunks,
@@ -55,6 +65,7 @@ import {
   extractMarkdownLinkReferences,
   resolveLinkedMarkdownFile,
 } from './linkedMarkdown'
+import { isLocalE5Warm } from './localE5'
 import { NoteVectorCache, type NoteVectorCacheStats } from './noteVectorCache'
 import {
   RELATED_VECTOR_QUERY_LIMIT,
@@ -92,11 +103,6 @@ import { SourceTextReader } from './sourceTextReader'
 
 export type QueryResult = LegacyQueryResult
 
-type IndexedChunkCandidate = Omit<SelectEmbedding, 'embedding' | 'content'> & {
-  content?: string
-}
-
-/** Candidate rows may omit content until the final hydration phase. */
 type QueryCandidate = IndexedChunkCandidate & { similarity: number }
 
 /** Provenance is kept by indexed row id until the legacy result is adapted. */
@@ -201,6 +207,7 @@ export type SemanticQueryOutcome =
 
 export type RAGQueryInput = {
   query: string
+  waitForLocalEmbeddingStart?: boolean
   onSemanticOutcome?: (outcome: SemanticQueryOutcome) => void
   scope?: {
     files: string[]
@@ -276,11 +283,8 @@ export class RAGEngine {
   private static readonly QUERY_EMBEDDING_CACHE_SIZE = 20
   // In-memory BM25 index over the indexed chunks, rebuilt lazily whenever
   // the vault index changes or the embedding model is switched
-  private bm25IndexCache: {
-    modelId: string
-    chunks: IndexedChunkCandidate[]
-    index: Bm25Index
-  } | null = null
+  private bm25IndexCache: ChunkKeywordIndex | null = null
+  private readonly bm25IndexBuilds = new ChunkKeywordIndexBuilds()
   private indexCacheGeneration = 0
   private indexedChunksCache: {
     modelId: string
@@ -297,7 +301,7 @@ export class RAGEngine {
     lexicalIndex?: LexicalIndexRepository,
     private readonly onEmbeddingRuntimeMissing: () => void = () => {},
     private readonly onIndexActivity: (event: {
-      type: 'start' | 'progress' | 'finish'
+      type: 'start' | 'progress' | 'finish' | 'refused'
       source: 'automatic' | 'manual'
       progress?: IndexProgress
       summary?: {
@@ -307,7 +311,13 @@ export class RAGEngine {
         ok: boolean
       }
     }) => void = () => {},
-    options?: { inputActivity?: { lastInputAt(): number | null } },
+    private readonly options?: {
+      inputActivity?: { lastInputAt(): number | null }
+      /** Whether a run of the engine's own may cover most of the vault. */
+      mayRunFullIndex?: (plan: FullRunPlan) => boolean
+      /** Such a run is waiting for the user's answer. */
+      isApprovalPending?: () => boolean
+    },
   ) {
     this.app = app
     this.settings = settings
@@ -548,7 +558,11 @@ export class RAGEngine {
   async rebuildEmbeddingIndex(
     embeddingModel: EmbeddingModelClient,
     onQueryProgressChange?: (indexProgress: IndexProgress) => void,
-    options: { signal?: AbortSignal; timeoutMs?: number } = {},
+    options: {
+      signal?: AbortSignal
+      timeoutMs?: number
+      resume?: boolean
+    } = {},
   ): Promise<void> {
     // An explicit rebuild owns the indexing slot. Finish an incremental run
     // (or cancel it) before clearing and rebuilding the selected model.
@@ -558,7 +572,9 @@ export class RAGEngine {
     await this.runIndexUpdate(
       embeddingModel,
       {
-        reindexAll: true,
+        // The caller asked the user before it came here.
+        approved: true,
+        reindexAll: options.resume !== true,
         requireComplete: true,
         signal: options.signal,
         timeoutMs: options.timeoutMs,
@@ -584,6 +600,7 @@ export class RAGEngine {
       signal?: AbortSignal
       timeoutMs?: number
       source?: 'automatic' | 'manual'
+      approved?: boolean
     },
     onQueryProgressChange?: (queryProgress: QueryProgressState) => void,
   ): Promise<void> {
@@ -621,6 +638,10 @@ export class RAGEngine {
             this.settings.embeddingIndexState?.phase === 'rebuilding',
           signal: controller.signal,
           timeoutMs: options.timeoutMs,
+          source,
+          mayRunFullIndex: options.approved
+            ? undefined
+            : this.options?.mayRunFullIndex,
         },
         (indexProgress) => {
           summary.totalFiles = indexProgress.totalFiles
@@ -640,12 +661,16 @@ export class RAGEngine {
       ) ?? Promise.resolve(false)
     this.vaultIndexUpdatePromise = updatePromise
     let ok = false
+    let refused = false
     try {
       await updatePromise
       ok = true
+    } catch (error) {
+      refused = error instanceof FullIndexApprovalRequiredError
+      throw error
     } finally {
       this.onIndexActivity({
-        type: 'finish',
+        type: refused ? 'refused' : 'finish',
         source,
         summary: { ...summary, ok: ok && summary.saved },
       })
@@ -726,9 +751,11 @@ export class RAGEngine {
     const semanticReady = this.isSemanticSearchReady()
     if (bm25Weight < 1 && this.isSemanticSearchReady()) {
       try {
-        queryEmbedding = signal
-          ? await this.getQueryEmbedding(query, signal)
-          : await this.getQueryEmbedding(query)
+        queryEmbedding = input.waitForLocalEmbeddingStart
+          ? await this.getQueryEmbedding(query, signal, true)
+          : signal
+            ? await this.getQueryEmbedding(query, signal)
+            : await this.getQueryEmbedding(query)
       } catch (error) {
         if (!this.handleOptionalEmbeddingFailure(error)) throw error
         // A hybrid query can still return lexical results immediately after
@@ -875,6 +902,12 @@ export class RAGEngine {
       candidates.map(async (candidate) => {
         if (isAiPrivatePath(candidate.path)) return null
         const file = this.app?.vault?.getFileByPath?.(candidate.path)
+        if (isTextFilePath(candidate.path))
+          return file &&
+            file.stat.mtime === candidate.mtime &&
+            shouldIndexSource(file, this.settings, true, this.app)
+            ? candidate
+            : null
         if (!isDocumentPath(candidate.path))
           // Rows of a note excluded by type can outlive the setting until
           // the next reconcile removes them.
@@ -1150,6 +1183,13 @@ export class RAGEngine {
     signal?: AbortSignal,
   ): Promise<RelatedCandidate[]> {
     if (!this.vectorManager || !this.embeddingModel) return []
+    // An open file may be embedded here, so the same consent applies.
+    if (
+      isTextFilePath(activeFile.path) &&
+      (!mayEmbedTextFiles(this.settings, this.embeddingModel.id) ||
+        !shouldIndexSource(activeFile, this.settings, true, this.app))
+    )
+      return []
     const source = isDocumentPath(activeFile.path)
       ? await new SourceTextReader(this.app).read(activeFile.path)
       : null
@@ -1629,7 +1669,7 @@ export class RAGEngine {
       throwIfRelatedNotesAborted(input.signal)
       const seedScore = directHitScore(seed)
       const seedRelations: DiscoveredGraphRelation[] = []
-      if (seed.content !== undefined && !isDocumentPath(seed.locator.path)) {
+      if (seed.content !== undefined && /\.md$/i.test(seed.locator.path)) {
         seedRelations.push(
           ...discoverWikilinkOut(
             seed.content,
@@ -2005,58 +2045,22 @@ export class RAGEngine {
     return hash === 0 ? 1 : hash
   }
 
-  private async getBm25Index(): Promise<{
-    chunks: IndexedChunkCandidate[]
-    index: Bm25Index
-  }> {
-    if (!this.embeddingModel) {
+  private async getBm25Index(): Promise<ChunkKeywordIndex> {
+    const model = this.embeddingModel
+    if (!model) {
       throw new Error('Embedding model is not set')
     }
-    if (
-      this.bm25IndexCache &&
-      this.bm25IndexCache.modelId === this.embeddingModel.id
-    ) {
+    if (this.bm25IndexCache?.modelId === model.id) {
       return this.bm25IndexCache
     }
     const generation = this.indexCacheGeneration
     const manager = this.vectorManager
-    const model = this.embeddingModel
-    const chunks = (await manager?.getAllIndexedChunkMetadata(model)) ?? []
-    const legacyChunks = chunks.filter(
-      (chunk) =>
-        !chunk.metadata.termFreq ||
-        !Number.isInteger(chunk.metadata.termLength),
+    const result = await this.bm25IndexBuilds.get(
+      generation,
+      manager,
+      model,
+      () => manager === this.vectorManager,
     )
-    let legacyContentById = new Map<number, string>()
-    if (legacyChunks.length > 0 && manager && manager === this.vectorManager) {
-      const hydratedLegacyChunks = await manager.getIndexedChunksByIds(
-        legacyChunks.map((chunk) => chunk.id),
-        model,
-      )
-      legacyContentById = new Map(
-        hydratedLegacyChunks.map((chunk) => [chunk.id, chunk.content]),
-      )
-    }
-    const index = Bm25Index.fromTermFreqs(
-      chunks.map((chunk) => {
-        const termLength = chunk.metadata.termLength
-        if (
-          chunk.metadata.termFreq &&
-          typeof termLength === 'number' &&
-          Number.isInteger(termLength)
-        ) {
-          return {
-            termFreq: chunk.metadata.termFreq,
-            length: termLength,
-          }
-        }
-        const content = chunk.content ?? legacyContentById.get(chunk.id)
-        return content === undefined
-          ? { termFreq: {}, length: 0 }
-          : computeTermFreq(content)
-      }),
-    )
-    const result = { modelId: model.id, chunks, index }
     if (
       !this.readOnlyAssembly &&
       generation === this.indexCacheGeneration &&
@@ -2170,6 +2174,7 @@ export class RAGEngine {
   private async getQueryEmbedding(
     query: string,
     signal?: AbortSignal,
+    waitForLocalEmbeddingStart?: boolean,
   ): Promise<number[]> {
     if (!this.embeddingModel) {
       throw new Error('Embedding model is not set')
@@ -2187,6 +2192,18 @@ export class RAGEngine {
       return cached
     }
     const controller = new AbortController()
+    const activeModel = this.settings.embeddingModels.find(
+      (model) => model.id === this.embeddingModel?.id,
+    )
+    // Local E5 worker startup measured approximately 2.9 seconds.
+    const LOCAL_E5_START_TIMEOUT_MS = 8_000
+    const deadline =
+      waitForLocalEmbeddingStart &&
+      activeModel?.id === LOCAL_E5_FP16_MODEL_ID &&
+      activeModel.providerType === 'local' &&
+      !isLocalE5Warm(this.settings.localEmbeddingDevice)
+        ? LOCAL_E5_START_TIMEOUT_MS
+        : RAGEngine.SEMANTIC_QUERY_TIMEOUT_MS
     let timeoutId: ReturnType<typeof runtimeTimers.setTimeout> | null = null
     const forwardAbort = () => controller.abort()
     signal?.addEventListener('abort', forwardAbort, { once: true })
@@ -2199,9 +2216,9 @@ export class RAGEngine {
         timeoutId = runtimeTimers.setTimeout(() => {
           // Reject first so fetch implementations that synchronously reject
           // on abort cannot replace the user-facing timeout classification.
-          reject(new RequestTimeoutError(RAGEngine.SEMANTIC_QUERY_TIMEOUT_MS))
+          reject(new RequestTimeoutError(deadline))
           controller.abort()
-        }, RAGEngine.SEMANTIC_QUERY_TIMEOUT_MS)
+        }, deadline)
       })
       const embedding = await Promise.race([embeddingRequest, timeout])
       throwIfRelatedNotesAborted(signal)
@@ -2230,6 +2247,7 @@ export class RAGEngine {
       this.settings.verbex.search.mode === 'bm25' ||
       this.vaultIndexUpdatePromise ||
       !this.embeddingModel ||
+      this.options?.isApprovalPending?.() ||
       this.semanticFailureUntil === Infinity
     )
       return
@@ -2238,6 +2256,7 @@ export class RAGEngine {
       reindexAll: false,
       source: 'automatic',
     }).catch((error) => {
+      if (error instanceof FullIndexApprovalRequiredError) return
       if (this.handleOptionalEmbeddingFailure(error)) return
       console.warn('Background embedding index update failed', error)
     })

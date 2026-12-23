@@ -109,6 +109,19 @@ const verbexSearchSchema = z.object({
       embed: false,
       autoMaxBytes: 30 * 1024 * 1024,
     }),
+  // CSV, TSV and TXT files. `enabled` stays unset until the user decides.
+  textFiles: z
+    .object({
+      enabled: z.boolean().optional().catch(undefined),
+      // Model and address that may receive these files (embeddingDestination).
+      embedConsentTarget: z.string().optional().catch(undefined),
+    })
+    .catch({}),
+  // The answer given for a whole-vault index run that has not finished yet.
+  fullIndex: z
+    .object({ target: z.string(), state: z.enum(['approved', 'stopped']) })
+    .optional()
+    .catch(undefined),
   includeAttachments: z.boolean().catch(false),
   reranker: z
     .object({

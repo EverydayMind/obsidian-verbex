@@ -5,12 +5,14 @@ import { inlineCode } from '../utils/inlineCode'
 
 import { unconfirmedCoverageText } from './documentReadCoverageText'
 import type { TurnRecord } from './turnLedger'
+import { unobservedOwnWrites } from './unobservedOwnWrites'
 
 /** Merge only retained, delivered ranges of the same provider/source/revision/scope. */
 export function documentReadSummaries(
   turns: readonly TurnRecord[],
   audience: 'model' | 'ui' = 'model',
 ): string[] {
+  const excluded = audience === 'ui' ? unobservedOwnWrites(turns) : new Set()
   const groups = new Map<
     string,
     {
@@ -22,6 +24,7 @@ export function documentReadSummaries(
   for (const turn of turns) {
     if (turn.documentReadsDropped) groups.clear()
     for (const fact of turn.documentReads ?? []) {
+      if (excluded.has(fact)) continue
       if (fact.state === 'invalidated') {
         const target = fact.path.normalize('NFC').toLowerCase()
         for (const [path, group] of groups)

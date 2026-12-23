@@ -70,9 +70,11 @@ import {
   installDocumentIndexing,
   reconcileDocuments,
 } from './core/rag/documentSources/runtime'
+import { isTextFilePath } from './core/rag/documentSources/textFiles'
 import { watchTypeExclusion } from './core/rag/documentSources/typeExclusionWatcher'
 import { getEmbeddingModelClient } from './core/rag/embedding'
 import {
+  type EmbeddingHold,
   EmbeddingIndexActivityStore,
   shouldNotifyEmbeddingIndex,
 } from './core/rag/embeddingIndexActivity'
@@ -89,6 +91,7 @@ import {
   failEmbeddingIndexRebuild,
   selectEmbeddingModel,
 } from './core/rag/embeddingIndexState'
+import { FullIndexApprovalRequiredError } from './core/rag/fullIndexGate'
 import { resolveLinkedMarkdownFile } from './core/rag/linkedMarkdown'
 import { configureLocalE5, disposeLocalE5 } from './core/rag/localE5'
 import { configureLocalE5Gpu } from './core/rag/localE5Gpu'
@@ -118,7 +121,6 @@ import {
 } from './database/json/migrateToJsonDatabase'
 import {
   DEFAULT_EMBEDDING_REBUILD_TIMEOUT_MS,
-  type EmbeddingErrorKind,
   classifyEmbeddingError,
   isEmbeddingIndexAbortError,
 } from './database/modules/vector/VectorManager'
@@ -132,6 +134,7 @@ import {
   VERBEX_RELATED_ICON,
   registerVerbexIcons,
 } from './icons'
+import { IndexApprovalCoordinator } from './indexing/IndexApprovalCoordinator'
 import { continueAtCursor, rewriteSelection } from './inlineWritingCommands'
 import { existsSync, join, nodeProcess } from './platform/node/api'
 import { PluginConnectorHost } from './provider/connectors/PluginConnectorHost'
@@ -304,8 +307,26 @@ export default class VerbexPlugin extends Plugin {
   private ragEngineInitializing = false
   private timeoutIds: number[] = []
   private pendingVaultIndexUpdate = false
-  private embeddingIndexHold: EmbeddingErrorKind | null = null
+  private embeddingIndexHold: EmbeddingHold | null = null
   readonly embeddingIndexActivity = new EmbeddingIndexActivityStore()
+  readonly indexApproval = new IndexApprovalCoordinator({
+    app: this.app,
+    settings: () => this.settings,
+    save: (settings) => this.setSettings(settings),
+    hold: (waiting) => {
+      if (!waiting) return this.releaseEmbeddingIndexHold()
+      this.embeddingIndexHold = 'approval'
+      this.embeddingIndexActivity.setHold('approval')
+    },
+    refreshKeywordIndex: async () => {
+      await this.verbexController.refreshLexicalIndex()
+      await this.verbexController.lexicalIndex.persistIfDirty()
+    },
+    rebuild: (modelId, onProgress, options) =>
+      this.rebuildEmbeddingIndex(modelId, onProgress, options),
+    cancel: () => this.cancelEmbeddingIndexRebuild(),
+    isActive: () => this.lifecycle.isActive,
+  })
   private runtimeMissingNotified = false
   private readonly openErrorModals = new Set<string>()
   private documentIndexing: DocumentIndexingControl | null = null
@@ -718,35 +739,8 @@ export default class VerbexPlugin extends Plugin {
       id: 'index-refresh',
       name: commandName(t('ui.main.verbexUpdateIndex')),
       callback: async () => {
-        if (!(await this.ensureReady())) return
-        this.releaseEmbeddingIndexHold()
-        const notice = new Notice(t('notices.index.rebuilding'), 0)
-        let failed = false
-        try {
-          await this.verbexController.refreshLexicalIndex()
-          await this.verbexController.lexicalIndex.persistIfDirty()
-          // A pending model switch keeps the previous model active for
-          // fallback retrieval. An explicit full rebuild must nevertheless
-          // use the model selected in Settings, not that retained active
-          // model.
-          if (this.shouldScheduleEmbeddingIndexUpdate())
-            await this.rebuildEmbeddingIndex(
-              this.settings.embeddingModelId,
-              (indexProgress) => {
-                notice.setMessage(formatIndexProgressNotice(indexProgress))
-              },
-            )
-          notice.setMessage(t('notices.index.rebuilt'))
-        } catch (error) {
-          console.error(error)
-          failed = true
-          if (this.lifecycle.isActive)
-            notice.setMessage(
-              `${t('notices.index.embeddingFailed')}\n${error instanceof Error ? error.message : String(error)}`,
-            )
-        } finally {
-          this.registerTimeout(() => notice.hide(), indexNoticeMs(failed))
-        }
+        if (await this.ensureReady())
+          await this.indexApproval.refreshEverything()
       },
     })
 
@@ -755,12 +749,17 @@ export default class VerbexPlugin extends Plugin {
       name: commandName(t('ui.main.verbexUpdateModifiedFileIndex')),
       callback: async () => {
         if (!(await this.ensureReady())) return
-        this.releaseEmbeddingIndexHold()
+        const waiting = this.indexApproval.isWaiting()
+        if (!waiting) this.releaseEmbeddingIndexHold()
         const notice = new Notice(t('notices.index.updating'), 0)
         let failed = false
         try {
           await this.verbexController.refreshLexicalIndex()
           await this.verbexController.lexicalIndex.persistIfDirty()
+          if (waiting) {
+            void this.indexApproval.review()
+            return notice.hide()
+          }
           if (this.shouldScheduleEmbeddingIndexUpdate()) {
             const ragEngine = await this.getRAGEngine(
               'explicit-index-update-modified',
@@ -781,6 +780,9 @@ export default class VerbexPlugin extends Plugin {
           }
           notice.setMessage(t('notices.index.updated'))
         } catch (error) {
+          // The explanation is on screen; it starts the run when allowed.
+          if (error instanceof FullIndexApprovalRequiredError)
+            return notice.hide()
           console.error(error)
           failed = true
           if (this.lifecycle.isActive)
@@ -1277,6 +1279,8 @@ export default class VerbexPlugin extends Plugin {
         })
       if (this.lifecycle.isActive && this.readinessState === 'ready') {
         void this.notifyResumableRuns()
+        // Asking about the index can wait until startup work has settled.
+        this.registerTimeout(() => void this.indexApproval.start(), 5000)
       }
     }
   }
@@ -1317,6 +1321,7 @@ export default class VerbexPlugin extends Plugin {
       )
     }
     uninstallAiPrivacy()
+    this.indexApproval.dispose()
     removeHostAdvertisement(this)
     disposeLocalE5()
     // Close the gate before the first await so nothing new can start while
@@ -1563,9 +1568,11 @@ export default class VerbexPlugin extends Plugin {
     await this.embeddingRebuildPromise?.catch(() => undefined)
   }
 
-  async rebuildEmbeddingIndex(
-    modelId: string = this.settings.embeddingModelId,
-    onProgress?: (progress: IndexProgress) => void,
+  /** Only `indexApproval` calls this, after the user allowed the run. */
+  private async rebuildEmbeddingIndex(
+    modelId: string,
+    onProgress: (progress: IndexProgress) => void,
+    { resume }: { resume: boolean },
   ): Promise<void> {
     if (this.embeddingRebuildPromise) {
       throw new Error('An embedding index rebuild is already in progress.')
@@ -1593,14 +1600,11 @@ export default class VerbexPlugin extends Plugin {
         }
 
         const ragEngine = await this.getRAGEngine('explicit-embedding-rebuild')
-        await ragEngine.rebuildEmbeddingIndex(
-          embeddingModel,
-          (indexProgress) => onProgress?.(indexProgress),
-          {
-            signal: controller.signal,
-            timeoutMs: DEFAULT_EMBEDDING_REBUILD_TIMEOUT_MS,
-          },
-        )
+        await ragEngine.rebuildEmbeddingIndex(embeddingModel, onProgress, {
+          resume,
+          signal: controller.signal,
+          timeoutMs: DEFAULT_EMBEDDING_REBUILD_TIMEOUT_MS,
+        })
 
         // VectorManager's normal save callback is debounced. A rebuild must
         // finish the durable DB dump before the model is promoted to active.
@@ -2140,6 +2144,8 @@ export default class VerbexPlugin extends Plugin {
                   (event) => {
                     if (event.type === 'start')
                       this.embeddingIndexActivity.start()
+                    if (event.type === 'refused')
+                      this.embeddingIndexActivity.refuse()
                     if (event.type === 'progress' && event.progress)
                       this.embeddingIndexActivity.update(event.progress)
                     if (event.type === 'finish' && event.summary) {
@@ -2170,7 +2176,11 @@ export default class VerbexPlugin extends Plugin {
                       }
                     }
                   },
-                  { inputActivity: this.inputActivity },
+                  {
+                    inputActivity: this.inputActivity,
+                    mayRunFullIndex: (plan) => this.indexApproval.allows(plan),
+                    isApprovalPending: () => this.indexApproval.isWaiting(),
+                  },
                 ),
               (late) => late.cleanup(),
             )
@@ -2178,7 +2188,7 @@ export default class VerbexPlugin extends Plugin {
               let queued = false
               for (const path of paths) {
                 const file = this.app.vault.getAbstractFileByPath(path)
-                if (file && this.shouldIndexMarkdownFile(file)) {
+                if (file && this.isIndexedVaultFile(file)) {
                   this.embeddingIndexQueue.enqueueUpsert(path, file.stat.mtime)
                   queued = true
                 }
@@ -2287,10 +2297,10 @@ export default class VerbexPlugin extends Plugin {
 
   private registerVaultIndexEventHandlers() {
     this.startupDiagnostics.mark('vault-events:registered')
-    const scheduleUpsertIfMarkdown = (file: TAbstractFile) => {
+    const scheduleUpsertIfIndexed = (file: TAbstractFile) => {
       if (
         this.shouldScheduleEmbeddingIndexUpdate() &&
-        this.shouldIndexMarkdownFile(file)
+        this.isIndexedVaultFile(file)
       ) {
         this.scheduleVaultIndexUpdate({
           type: 'upsert',
@@ -2305,8 +2315,8 @@ export default class VerbexPlugin extends Plugin {
         this.recordVaultEvent('create', file)
         this.verbexController.catalogService.invalidateForPath(file.path)
         invalidateVaultFileMentionIndex(this.app)
-        scheduleUpsertIfMarkdown(file)
-        if (this.shouldIndexMarkdownFile(file)) {
+        scheduleUpsertIfIndexed(file)
+        if (this.isIndexedVaultFile(file)) {
           this.scheduleLexicalIndex({ type: 'upsert', file })
         }
       }),
@@ -2315,8 +2325,8 @@ export default class VerbexPlugin extends Plugin {
       this.app.vault.on('modify', (file) => {
         this.recordVaultEvent('modify', file)
         this.verbexController.catalogService.invalidateForPath(file.path)
-        scheduleUpsertIfMarkdown(file)
-        if (this.shouldIndexMarkdownFile(file)) {
+        scheduleUpsertIfIndexed(file)
+        if (this.isIndexedVaultFile(file)) {
           this.scheduleLexicalIndex({ type: 'upsert', file })
         }
       }),
@@ -2328,7 +2338,7 @@ export default class VerbexPlugin extends Plugin {
         invalidateVaultFileMentionIndex(this.app)
         if (
           this.shouldScheduleEmbeddingIndexUpdate() &&
-          this.shouldIndexMarkdownFile(file)
+          this.isIndexedVaultFile(file)
         ) {
           this.scheduleVaultIndexUpdate({
             type: 'remove',
@@ -2336,7 +2346,7 @@ export default class VerbexPlugin extends Plugin {
             observedMtime: file.stat.mtime,
           })
         }
-        if (this.shouldIndexMarkdownFile(file)) {
+        if (this.isIndexedVaultFile(file)) {
           this.scheduleLexicalIndex({ type: 'remove', path: file.path })
         }
       }),
@@ -2349,18 +2359,19 @@ export default class VerbexPlugin extends Plugin {
           oldPath,
         )
         invalidateVaultFileMentionIndex(this.app)
-        const oldPathWasMarkdown =
-          oldPath.endsWith('.md') && !this.isVerbexInternalPath(oldPath)
-        if (oldPathWasMarkdown) {
+        const oldPathWasIndexed =
+          (oldPath.endsWith('.md') || this.isIndexedTextFile(oldPath)) &&
+          !this.isVerbexInternalPath(oldPath)
+        if (oldPathWasIndexed) {
           if (this.shouldScheduleEmbeddingIndexUpdate()) {
             this.embeddingIndexQueue.enqueueRename(
               oldPath,
-              this.shouldIndexMarkdownFile(file) ? file.path : null,
-              this.shouldIndexMarkdownFile(file) ? file.stat.mtime : null,
+              this.isIndexedVaultFile(file) ? file.path : null,
+              this.isIndexedVaultFile(file) ? file.stat.mtime : null,
             )
             this.scheduleVaultIndexUpdateTimer()
           }
-          if (this.shouldIndexMarkdownFile(file)) {
+          if (this.isIndexedVaultFile(file)) {
             this.scheduleLexicalIndex({ type: 'remove', path: oldPath })
             this.scheduleLexicalIndex({ type: 'upsert', file })
           } else {
@@ -2368,8 +2379,8 @@ export default class VerbexPlugin extends Plugin {
           }
           return
         }
-        scheduleUpsertIfMarkdown(file)
-        if (this.shouldIndexMarkdownFile(file)) {
+        scheduleUpsertIfIndexed(file)
+        if (this.isIndexedVaultFile(file)) {
           this.scheduleLexicalIndex({ type: 'upsert', file })
         }
       }),
@@ -2378,8 +2389,8 @@ export default class VerbexPlugin extends Plugin {
       this.app,
       () => this.settings,
       (file) => {
-        scheduleUpsertIfMarkdown(file)
-        if (this.shouldIndexMarkdownFile(file)) {
+        scheduleUpsertIfIndexed(file)
+        if (this.isIndexedVaultFile(file)) {
           this.scheduleLexicalIndex({ type: 'upsert', file })
         }
       },
@@ -2474,11 +2485,19 @@ export default class VerbexPlugin extends Plugin {
     return this.settings.verbex.search.mode !== 'bm25'
   }
 
-  private shouldIndexMarkdownFile(file: TAbstractFile): file is TFile {
+  private isIndexedVaultFile(file: TAbstractFile): file is TFile {
     return (
       file instanceof TFile &&
-      file.extension === 'md' &&
+      (file.extension === 'md' || this.isIndexedTextFile(file.path)) &&
       !this.isVerbexInternalPath(file.path)
+    )
+  }
+
+  // Size is left to the indexes: a file that grew too large must leave them.
+  private isIndexedTextFile(path: string): boolean {
+    return (
+      isTextFilePath(path) &&
+      this.settings.verbex.search.textFiles.enabled === true
     )
   }
 
@@ -2598,6 +2617,7 @@ export default class VerbexPlugin extends Plugin {
     } catch (error) {
       this.embeddingIndexQueue.requeue(work)
       this.pendingVaultIndexUpdate = true
+      if (error instanceof FullIndexApprovalRequiredError) return
       const state = this.settings.embeddingIndexState
       if (state?.phase === 'rebuilding') {
         try {
@@ -2642,8 +2662,10 @@ export default class VerbexPlugin extends Plugin {
   }
 
   private releaseEmbeddingIndexHold() {
-    this.embeddingIndexHold = null
-    this.embeddingIndexActivity.setHold()
+    const waiting = this.indexApproval.reset()
+    this.embeddingIndexHold = waiting ? 'approval' : null
+    this.embeddingIndexActivity.setHold(waiting ? 'approval' : undefined)
+    if (waiting) return
     if (this.pendingVaultIndexUpdate || this.embeddingIndexQueue.hasPending())
       this.scheduleVaultIndexUpdateTimer()
   }
@@ -2679,6 +2701,10 @@ export default class VerbexPlugin extends Plugin {
     newSettings: VerbexSettings,
   ) {
     return (
+      !isEqual(
+        oldSettings.verbex.search.textFiles,
+        newSettings.verbex.search.textFiles,
+      ) ||
       oldSettings.verbex.search.mode !== newSettings.verbex.search.mode ||
       oldSettings.ragOptions.chunkSize !== newSettings.ragOptions.chunkSize ||
       oldSettings.verbex.search.excludeTypes.join('\n') !==
@@ -2697,6 +2723,8 @@ export default class VerbexPlugin extends Plugin {
     return (
       JSON.stringify(oldSettings.verbex.search.documents) !==
         JSON.stringify(newSettings.verbex.search.documents) ||
+      oldSettings.verbex.search.textFiles.enabled !==
+        newSettings.verbex.search.textFiles.enabled ||
       oldSettings.verbex.search.excludePaths.join('\n') !==
         newSettings.verbex.search.excludePaths.join('\n') ||
       oldSettings.verbex.search.excludeTypes.join('\n') !==
