@@ -1,4 +1,3 @@
-import { sql } from 'drizzle-orm'
 import {
   bigint,
   customType,
@@ -32,6 +31,7 @@ const customVector = customType<{ data: number[] }>({
 })
 
 export type VectorMetaData = {
+  embedHash?: string
   ocrCandidatePages?: number[]
   sourceKind?: 'document' | 'markdown'
   breadcrumb?: string[]
@@ -47,11 +47,6 @@ export type VectorMetaData = {
   termFreq?: Record<string, number>
   termLength?: number
 }
-
-// important: dimensions must be less than 2000!
-export const supportedDimensionsForIndex = [
-  128, 256, 384, 512, 768, 1024, 1280, 1536, 1792,
-]
 
 export const embeddingTable = pgTable(
   'embeddings',
@@ -69,19 +64,6 @@ export const embeddingTable = pgTable(
     index('embeddings_path_index').on(table.path),
     index('embeddings_model_index').on(table.model),
     index('embeddings_dimension_index').on(table.dimension),
-    ...supportedDimensionsForIndex.map((dimension) =>
-      // https://github.com/pgvector/pgvector?tab=readme-ov-file#can-i-store-vectors-with-different-dimensions-in-the-same-column
-      index(`embeddings_embedding_${dimension}_index`)
-        .using(
-          'hnsw',
-          // use sql.raw for index definition because it shouldn't be parameterized
-          sql.raw(
-            `(${table.embedding.name}::vector(${dimension})) vector_cosine_ops`,
-          ),
-        )
-        // use sql.raw for index definition because it shouldn't be parameterized
-        .where(sql.raw(`${table.dimension.name} = ${dimension}`)),
-    ),
   ],
 )
 

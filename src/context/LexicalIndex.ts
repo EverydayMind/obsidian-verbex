@@ -6,11 +6,10 @@ import {
   normalizePath,
   parseFrontMatterAliases,
   parseYaml,
-  prepareSimpleSearch,
 } from 'obsidian'
 
 import { VERBEX_DIR } from '../constants'
-import { Bm25Index, computeTermFreq, tokenize } from '../core/rag/bm25'
+import { Bm25Index, computeTermFreq } from '../core/rag/bm25'
 import { groupDocumentResults } from '../core/rag/documentSources/companions'
 import {
   documentLexicalSegments,
@@ -19,6 +18,8 @@ import {
 import { documentQueue } from '../core/rag/documentSources/extractionQueue'
 import {
   hasExcludedType,
+  isDocumentPath,
+  isGeneratedSidecar,
   listIndexableSources,
   matchesSourcePattern as matchesVaultPattern,
   shouldIndexSource,
@@ -30,7 +31,7 @@ import {
   resolveLinkedMarkdownFile,
 } from '../core/rag/linkedMarkdown'
 import { SourceTextReader } from '../core/rag/sourceTextReader'
-import { runtimeTimers } from '../platform/runtime'
+import { runtimeTimers, yieldToWindow } from '../platform/runtime'
 import { isAiPrivatePath } from '../security/aiPrivatePaths'
 import { VerbexSettings } from '../settings/schema/setting.types'
 import { StartupDiagnostics } from '../utils/startupDiagnostics'
@@ -38,6 +39,7 @@ import { ensureVaultDir, nowIso } from '../verbex/vault'
 
 import { fileNameTermScore } from './fileNameTerms'
 import { prioritizeNamedDates, questionDates } from './questionDates'
+import { buildSnippet, prepareSearchSnippet } from './searchSnippet'
 
 export { matchesVaultPattern }
 
@@ -55,6 +57,8 @@ const FRONTMATTER_RE = /^---\s*\n([\s\S]*?)\n---\s*\n?/
 const INLINE_TAG_RE = /(?:^|\s)#([^\s#.,;:!?'"`()[\]{}]+)/g
 
 export type LexicalDocument = {
+  /** Modified time of the stored text copy a HWP, HWPX or PDF entry is from. */
+  copyTime?: number
   sourcePath?: string
   sourceSha256?: string
   startLine?: number
@@ -350,7 +354,9 @@ export class LexicalIndexRepository {
       }
       if (file.extension !== 'md') {
         changed = dropLexicalSource(documents, file.path) || changed
-        const p = await documentQueue(this.app).store.read(file.path)
+        const store = documentQueue(this.app).store
+        const copyTime = (await store.stamp(file.path))?.mtime
+        const p = await store.read(file.path)
         if (
           p &&
           p.sourceStamp.mtime === file.stat.mtime &&
@@ -358,9 +364,14 @@ export class LexicalIndexRepository {
           (p.status !== 'ok' ||
             (await new SourceTextReader(this.app).read(file.path)))
         ) {
-          for (const segment of await documentLexicalSegments(file, p))
+          for (const segment of await documentLexicalSegments(
+            file,
+            p,
+            copyTime,
+          )) {
             documents.set(segment.path, segment)
-          changed = true
+            changed = true
+          }
         }
         continue
       }
@@ -551,13 +562,15 @@ export class LexicalIndexRepository {
     throwIfAborted(signal)
     await this.ensureLoaded()
     throwIfAborted(signal)
-    if (!this.snapshot || !this.bm25) {
+    const snapshot = this.snapshot
+    const bm25 = this.bm25
+    if (!snapshot || !bm25) {
       return []
     }
     const max = limit ?? this.settings.verbex.search.topK
     const fileQuery = normalizePath(query.trim())
     const exactFile = (index: number): number => {
-      const document = this.snapshot?.documents[index]
+      const document = snapshot.documents[index]
       const path = document?.sourcePath ?? document?.path ?? ''
       if (path === fileQuery) return 2
       return Number(
@@ -566,7 +579,7 @@ export class LexicalIndexRepository {
     }
     // File identity outranks references to that name in previews/body text.
     // Only existing indexed candidates participate; exclusions still apply.
-    const hits = this.bm25.search(query)
+    const hits = bm25.search(query)
     let allResults = hits
     if (hits.length >= 2) {
       // Stable partition by exactFile (2, then 1, then 0): the same order the
@@ -585,11 +598,11 @@ export class LexicalIndexRepository {
     let namedDates: ReadonlySet<string> = new Set()
     const seenPaths = new Set<string>()
     const sourcePathOf = (index: number): string => {
-      const d = this.snapshot?.documents[index]
+      const d = snapshot.documents[index]
       return d?.sourcePath ?? d?.path ?? ''
     }
     const eligible = (index: number): boolean => {
-      const d = this.snapshot?.documents[index]
+      const d = snapshot.documents[index]
       const path = sourcePathOf(index)
       if (!matchesPathPrefix(path, options?.pathPrefix)) return false
       if (isAiPrivatePath(path)) return false
@@ -634,15 +647,24 @@ export class LexicalIndexRepository {
       }
     } else results = allResults.filter(accept).slice(0, max)
     const maxScore = Math.max(0, ...results.map((result) => result.score))
+    const snippetFor = results.length
+      ? prepareSearchSnippet(query, (term) => bm25.documentFrequency(term))
+      : null
+    let lastPause = performance.now()
     const resultsWithSnippets = await Promise.all(
       results.map(async ({ index, score }) => {
         throwIfAborted(signal)
-        const document = this.snapshot?.documents[index]
+        const document = snapshot.documents[index]
         // Body is no longer kept in the snapshot; re-read it (from Obsidian's
         // own cache) only for these top results to build a snippet/heading.
         const body = document
           ? await this.readContent(document.sourcePath ?? document.path)
           : ''
+        if (performance.now() - lastPause >= 8) {
+          await yieldToWindow()
+          lastPause = performance.now()
+        }
+        throwIfAborted(signal)
         const content = document?.sourcePath
           ? body
               .split('\n')
@@ -668,7 +690,7 @@ export class LexicalIndexRepository {
               : findBestHeading(content, query),
           snippet: document?.needsOcr
             ? 'Scanned document: body not indexed (needs OCR)'
-            : buildSearchSnippet(content, query),
+            : (snippetFor?.(content, document?.termFreq) ?? ''),
           included_in_context: false,
         }
       }),
@@ -764,7 +786,8 @@ export class LexicalIndexRepository {
    */
   async computeReconcilePlan(): Promise<LexicalIndexReconcilePlan> {
     await this.ensureLoaded(false)
-    if (!this.snapshot || !this.bm25) {
+    const snapshot = this.snapshot
+    if (!snapshot || !this.bm25) {
       this.startupDiagnostics?.mark('lexical:reconcile-plan', {
         kind: 'full-refresh',
         snapshotDocumentCount: this.snapshot?.documents.length ?? 0,
@@ -773,9 +796,10 @@ export class LexicalIndexRepository {
     }
 
     const files = listIndexableSources(this.app, this.settings)
+    const store = documentQueue(this.app).store
     const filesByPath = new Map(files.map((file) => [file.path, file]))
     const documentsByPath = new Map(
-      this.snapshot.documents.map((document) => [
+      snapshot.documents.map((document) => [
         document.sourcePath ?? document.path,
         document,
       ]),
@@ -789,12 +813,21 @@ export class LexicalIndexRepository {
       }
       indexedPaths.add(file.path)
       const existing = documentsByPath.get(file.path)
-      if (!existing || existing.mtime !== file.stat.mtime) {
+      // A document's text can change while its file does not (OCR, a newer
+      // extractor), and a note can turn into the generated index of a document.
+      if (
+        !existing ||
+        existing.mtime !== file.stat.mtime ||
+        (isDocumentPath(file.path)
+          ? existing.copyTime === undefined ||
+            existing.copyTime !== (await store.stamp(file.path))?.mtime
+          : await isGeneratedSidecar(this.app, file, this.settings))
+      ) {
         mutations.push({ type: 'upsert', file })
       }
     }
 
-    for (const document of this.snapshot.documents) {
+    for (const document of snapshot.documents) {
       const sourcePath = document.sourcePath ?? document.path
       const file = filesByPath.get(sourcePath)
       if (!file || !indexedPaths.has(sourcePath)) {
@@ -809,7 +842,7 @@ export class LexicalIndexRepository {
     this.startupDiagnostics?.mark('lexical:reconcile-plan', {
       kind: 'mutations',
       vaultMarkdownCount: files.length,
-      snapshotDocumentCount: this.snapshot.documents.length,
+      snapshotDocumentCount: snapshot.documents.length,
       mutationCount: mutations.length,
       upsertCount,
       removeCount,
@@ -894,7 +927,9 @@ export class LexicalIndexRepository {
         if (isTextFilePath(file.path))
           return textFileLexicalSegments(this.app, file)
         if (file.extension !== 'md') {
-          const p = await documentQueue(this.app).store.read(file.path)
+          const store = documentQueue(this.app).store
+          const copyTime = (await store.stamp(file.path))?.mtime
+          const p = await store.read(file.path)
           if (
             !p ||
             p.sourceStamp.mtime !== file.stat.mtime ||
@@ -906,7 +941,7 @@ export class LexicalIndexRepository {
             !(await new SourceTextReader(this.app).read(file.path))
           )
             return []
-          return documentLexicalSegments(file, p)
+          return documentLexicalSegments(file, p, copyTime)
         }
         const content =
           (await new SourceTextReader(this.app).read(file.path))?.text ?? ''
@@ -1174,92 +1209,6 @@ export function findBestHeading(content: string, query: string): string | null {
     }
   }
   return null
-}
-
-const SNIPPET_LENGTH = 240
-
-/**
- * Build a snippet centered on the query's first match. Match offsets come from
- * Obsidian's own `prepareSimpleSearch` (the same matcher its UI search uses),
- * which handles multi-term queries and diacritics; a plain first-term `indexOf`
- * is used when that API is unavailable (older host / test env).
- */
-export function buildSnippet(content: string, query: string): string {
-  const normalized = content.replace(/\s+/g, ' ').trim()
-  if (!normalized) {
-    return ''
-  }
-  let start = Math.max(firstMatchOffset(normalized, query) - 80, 0)
-  let end = Math.min(start + SNIPPET_LENGTH, normalized.length)
-  const splitsPair = (offset: number) =>
-    offset > 0 &&
-    offset < normalized.length &&
-    normalized.charCodeAt(offset - 1) >= 0xd800 &&
-    normalized.charCodeAt(offset - 1) <= 0xdbff &&
-    normalized.charCodeAt(offset) >= 0xdc00 &&
-    normalized.charCodeAt(offset) <= 0xdfff
-  if (splitsPair(start)) start--
-  if (splitsPair(end)) end++
-  return normalized.slice(start, end)
-}
-
-function buildSearchSnippet(content: string, query: string): string {
-  const text = content.replace(/\s+/g, ' ').trim()
-  if (!text) return ''
-  if (typeof prepareSimpleSearch === 'function') {
-    const match = prepareSimpleSearch(query)(text)
-    if (match?.matches.length) return buildSnippet(content, query)
-  }
-  const lower = text.toLowerCase()
-  const terms = [...new Set(tokenize(query).filter((term) => term.length >= 2))]
-  const positions = new Set<number>()
-  for (const term of terms) {
-    let from = 0
-    for (let count = 0; count < 200; count++) {
-      const found = lower.indexOf(term, from)
-      if (found < 0) break
-      positions.add(found)
-      from = found + 1
-    }
-  }
-  let best = -1
-  let bestScore = 0
-  for (const position of [...positions].sort((a, b) => a - b)) {
-    const window = lower.slice(position, position + 160)
-    const score = terms.filter((term) => window.includes(term)).length
-    if (score > bestScore) {
-      best = position
-      bestScore = score
-    }
-  }
-  if (best < 0) return buildSnippet(content, query)
-  let start = Math.max(0, best - 40)
-  let end = Math.min(start + SNIPPET_LENGTH, text.length)
-  const splitsPair = (offset: number) =>
-    offset > 0 &&
-    offset < text.length &&
-    /[\uD800-\uDBFF]/.test(text[offset - 1]) &&
-    /[\uDC00-\uDFFF]/.test(text[offset])
-  if (splitsPair(start)) start--
-  if (splitsPair(end)) end++
-  return text.slice(start, end)
-}
-
-function firstMatchOffset(text: string, query: string): number {
-  if (typeof prepareSimpleSearch === 'function') {
-    const result = prepareSimpleSearch(query)(text)
-    if (result && result.matches.length > 0) {
-      return Math.min(...result.matches.map(([from]) => from))
-    }
-  }
-  const lower = text.toLowerCase()
-  const hit = query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((term) => lower.indexOf(term))
-    .find((index) => index >= 0)
-  return hit ?? 0
 }
 
 /**

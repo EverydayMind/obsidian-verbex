@@ -41,6 +41,7 @@ import {
 import { markdownLinkRefs } from '../utils/vault-relations'
 
 import { isBinaryDocumentFile } from './agentSourcePolicy'
+import { currentSourceSnippet as createCurrentNoteSnippet } from './currentSourceSnippet'
 import { documentSourceContext } from './documentSourceContext'
 import { effectiveContextBudget } from './effectiveContextBudget'
 import { expandContextItems } from './excerptExpansion'
@@ -51,10 +52,7 @@ import {
   LexicalSearchResult,
   extractTags,
 } from './LexicalIndex'
-import {
-  currentSourceSnippet as createCurrentNoteSnippet,
-  sourceExcerpt as createSnippet,
-} from './sourceExcerpt'
+import { sourceExcerpt as createSnippet } from './sourceExcerpt'
 import { gateStructuralLexically } from './structuralLexicalGate'
 
 export type ContextSource =
@@ -714,19 +712,21 @@ export class ContextBuilder {
           gated.map(async ({ hit, similarity }) => {
             const content = hit.content ?? ''
             let sourceCitation: SourceCitation | null = null
-            try {
-              const file = this.app.vault.getFileByPath(hit.locator.path)
-              if (file && content) {
-                sourceCitation = await createSourceCitation(
-                  file.path,
-                  await this.app.vault.cachedRead(file),
-                  hit.locator.startLine,
-                  hit.locator.endLine,
-                  content,
-                )
+            if (content && /\.md$/i.test(hit.locator.path)) {
+              try {
+                const file = this.app.vault.getFileByPath(hit.locator.path)
+                if (file) {
+                  sourceCitation = await createSourceCitation(
+                    file.path,
+                    await this.app.vault.cachedRead(file),
+                    hit.locator.startLine,
+                    hit.locator.endLine,
+                    content,
+                  )
+                }
+              } catch {
+                /* a source that cannot be checked has no location link */
               }
-            } catch {
-              /* a source that cannot be checked has no location link */
             }
             return {
               source: 'semantic' as const,

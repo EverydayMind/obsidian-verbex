@@ -63,6 +63,7 @@ import { McpManager } from './core/mcp/mcpManager'
 import { McpOAuthService } from './core/mcp/McpOAuthService'
 import { BasesEngine } from './core/obsidian-core/basesEngine'
 import { dailyNoteExclusion } from './core/rag/dailyNoteFilter'
+import { documentQueue } from './core/rag/documentSources/extractionQueue'
 import { setExtractionHost } from './core/rag/documentSources/extractionSources'
 import { hasExcludedType } from './core/rag/documentSources/indexableSources'
 import {
@@ -346,6 +347,7 @@ export default class VerbexPlugin extends Plugin {
   // Debounced queue for incremental BM25 (lexical) index updates. Kept separate
   // from the embedding index so BM25 search stays current without an LLM call.
   private lexicalIndexQueue: LexicalIndexUpdateQueue | null = null
+  private lexicalReconcilePending = Promise.resolve()
   private readinessState: PluginReadinessState = 'initializing'
   private searchIndexState: SearchIndexState = 'ready'
   private readinessStages = createReadinessStages()
@@ -1519,6 +1521,7 @@ export default class VerbexPlugin extends Plugin {
       )
     this.scopedCommitPolicy.observe(settingsToSave.nativeProviders.commitGrants)
     this.settings = settingsToSave
+    documentQueue(this.app).configure(settingsToSave)
     await this.saveProviderSettings(settingsToSave)
     this.ragEngine?.setSettings(settingsToSave)
     if (releaseHold) this.releaseEmbeddingIndexHold()
@@ -2188,7 +2191,7 @@ export default class VerbexPlugin extends Plugin {
                   {
                     inputActivity: this.inputActivity,
                     mayRunFullIndex: (plan) => this.indexApproval.allows(plan),
-                    isApprovalPending: () => this.indexApproval.isWaiting(),
+                    requestIndexCheck: () => this.scheduleVaultIndexUpdate(),
                   },
                 ),
               (late) => late.cleanup(),
@@ -2410,7 +2413,12 @@ export default class VerbexPlugin extends Plugin {
       this,
       this.backgroundScheduler,
       () => {
-        this.scheduleLexicalIndexRefresh()
+        const queue = this.lexicalIndexQueue
+        if (queue) {
+          void this.enqueueLexicalIndexReconcile(queue).catch(() =>
+            this.scheduleLexicalIndexRefresh(),
+          )
+        }
         if (this.shouldScheduleEmbeddingIndexUpdate()) {
           this.embeddingIndexQueue.requestFullReconcile()
           this.scheduleVaultIndexUpdateTimer()
@@ -2442,6 +2450,26 @@ export default class VerbexPlugin extends Plugin {
     this.lexicalIndexQueue?.requestFullRefresh()
   }
 
+  private enqueueLexicalIndexReconcile(queue: LexicalIndexUpdateQueue) {
+    const run = this.lexicalReconcilePending.then(async () => {
+      const generation = queue.generation
+      const plan = await this.verbexController.computeLexicalIndexReconcile()
+      if (queue === this.lexicalIndexQueue) {
+        if (plan.kind === 'full-refresh') {
+          queue.requestFullRefresh()
+        } else {
+          queue.enqueueReconcile(plan.mutations, generation)
+        }
+      }
+      return plan.kind
+    })
+    this.lexicalReconcilePending = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
+  }
+
   private recordVaultEvent(event: string, file: TAbstractFile): void {
     this.startupEventCounts[event] = (this.startupEventCounts[event] ?? 0) + 1
     this.startupDiagnostics.count(`vault.${event}`)
@@ -2459,14 +2487,7 @@ export default class VerbexPlugin extends Plugin {
       // Drain an event flush that may have started while layout became ready
       // before taking the snapshot used for reconciliation.
       await queue.flushNow({ surfaceErrors: true })
-      const computedAtGeneration = queue.generation
-      const plan = await this.verbexController.computeLexicalIndexReconcile()
-      planKind = plan.kind
-      if (plan.kind === 'full-refresh') {
-        queue.requestFullRefresh()
-      } else {
-        queue.enqueueReconcile(plan.mutations, computedAtGeneration)
-      }
+      planKind = await this.enqueueLexicalIndexReconcile(queue)
       await queue.flushNow({ surfaceErrors: true })
       this.searchIndexState = 'ready'
       this.lexicalIndexSyncError = null
@@ -2554,7 +2575,8 @@ export default class VerbexPlugin extends Plugin {
     if (!this.lifecycle.isActive) return
     this.pendingVaultIndexUpdate = true
     this.embeddingIndexActivity.setPending(true)
-    if (this.embeddingIndexHold) return
+    // Document setup requests a full check once vault files and settings are available.
+    if (this.embeddingIndexHold || !this.documentIndexing) return
     this.ragEngine?.markVaultIndexDirty()
 
     this.backgroundScheduler.schedule(
@@ -2630,6 +2652,10 @@ export default class VerbexPlugin extends Plugin {
     } catch (error) {
       this.embeddingIndexQueue.requeue(work)
       this.pendingVaultIndexUpdate = true
+      if (isEmbeddingIndexAbortError(error)) {
+        this.scheduleVaultIndexUpdateTimer()
+        return
+      }
       if (error instanceof FullIndexApprovalRequiredError) return
       const message = error instanceof Error ? error.message : String(error)
       const isNew = this.embeddingIndexRetry.fail(message, Date.now())

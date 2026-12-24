@@ -4,6 +4,21 @@ export function runtimeGlobal() {
   return typeof window === 'undefined' ? globalThis : window
 }
 
+/**
+ * Lets the window handle input and paint before a long job goes on. A zero
+ * timer does this too, but waits up to a second while the window is hidden.
+ */
+export function yieldToWindow(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      resolve()
+    }
+    port2.postMessage(null)
+  })
+}
+
 export type TimerHandle = { cancel: () => void }
 
 export const runtimeTimers = {

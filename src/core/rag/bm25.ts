@@ -124,21 +124,33 @@ export function computeTermFreq(text: string): TermFreqDoc {
   return { termFreq: Object.fromEntries(termFreq), length }
 }
 
+/**
+ * One version of an index. All versions share one store that only grows, so
+ * {@link change} costs the size of the change and an older version still
+ * answers as before.
+ */
 export class Bm25Index {
   private static readonly K1 = 1.2
   private static readonly B = 0.75
 
-  private docLengths: number[] = []
-  /**
-   * Inverted index: term → postings list of `{ doc, tf }`. A query only touches
-   * the documents that actually contain its terms, instead of scoring every
-   * document, so search stays fast as the vault grows.
-   */
-  private postings = new Map<string, { doc: number; tf: number }[]>()
-  private avgDocLength = 0
+  private store = {
+    docLengths: [] as number[],
+    /** The version that removed each document; 0 when none did. */
+    removedAt: [] as number[],
+    /** Per term `[doc, tf, doc, tf, …]`: far smaller than one object each. */
+    postings: new Map<string, number[]>(),
+    version: 0,
+  }
+  private docCount = 0
+  private live = 0
+  private totalLength = 0
+  private version = 0
 
   constructor(documents: string[] = []) {
-    this.build(documents.map((document) => tokenizeToStats(document)))
+    for (const document of documents) {
+      const { termFreq, length } = tokenizeToStats(document)
+      this.append(termFreq, length)
+    }
   }
 
   /**
@@ -149,12 +161,9 @@ export class Bm25Index {
    */
   static fromTermFreqs(docs: TermFreqDoc[]): Bm25Index {
     const index = new Bm25Index()
-    index.build(
-      docs.map((doc) => ({
-        termFreq: new Map(Object.entries(doc.termFreq)),
-        length: doc.length,
-      })),
-    )
+    for (const doc of docs) {
+      index.append(Object.entries(doc.termFreq), doc.length)
+    }
     return index
   }
 
@@ -163,52 +172,105 @@ export class Bm25Index {
     options: { budgetMs?: number; yieldFn?: () => Promise<void> } = {},
   ): Promise<Bm25Index> {
     const index = new Bm25Index()
-    index.docLengths = new Array<number>(docs.length)
     const budget = options.budgetMs ?? 8
     const yieldFn =
       options.yieldFn ??
       (() =>
         new Promise<void>((resolve) => runtimeTimers.setTimeout(resolve, 0)))
     let started = Date.now()
-    let totalLength = 0
-    for (let i = 0; i < docs.length; i++) {
-      const doc = docs[i]
-      index.docLengths[i] = doc.length
-      totalLength += doc.length
-      for (const [term, tf] of Object.entries(doc.termFreq)) {
-        let list = index.postings.get(term)
-        if (!list) {
-          list = []
-          index.postings.set(term, list)
-        }
-        list.push({ doc: i, tf })
-      }
+    for (const doc of docs) {
+      index.append(Object.entries(doc.termFreq), doc.length)
       if (Date.now() - started >= budget) {
         await yieldFn()
         started = Date.now()
       }
     }
-    index.avgDocLength = docs.length > 0 ? totalLength / docs.length : 0
     return index
   }
 
-  private build(docs: DocStats[]): void {
-    this.docLengths = new Array<number>(docs.length)
-    this.postings = new Map()
-    let totalLength = 0
-    docs.forEach((doc, i) => {
-      this.docLengths[i] = doc.length
-      totalLength += doc.length
-      for (const [term, tf] of doc.termFreq) {
-        let list = this.postings.get(term)
-        if (!list) {
-          list = []
-          this.postings.set(term, list)
-        }
-        list.push({ doc: i, tf })
+  private append(terms: Iterable<[string, number]>, length: number): void {
+    const number = this.docCount++
+    this.live++
+    this.totalLength += length
+    this.store.docLengths.push(length)
+    this.store.removedAt.push(0)
+    for (const [term, tf] of terms) {
+      let list = this.store.postings.get(term)
+      if (!list) {
+        list = []
+        this.store.postings.set(term, list)
       }
-    })
-    this.avgDocLength = docs.length > 0 ? totalLength / docs.length : 0
+      list.push(number, tf)
+    }
+  }
+
+  /** Documents this version knows, counting removed ones. */
+  get size(): number {
+    return this.docCount
+  }
+
+  get liveCount(): number {
+    return this.live
+  }
+
+  private isLive(doc: number): boolean {
+    const removed = this.store.removedAt[doc]
+    return removed === 0 || removed > this.version
+  }
+
+  /** Live documents that contain the term. */
+  documentFrequency(term: string): number {
+    const list = this.store.postings.get(term)
+    if (!list) return 0
+    if (
+      this.live === this.docCount &&
+      this.docCount === this.store.docLengths.length
+    )
+      return list.length / 2
+    let count = 0
+    for (let i = 0; i < list.length && list[i] < this.docCount; i += 2) {
+      if (this.isLive(list[i])) count++
+    }
+    return count
+  }
+
+  /**
+   * The next version: without the `removed` documents (numbers that are not
+   * live are ignored) and with the `added` ones, numbered from {@link size}.
+   */
+  change(removed: Iterable<number>, added: Iterable<TermFreqDoc>): Bm25Index {
+    if (this.version !== this.store.version)
+      throw new Error('Cannot change an older view')
+    const next = new Bm25Index()
+    next.store = this.store
+    next.version = ++this.store.version
+    next.docCount = this.docCount
+    next.live = this.live
+    next.totalLength = this.totalLength
+    let changed = false
+    for (const doc of removed) {
+      if (
+        !Number.isInteger(doc) ||
+        doc < 0 ||
+        doc >= next.docCount ||
+        !next.isLive(doc)
+      )
+        continue
+      next.store.removedAt[doc] = next.version
+      next.live--
+      changed = true
+    }
+    if (changed) {
+      // Preserve the builder's addition order, including non-finite lengths.
+      next.totalLength = 0
+      for (let doc = 0; doc < next.docCount; doc++) {
+        if (next.isLive(doc)) next.totalLength += next.store.docLengths[doc]
+      }
+    }
+    for (const doc of added) {
+      next.append(Object.entries(doc.termFreq), doc.length)
+    }
+    return next
   }
 
   /**
@@ -216,32 +278,36 @@ export class Bm25Index {
    * sorted by score in descending order.
    */
   search(query: string): Bm25SearchResult[] {
-    const docCount = this.docLengths.length
-    if (docCount === 0) {
+    const docCount = this.docCount
+    if (this.live === 0) {
       return []
     }
 
     const queryTerms = [...new Set(tokenize(query))]
+    const { docLengths, postings } = this.store
+    const hasRemoved = this.live < docCount
+    const avgDocLength = this.totalLength / this.live
     // Posting docs are integers in [0, docCount) (see the builders), so dense
     // typed arrays replace the Map; `order` keeps first-touch order.
     const scores = new Float64Array(docCount)
     const seen = new Uint8Array(docCount)
     const order: number[] = []
     for (const term of queryTerms) {
-      const list = this.postings.get(term)
+      const list = postings.get(term)
       if (!list) {
         continue
       }
-      const df = list.length
-      const idf = Math.log(1 + (docCount - df + 0.5) / (df + 0.5))
-      for (const { doc, tf } of list) {
+      const df = this.documentFrequency(term)
+      const idf = Math.log(1 + (this.live - df + 0.5) / (df + 0.5))
+      for (let i = 0; i < list.length; i += 2) {
+        const doc = list[i]
+        if (doc >= docCount) break
+        if (hasRemoved && !this.isLive(doc)) continue
+        const tf = list[i + 1]
         const lengthNorm =
           1 -
           Bm25Index.B +
-          Bm25Index.B *
-            (this.avgDocLength > 0
-              ? this.docLengths[doc] / this.avgDocLength
-              : 1)
+          Bm25Index.B * (avgDocLength > 0 ? docLengths[doc] / avgDocLength : 1)
         const contribution =
           (idf * (tf * (Bm25Index.K1 + 1))) / (tf + Bm25Index.K1 * lengthNorm)
         if (!seen[doc]) {

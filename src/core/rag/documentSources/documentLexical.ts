@@ -9,6 +9,7 @@ import { DocumentProjection } from './types'
 export async function documentLexicalSegments(
   file: TFile,
   projection: DocumentProjection,
+  copyTime: number | undefined,
 ): Promise<LexicalDocument[]> {
   if (projection.status !== 'ok' && projection.status !== 'needs_ocr') return []
   const lines = projection.projection.split('\n')
@@ -37,6 +38,7 @@ export async function documentLexicalSegments(
       startLine: segment.startLine,
       endLine: segment.endLine,
       mtime: file.stat.mtime,
+      copyTime,
       title: file.basename,
       headings,
       tags: [],

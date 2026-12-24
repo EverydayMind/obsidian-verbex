@@ -41,8 +41,9 @@ export class ExtractionRunner {
   constructor(
     private app: App,
     store: DocumentProjectionStore,
+    onRecovered?: () => void,
   ) {
-    this.inflight = new ExtractionInflight(app, store)
+    this.inflight = new ExtractionInflight(app, store, onRecovered)
   }
   get disposed() {
     return this.lifetime.signal.aborted

@@ -26,6 +26,8 @@ export class ExtractionInflight {
   constructor(
     private app: App,
     private store: DocumentProjectionStore,
+    /** Called when recovery replaced the stored copy of a document. */
+    private onRecovered?: () => void,
   ) {}
 
   recoverOnce(): Promise<void> {
@@ -119,6 +121,7 @@ export class ExtractionInflight {
       projection.pluginId = marker.pluginId
       projection.warnings = [{ code: 'previous_unfinished', count: 1 }]
       await this.store.write(projection)
+      this.onRecovered?.()
     }
     await this.clear(marker.token)
   }

@@ -13,6 +13,10 @@ export type ReconcileProgress = {
  */
 export class ReconcileWorklist {
   private remaining: TFile[] | null = null
+  get isReconciling(): boolean {
+    return this.remaining !== null
+  }
+
   readonly progress: ReconcileProgress = {
     completed: 0,
     total: 0,

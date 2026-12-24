@@ -11,7 +11,7 @@ export const ui19 = {
       stopped:
         'An index run was stopped before it finished. Files already indexed are skipped, and only the rest are indexed. Semantic search is available once it is complete.',
       rebuild:
-        'This deletes the current semantic search index and builds it again from the start. A file you edit is indexed again on its own, so this is only needed when search results look wrong.',
+        'This deletes the current semantic search index and builds it again from the start. A file you edit is indexed again on its own, so this is only needed when search results look wrong or many notes were indexed without their names.',
       keyword:
         'This builds the keyword index again from the start. A file you edit is indexed again on its own, so this is only needed when search results look wrong.',
     },
@@ -23,7 +23,7 @@ export const ui19 = {
     place: 'Where the content goes',
     placeLocal: 'Processed on this computer only. Nothing is sent out.',
     placeRemote:
-      'The content of all these files is sent to {p0}. Charges may apply.',
+      'The names and content of all these files are sent to {p0}. Charges may apply.',
     time: 'How long it takes',
     timeLocal:
       'A test with 400 notes took about 2 minutes. More files or a slower computer take longer.',

@@ -15,7 +15,6 @@ import {
   providerDiscoveryReadiness,
   resolveModelDiscoveryReadiness,
 } from '../../../core/llm/providerDiscoveryReadiness'
-import { supportedDimensionsForIndex } from '../../../database/schema'
 import { t } from '../../../i18n'
 import VerbexPlugin from '../../../main'
 import {
@@ -28,7 +27,6 @@ import { ObsidianDropdown } from '../../common/ObsidianDropdown'
 import { ObsidianSetting } from '../../common/ObsidianSetting'
 import { ObsidianTextInput } from '../../common/ObsidianTextInput'
 import { ReactModal } from '../../common/ReactModal'
-import { ConfirmModal } from '../../modals/ConfirmModal'
 
 import {
   openAddProviderModal,
@@ -226,22 +224,6 @@ function AddEmbeddingModelModalComponent({
             retDim: dimension,
           }),
         )
-      }
-
-      if (!supportedDimensionsForIndex.includes(dimension)) {
-        const confirmed = await new Promise<boolean>((resolve) => {
-          new ConfirmModal(plugin.app, {
-            title: t('settings.embeddingModels.performanceWarning.title'),
-            message: t('settings.embeddingModels.performanceWarning.message', {
-              dim: dimension,
-              optDims: supportedDimensionsForIndex.join(', '),
-            }),
-            onConfirm: () => resolve(true),
-            onCancel: () => resolve(false),
-          }).open()
-        })
-
-        if (!confirmed) return
       }
 
       const validationResult = embeddingModelSchema.safeParse({

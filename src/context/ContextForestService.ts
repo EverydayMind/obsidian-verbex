@@ -39,10 +39,10 @@ import {
   type LexicalDocument,
   type LexicalIndexRepository,
   type LexicalIndexSnapshot,
-  buildSnippet,
   findBestHeading,
   findMentionContext,
 } from './LexicalIndex'
+import { buildSnippet } from './searchSnippet'
 
 export const FOREST_HYDRATION_BUDGETS = {
   maxHydratedNotes: 10,

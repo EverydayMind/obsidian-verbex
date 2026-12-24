@@ -824,6 +824,8 @@ export const ko = {
     },
     embeddingModels: {
       title: '임베딩 모델',
+      notesWithoutName:
+        '노트 {count}개는 이름을 뺀 본문만 인덱싱되어 있습니다. 인덱스를 다시 만들면 노트 이름으로도 찾을 수 있어 검색이 더 정확해집니다. 고친 노트는 저절로 새 방식으로 바뀝니다.',
       desc: 'RAG 기반 정보 수집을 위한 문서 벡터 임베딩 생성 모델입니다.',
       table: {
         id: 'ID',
@@ -879,11 +881,6 @@ export const ko = {
         rebuildIndex: '인덱스 재구축',
         removeIndex: '인덱스 삭제',
         cancelRebuild: '인덱스 재구축 취소',
-      },
-      performanceWarning: {
-        title: '성능 저하 경고',
-        message:
-          '이 모델은 {dim}차원 벡터를 내놓으나, 시스템이 최적화하여 지원하는 인덱싱 차원 단위는 [{optDims}]입니다.\n\n이 차원 차이로 인해 향후 벡터 지식 검색 연산 속도가 다소 느려질 수 있습니다.\n\n그래도 정말 등록을 계속 진행하시겠습니까?',
       },
     },
     rag: {

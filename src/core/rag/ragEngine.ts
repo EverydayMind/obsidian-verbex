@@ -25,7 +25,7 @@ import {
 
 import {
   type ChunkKeywordIndex,
-  ChunkKeywordIndexBuilds,
+  ChunkKeywordIndexCache,
   type IndexedChunkCandidate,
 } from './chunkKeywordIndex'
 import { dailyNoteExclusion } from './dailyNoteFilter'
@@ -59,13 +59,15 @@ import {
 } from './graphRelationDiscovery'
 import {
   type MaterializeGraphRelationsDeps,
+  isAnchoredLink,
+  linkedNotePath,
   materializeGraphRelation,
 } from './graphRelationMaterialization'
 import {
   extractMarkdownLinkReferences,
   resolveLinkedMarkdownFile,
 } from './linkedMarkdown'
-import { isLocalE5Warm } from './localE5'
+import { isLocalE5Warm, warmLocalE5 } from './localE5'
 import { NoteVectorCache, type NoteVectorCacheStats } from './noteVectorCache'
 import {
   RELATED_VECTOR_QUERY_LIMIT,
@@ -230,6 +232,23 @@ export type RAGQueryInput = {
   withProvenance?: boolean
 }
 
+/** Loads once per key; callers at the same time share the result. */
+function oncePerKey<T>(load: (key: string) => Promise<T>) {
+  const results = new Map<string, Promise<T>>()
+  return (key: string): Promise<T> => {
+    const known = results.get(key)
+    if (known) return known
+    const result = load(key)
+    results.set(key, result)
+    return result
+  }
+}
+
+/** Chunks are cut from a note without NUL characters and with trimmed lines. */
+function comparableText(text: string): string {
+  return text.replaceAll('\0', '').replace(/\s+/g, ' ').trim()
+}
+
 export class RAGEngine {
   private readOnlyAssembly = false
   private onLocalEmbeddingUsed?: () => void
@@ -281,10 +300,9 @@ export class RAGEngine {
   // the same query is processed multiple times (e.g., regenerations)
   private queryEmbeddingCache = new Map<string, number[]>()
   private static readonly QUERY_EMBEDDING_CACHE_SIZE = 20
-  // In-memory BM25 index over the indexed chunks, rebuilt lazily whenever
-  // the vault index changes or the embedding model is switched
-  private bm25IndexCache: ChunkKeywordIndex | null = null
-  private readonly bm25IndexBuilds = new ChunkKeywordIndexBuilds()
+  // Keyword index over the indexed chunks. It re-reads only the changed files
+  // and is shared with read-only copies of this engine.
+  private readonly bm25IndexCache = new ChunkKeywordIndexCache()
   private indexCacheGeneration = 0
   private indexedChunksCache: {
     modelId: string
@@ -317,8 +335,8 @@ export class RAGEngine {
       inputActivity?: { lastInputAt(): number | null }
       /** Whether a run of the engine's own may cover most of the vault. */
       mayRunFullIndex?: (plan: FullRunPlan) => boolean
-      /** Such a run is waiting for the user's answer. */
-      isApprovalPending?: () => boolean
+      /** Checks the whole vault for changed files at a quiet moment. */
+      requestIndexCheck?: () => void
     },
   ) {
     this.app = app
@@ -331,12 +349,17 @@ export class RAGEngine {
       embeddingModelId: getActiveEmbeddingModelId(settings),
     })
     this.semanticSearchReady = isEmbeddingIndexReady(settings)
-    // Invalidate the BM25 cache on any embedding table mutation, including
-    // paths that bypass this engine (e.g. settings UI calling
-    // VectorManager.clearAllVectors or updateVaultIndex directly)
+    // Also hears of changes that bypass this engine, such as the settings UI
+    // clearing or rebuilding an index.
     this.unsubscribeFromIndexMutations =
       vectorManager.subscribeToIndexMutations((event: IndexMutationEvent) => {
-        this.invalidateIndexCaches()
+        this.indexCacheGeneration += 1
+        this.indexedChunksCache = null
+        if (event.modelId === this.embeddingModel?.id) {
+          if (event.kind === 'paths')
+            this.bm25IndexCache.markChanged(event.paths)
+          else this.bm25IndexCache.reset()
+        }
         this.noteVectorCache?.onIndexMutation(event)
       })
   }
@@ -388,6 +411,14 @@ export class RAGEngine {
       this.embeddingModel !== null &&
       (this.semanticFailureUntil ?? 0) <= Date.now()
     )
+  }
+
+  /** Both indexes load while the question is typed or embedded. */
+  preloadIndexes(): void {
+    const weight = this.settings.ragOptions.bm25Weight
+    if (weight < 1 && this.embeddingModel && this.isSemanticSearchReady())
+      void this.vectorManager?.loadVectors(this.embeddingModel)
+    if (weight > 0) void this.getBm25Index().catch(() => undefined)
   }
 
   semanticStatus():
@@ -460,7 +491,7 @@ export class RAGEngine {
 
   private invalidateIndexCaches() {
     this.indexCacheGeneration += 1
-    this.bm25IndexCache = null
+    this.bm25IndexCache.reset()
     this.indexedChunksCache = null
   }
 
@@ -474,20 +505,20 @@ export class RAGEngine {
   }
 
   /**
-   * Starts the one-time startup staleness check. Search also re-checks a
-   * dirty index; related notes must not, because the pane reloads on every
-   * autosave while typing and the dirty check bypasses the input-idle gate.
+   * Files may have changed while Obsidian was closed, so the first use of the
+   * index in a session asks for one check. The plugin runs it, like the update
+   * of edited files, when the user pauses: started here it would compete with
+   * the question for the window.
    */
-  private scheduleStartupIndexCheck(includeDirty = true): void {
+  private requestStartupIndexCheck(): void {
     if (
-      !this.readOnlyAssembly &&
-      ((includeDirty && this.vaultIndexDirty) ||
-        !this.hasCheckedVaultIndexOnStartup) &&
-      this.isSemanticSearchReady()
-    ) {
-      this.hasCheckedVaultIndexOnStartup = true
-      this.startBackgroundIndexUpdate()
-    }
+      this.readOnlyAssembly ||
+      this.hasCheckedVaultIndexOnStartup ||
+      !this.isSemanticSearchReady()
+    )
+      return
+    this.hasCheckedVaultIndexOnStartup = true
+    this.options?.requestIndexCheck?.()
   }
 
   markEmbeddingIndexReady() {
@@ -536,6 +567,9 @@ export class RAGEngine {
     },
     onQueryProgressChange?: (queryProgress: QueryProgressState) => void,
   ): Promise<boolean> {
+    if (options.source === 'automatic' && this.vaultIndexUpdatePromise) {
+      return false
+    }
     if (!this.embeddingModel) {
       throw new Error('Embedding model is not set')
     }
@@ -688,6 +722,15 @@ export class RAGEngine {
       this.semanticFailureUntil = 0
       this.lastSemanticFailureNoticeAt = 0
     }
+    if (
+      options.dirtyMutations === undefined &&
+      !controller.signal.aborted &&
+      summary.saved &&
+      summary.failedFiles === 0 &&
+      summary.failedChunks === 0
+    ) {
+      this.hasCheckedVaultIndexOnStartup = true
+    }
     if (this.vaultIndexDirtyVersion === dirtyVersionAtStart) {
       this.vaultIndexDirty = false
       this.semanticSearchReady = true
@@ -743,9 +786,7 @@ export class RAGEngine {
         input.onSemanticOutcome?.('not_ready')
       throw new Error('Embedding model is not set')
     }
-    // Do one startup staleness check, then rely on vault/settings dirty events.
-    // This avoids a full vault mtime scan before every query in large vaults.
-    this.scheduleStartupIndexCheck()
+    this.requestStartupIndexCheck()
     // Weight of BM25 (lexical) scores in the hybrid search.
     // 0 = embedding only, 1 = BM25 only.
     const configuredBm25Weight = Math.min(
@@ -753,6 +794,7 @@ export class RAGEngine {
       1,
     )
     let bm25Weight = configuredBm25Weight
+    this.preloadIndexes()
     let queryEmbedding: number[] | null = null
     const semanticReady = this.isSemanticSearchReady()
     if (bm25Weight < 1 && this.isSemanticSearchReady()) {
@@ -783,6 +825,8 @@ export class RAGEngine {
     let vectorResults: QueryCandidate[] = []
     if (queryEmbedding !== null) {
       try {
+        await this.vectorManager?.loadVectors(this.embeddingModel)
+        throwIfRelatedNotesAborted(signal)
         vectorResults =
           (await this.withSemanticQueryDeadline(
             this.vectorManager?.performSimilaritySearchMetadata(
@@ -899,30 +943,68 @@ export class RAGEngine {
     }
   }
 
+  /**
+   * The rows of an edited note are replaced some time after the edit. Until
+   * then only text that is still in the note counts.
+   */
+  private async dropOutdatedNoteText(
+    results: readonly QueryResult[],
+    editedAt: ReadonlyMap<string, number>,
+    signal?: AbortSignal,
+  ): Promise<QueryResult[]> {
+    const reader = new SourceTextReader(this.app)
+    const currentText = oncePerKey((path) =>
+      reader.read(path).then(
+        (source) => source && comparableText(source.text),
+        () => null,
+      ),
+    )
+    const checked = await Promise.all(
+      results.map(async (result) => {
+        const mtime = editedAt.get(result.path)
+        if (mtime === undefined || result.mtime === mtime) return result
+        const text = await currentText(result.path)
+        return text?.includes(comparableText(result.content)) ? result : null
+      }),
+    )
+    throwIfRelatedNotesAborted(signal)
+    return checked.filter((result): result is QueryResult => result !== null)
+  }
+
   private async hydrateQueryCandidates(
     candidates: readonly QueryCandidate[],
     signal?: AbortSignal,
   ): Promise<QueryResult[]> {
     throwIfRelatedNotesAborted(signal)
+    const hasVaultLookup = typeof this.app?.vault?.getFileByPath === 'function'
+    const editedAt = new Map<string, number>()
+    const reader = new SourceTextReader(this.app)
+    const readDocument = oncePerKey((path) => reader.read(path))
     const current = await Promise.all(
       candidates.map(async (candidate) => {
         if (isAiPrivatePath(candidate.path)) return null
-        const file = this.app?.vault?.getFileByPath?.(candidate.path)
+        const file = hasVaultLookup
+          ? this.app.vault.getFileByPath(candidate.path)
+          : undefined
         if (isTextFilePath(candidate.path))
           return file &&
             file.stat.mtime === candidate.mtime &&
             shouldIndexSource(file, this.settings, true, this.app)
             ? candidate
             : null
-        if (!isDocumentPath(candidate.path))
-          // Rows of a note excluded by type can outlive the setting until
-          // the next reconcile removes them.
-          return file && hasExcludedType(this.app, file, this.settings)
-            ? null
-            : candidate
+        if (!isDocumentPath(candidate.path)) {
+          if (!hasVaultLookup) return candidate
+          // Rows of a deleted or type-excluded note can outlive the vault
+          // state until the next reconcile removes them.
+          if (!file || hasExcludedType(this.app, file, this.settings))
+            return null
+          if (file.stat.mtime !== candidate.mtime)
+            editedAt.set(candidate.path, file.stat.mtime)
+          return candidate
+        }
         if (!file || !shouldIndexSource(file, this.settings, true, this.app))
           return null
-        const source = await new SourceTextReader(this.app).read(candidate.path)
+        const source = await readDocument(candidate.path)
         return source?.document &&
           source.revision === candidate.metadata.revisionHash &&
           extractorKey(source.document) === candidate.metadata.extractorVersion
@@ -936,28 +1018,29 @@ export class RAGEngine {
     const missingIds = candidates
       .filter((candidate) => candidate.content === undefined)
       .map((candidate) => candidate.id)
+    let hydrated: QueryResult[]
     if (missingIds.length === 0) {
-      return candidates as QueryResult[]
-    }
-    if (!this.vectorManager || !this.embeddingModel) {
-      return candidates.filter(
+      hydrated = candidates as QueryResult[]
+    } else if (!this.vectorManager || !this.embeddingModel) {
+      hydrated = candidates.filter(
         (candidate): candidate is QueryResult =>
           candidate.content !== undefined,
       )
+    } else {
+      const hydratedRows = await this.vectorManager.getIndexedChunksByIds(
+        [...new Set(missingIds)],
+        this.embeddingModel,
+      )
+      throwIfRelatedNotesAborted(signal)
+      const contentById = new Map(
+        hydratedRows.map((row) => [row.id, row.content]),
+      )
+      hydrated = candidates.flatMap((candidate) => {
+        const content = candidate.content ?? contentById.get(candidate.id)
+        return content === undefined ? [] : [{ ...candidate, content }]
+      })
     }
-
-    const hydratedRows = await this.vectorManager.getIndexedChunksByIds(
-      [...new Set(missingIds)],
-      this.embeddingModel,
-    )
-    throwIfRelatedNotesAborted(signal)
-    const contentById = new Map(
-      hydratedRows.map((row) => [row.id, row.content]),
-    )
-    return candidates.flatMap((candidate) => {
-      const content = candidate.content ?? contentById.get(candidate.id)
-      return content === undefined ? [] : [{ ...candidate, content }]
-    })
+    return await this.dropOutdatedNoteText(hydrated, editedAt, signal)
   }
 
   /**
@@ -996,7 +1079,7 @@ export class RAGEngine {
       graphCandidates: RelatedCandidate[]
     }
   }): Promise<RelatedNote[]> {
-    this.scheduleStartupIndexCheck(false)
+    this.requestStartupIndexCheck()
     try {
       throwIfRelatedNotesAborted(input.signal)
       const file = this.app.vault.getFileByPath(input.activePath)
@@ -1767,15 +1850,37 @@ export class RAGEngine {
       )
     }
 
-    const materializeDeps: MaterializeGraphRelationsDeps = {
-      resolveLinkedFile: (sourcePath, targetRef) => {
+    const resolveLinkedFile: MaterializeGraphRelationsDeps['resolveLinkedFile'] =
+      (sourcePath, targetRef) => {
         const file = resolveLinkedMarkdownFile({
           app: this.app,
           sourcePath,
           linkTarget: targetRef,
         })
         return file ? { path: file.path } : null
-      },
+      }
+    const bestChunkPaths = new Set<string>()
+    for (const relation of discoveredRelations) {
+      if (relation.relation === 'adjacent' || isAnchoredLink(relation)) continue
+      const targetPath = linkedNotePath(
+        relation,
+        relation.seedPath,
+        resolveLinkedFile,
+        input.scope,
+      )
+      if (targetPath) bestChunkPaths.add(targetPath)
+    }
+
+    throwIfRelatedNotesAborted(input.signal)
+    const bestChunksPromise =
+      bestChunkPaths.size > 0
+        ? this.findBestChunksForPaths(input.query, bestChunkPaths, input.signal)
+        : null
+    // Each relation that needs it reports a failure itself.
+    bestChunksPromise?.catch(() => undefined)
+
+    const materializeDeps: MaterializeGraphRelationsDeps = {
+      resolveLinkedFile,
       readFile: async (path) => {
         const file = this.app.vault.getFileByPath(path)
         if (!file || file.extension !== 'md' || isAiPrivatePath(path))
@@ -1787,21 +1892,8 @@ export class RAGEngine {
           return null
         }
       },
-      scopedBm25Search: async (query, path) => {
-        const results = input.signal
-          ? await this.performBm25Search(
-              query,
-              1,
-              { files: [path], folders: [] },
-              input.signal,
-            )
-          : await this.performBm25Search(query, 1, {
-              files: [path],
-              folders: [],
-            })
-        const result = results[0]
-        return result ? await queryResultToChunkLocator(result) : null
-      },
+      scopedBm25Search: async (_query, path) =>
+        (await bestChunksPromise)?.get(path) ?? null,
       chunkSize: this.settings.ragOptions.chunkSize,
       scope: input.scope,
     }
@@ -1814,7 +1906,6 @@ export class RAGEngine {
       shared_tag: 0.3,
       folder_adjacent: 0.2,
     } as const
-    throwIfRelatedNotesAborted(input.signal)
     const materialized = await Promise.allSettled(
       discoveredRelations.map((relation) =>
         materializeGraphRelation(
@@ -1856,6 +1947,36 @@ export class RAGEngine {
         ? ((await new SourceTextReader(this.app).read(file.path))?.text ?? null)
         : null
     })
+  }
+
+  /** The first chunk of each note in the ranking of one search. */
+  private async findBestChunksForPaths(
+    query: string,
+    paths: ReadonlySet<string>,
+    signal?: AbortSignal,
+  ): Promise<Map<string, ChunkLocator>> {
+    throwIfRelatedNotesAborted(signal)
+    const { chunks, index } = await this.getBm25Index()
+    throwIfRelatedNotesAborted(signal)
+    const searchResults = index.search(query)
+    const selected: QueryCandidate[] = []
+    const remaining = new Set(paths)
+    for (const { index: chunkIndex } of searchResults) {
+      const chunk = chunks[chunkIndex]
+      if (!chunk || !remaining.has(chunk.path)) continue
+      remaining.delete(chunk.path)
+      selected.push({ ...chunk, similarity: 1 })
+      if (remaining.size === 0) break
+    }
+    if (selected.length === 0) return new Map()
+    const hydrated = await this.hydrateQueryCandidates(selected, signal)
+    const locators = await Promise.all(
+      hydrated.map(
+        async (row) =>
+          [row.path, await queryResultToChunkLocator(row)] as const,
+      ),
+    )
+    return new Map(locators)
   }
 
   private async expandWithLinkedMarkdownFiles(
@@ -2051,31 +2172,12 @@ export class RAGEngine {
     return hash === 0 ? 1 : hash
   }
 
-  private async getBm25Index(): Promise<ChunkKeywordIndex> {
-    const model = this.embeddingModel
-    if (!model) {
-      throw new Error('Embedding model is not set')
-    }
-    if (this.bm25IndexCache?.modelId === model.id) {
-      return this.bm25IndexCache
-    }
-    const generation = this.indexCacheGeneration
-    const manager = this.vectorManager
-    const result = await this.bm25IndexBuilds.get(
-      generation,
-      manager,
-      model,
-      () => manager === this.vectorManager,
+  private getBm25Index(): Promise<ChunkKeywordIndex> {
+    return this.bm25IndexCache.get(() =>
+      this.vectorManager && this.embeddingModel
+        ? { manager: this.vectorManager, model: this.embeddingModel }
+        : null,
     )
-    if (
-      !this.readOnlyAssembly &&
-      generation === this.indexCacheGeneration &&
-      manager === this.vectorManager &&
-      model === this.embeddingModel
-    ) {
-      this.bm25IndexCache = result
-    }
-    return result
   }
 
   private async performBm25Search(
@@ -2177,6 +2279,17 @@ export class RAGEngine {
     })
   }
 
+  private isColdLocalE5(): boolean {
+    const activeModel = this.settings.embeddingModels.find(
+      (model) => model.id === this.embeddingModel?.id,
+    )
+    return (
+      activeModel?.id === LOCAL_E5_FP16_MODEL_ID &&
+      activeModel.providerType === 'local' &&
+      !isLocalE5Warm(this.settings.localEmbeddingDevice)
+    )
+  }
+
   private async getQueryEmbedding(
     query: string,
     signal?: AbortSignal,
@@ -2198,16 +2311,10 @@ export class RAGEngine {
       return cached
     }
     const controller = new AbortController()
-    const activeModel = this.settings.embeddingModels.find(
-      (model) => model.id === this.embeddingModel?.id,
-    )
     // Local E5 worker startup measured approximately 2.9 seconds.
     const LOCAL_E5_START_TIMEOUT_MS = 8_000
     const deadline =
-      waitForLocalEmbeddingStart &&
-      activeModel?.id === LOCAL_E5_FP16_MODEL_ID &&
-      activeModel.providerType === 'local' &&
-      !isLocalE5Warm(this.settings.localEmbeddingDevice)
+      waitForLocalEmbeddingStart && this.isColdLocalE5()
         ? LOCAL_E5_START_TIMEOUT_MS
         : RAGEngine.SEMANTIC_QUERY_TIMEOUT_MS
     let timeoutId: ReturnType<typeof runtimeTimers.setTimeout> | null = null
@@ -2248,26 +2355,6 @@ export class RAGEngine {
     }
   }
 
-  private startBackgroundIndexUpdate(): void {
-    if (
-      this.settings.verbex.search.mode === 'bm25' ||
-      this.vaultIndexUpdatePromise ||
-      !this.embeddingModel ||
-      this.options?.isApprovalPending?.() ||
-      this.semanticFailureUntil === Infinity
-    )
-      return
-
-    void this.updateVaultIndex({
-      reindexAll: false,
-      source: 'automatic',
-    }).catch((error) => {
-      if (error instanceof FullIndexApprovalRequiredError) return
-      if (this.handleOptionalEmbeddingFailure(error)) return
-      console.warn('Background embedding index update failed', error)
-    })
-  }
-
   private handleOptionalEmbeddingFailure(error: unknown): boolean {
     if (this.readOnlyAssembly) return false
     const kind = classifyEmbeddingError(error)
@@ -2280,9 +2367,22 @@ export class RAGEngine {
       return true
     }
 
-    this.semanticFailureUntil =
-      Date.now() + RAGEngine.SEMANTIC_FAILURE_COOLDOWN_MS
     const now = Date.now()
+    const cooldownUntil = now + RAGEngine.SEMANTIC_FAILURE_COOLDOWN_MS
+    this.semanticFailureUntil = cooldownUntil
+    if (kind === 'timeout' && this.isColdLocalE5()) {
+      // Clear only this startup cooldown once the worker finishes loading.
+      void warmLocalE5(this.settings.localEmbeddingDevice).then(
+        () => {
+          if (this.semanticFailureUntil === cooldownUntil) {
+            this.semanticFailureUntil = 0
+          }
+        },
+        () => undefined,
+      )
+      return true
+    }
+
     if (
       now - (this.lastSemanticFailureNoticeAt ?? 0) >=
       EMBEDDING_FAILURE_NOTICE_DURATION_MS

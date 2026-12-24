@@ -13,6 +13,11 @@ import { StartupDiagnostics } from '../utils/startupDiagnostics'
 
 import { dumpCompressedArchive } from './archiveCompression'
 import { writeArchiveAtomically } from './atomicArchiveWrite'
+import {
+  pruneSaveFailedBackups,
+  reclaimSpace,
+  refreshStatistics,
+} from './databaseMaintenance'
 import { DatabaseErrorReporter, logDatabaseError } from './errorReporter'
 import {
   DatabaseLoadRecoveredException,
@@ -73,6 +78,8 @@ export class DatabaseManager {
   private savePromise: Promise<void> | null = null
   private saveFollowUpRequested = false
   private backgroundSaveFollowUpRequested = false
+  private fullReclaimPending = false
+  private isCleaningUp = false
   private lastSaveCompletedAt: number | null = null
   private static readonly SAVE_MIN_INTERVAL_MS = 5 * 60_000
   // Minimum interval between filesystem saves to avoid dumping the full
@@ -139,15 +146,18 @@ export class DatabaseManager {
     const migrationChanged = await dbManager.measureStartup('migrate', () =>
       dbManager.migrateDatabase(),
     )
-    const shouldSaveAfterInitialization = createdNew || migrationChanged
+    await dbManager.refreshEmbeddingStatistics()
     dbManager.startupDiagnostics?.mark('database:initial-save', {
       loadedExisting,
       createdNew,
       migrationChanged,
-      saved: shouldSaveAfterInitialization,
+      saved: createdNew,
     })
-    if (shouldSaveAfterInitialization) {
+    if (createdNew) {
       await dbManager.measureStartup('save', () => dbManager.save())
+    } else if (migrationChanged) {
+      dbManager.fullReclaimPending = true
+      dbManager.debouncedSave()
     }
     dbManager.notifyRecoveredDatabaseIfNeeded()
 
@@ -176,6 +186,9 @@ export class DatabaseManager {
     managers.vectorManager.setSaveCallback(saveCallback)
     managers.vectorManager.setFlushSaveCallback(() => dbManager.save())
     managers.vectorManager.setVacuumCallback(vacuumCallback)
+    managers.vectorManager.setRefreshStatisticsCallback(() =>
+      dbManager.refreshEmbeddingStatistics(),
+    )
     managers.templateManager.setSaveCallback(saveCallback)
     managers.templateManager.setVacuumCallback(vacuumCallback)
 
@@ -193,11 +206,13 @@ export class DatabaseManager {
   }
 
   setBackgroundScheduler(scheduler: BackgroundWorkScheduler | null): void {
+    const savePending = this.saveDebounceId !== null
     if (this.saveDebounceId) {
       runtimeTimers.clearTimeout(this.saveDebounceId)
       this.saveDebounceId = null
     }
     this.backgroundScheduler = scheduler
+    if (scheduler && savePending) this.debouncedSave()
   }
 
   getVectorManager(): VectorManager {
@@ -237,6 +252,15 @@ export class DatabaseManager {
       return
     }
     await this.pgClient.query('VACUUM FULL;')
+  }
+
+  private async refreshEmbeddingStatistics(): Promise<void> {
+    if (!this.pgClient) return
+    try {
+      await refreshStatistics(this.pgClient)
+    } catch {
+      console.warn('Verbex: Could not refresh embedding statistics.')
+    }
   }
 
   private async createNewDatabase() {
@@ -505,6 +529,15 @@ export class DatabaseManager {
     if (!pgClient) {
       return
     }
+    if (!this.isCleaningUp) {
+      const full = this.fullReclaimPending
+      this.fullReclaimPending = false
+      try {
+        await reclaimSpace(pgClient, { full })
+      } catch {
+        console.warn('Verbex: Could not reclaim embedding storage.')
+      }
+    }
     let backupPath: string | null = null
     try {
       const buffer = await this.measureStartup('save-dump', async () => {
@@ -526,11 +559,13 @@ export class DatabaseManager {
       } catch (backupError) {
         console.error('Error writing database backup:', backupError)
       }
+      if (backupPath) await this.pruneSaveFailedBackups()
       this.openDatabaseSaveFailureModal(error, backupPath)
       throw new DatabaseSaveException(
         `Failed to save Verbex database${backupPath ? `. Backup written to ${backupPath}.` : '.'}`,
       )
     }
+    await this.pruneSaveFailedBackups()
   }
 
   debouncedSave(): void {
@@ -560,11 +595,12 @@ export class DatabaseManager {
     }
     this.saveDebounceId = runtimeTimers.setTimeout(() => {
       this.saveDebounceId = null
-      void this.save()
+      void this.save().catch(() => undefined)
     }, delay)
   }
 
   async cleanup() {
+    this.isCleaningUp = true
     // Cancel any pending debounced save and flush immediately
     this.backgroundScheduler?.cancel('database-save')
     if (this.saveDebounceId) {
@@ -714,6 +750,14 @@ export class DatabaseManager {
     const backupPath = this.getBackupPath(reason)
     await this.app.vault.adapter.writeBinary(backupPath, buffer)
     return backupPath
+  }
+
+  private async pruneSaveFailedBackups(): Promise<void> {
+    try {
+      await pruneSaveFailedBackups(this.app.vault.adapter, this.dbPath)
+    } catch {
+      console.warn('Verbex: Could not prune database save-failed backups.')
+    }
   }
 
   private notifyRecoveredDatabaseIfNeeded() {

@@ -836,6 +836,8 @@ export const en = {
     },
     embeddingModels: {
       title: 'Embedding Models',
+      notesWithoutName:
+        '{count} notes were indexed by their text only, without their names. Rebuilding the index lets search use note names too and makes it more accurate. Notes you edit are updated on their own.',
       desc: 'Models used for generating embeddings for RAG',
       table: {
         id: 'ID',
@@ -890,11 +892,6 @@ export const en = {
         rebuildIndex: 'Rebuild index',
         removeIndex: 'Remove index',
         cancelRebuild: 'Cancel index rebuild',
-      },
-      performanceWarning: {
-        title: 'Performance Warning',
-        message:
-          'This model outputs {dim} dimensions, but the optimized dimensions for database indexing are: {optDims}.\n\nThis may result in slower search performance.\n\nDo you want to continue anyway?',
       },
     },
     rag: {

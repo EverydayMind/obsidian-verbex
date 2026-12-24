@@ -84,6 +84,35 @@ async function locatorForContent(
   }
 }
 
+type LinkedNoteRelation = Exclude<
+  DiscoveredGraphRelation,
+  { relation: 'adjacent' }
+>
+
+/** A link to a heading or block names its excerpt; no search is needed. */
+export function isAnchoredLink(
+  relation: DiscoveredGraphRelation,
+): relation is DiscoveredGraphRelation & {
+  relation: 'wikilink_out'
+  anchor: string
+} {
+  return relation.relation === 'wikilink_out' && Boolean(relation.anchor)
+}
+
+/** The note a relation leads to; null when it is missing or out of scope. */
+export function linkedNotePath(
+  relation: LinkedNoteRelation,
+  seedPath: string,
+  resolveLinkedFile: MaterializeGraphRelationsDeps['resolveLinkedFile'],
+  scope?: RetrievalScope,
+): string | null {
+  const path =
+    relation.relation === 'wikilink_out'
+      ? resolveLinkedFile(seedPath, relation.targetRef)?.path
+      : relation.targetPath
+  return path && isPathWithinScope(path, scope) ? path : null
+}
+
 export async function materializeGraphRelation(
   relation: DiscoveredGraphRelation,
   seedPath: string,
@@ -97,13 +126,15 @@ export async function materializeGraphRelation(
   if (relation.relation === 'adjacent') {
     locator = relation.targetLocator
   } else {
-    const targetPath =
-      relation.relation === 'wikilink_out'
-        ? (deps.resolveLinkedFile(seedPath, relation.targetRef)?.path ?? null)
-        : relation.targetPath
-    if (!targetPath || !isPathWithinScope(targetPath, deps.scope)) return null
+    const targetPath = linkedNotePath(
+      relation,
+      seedPath,
+      deps.resolveLinkedFile,
+      deps.scope,
+    )
+    if (!targetPath) return null
 
-    if (relation.relation === 'wikilink_out' && relation.anchor) {
+    if (isAnchoredLink(relation)) {
       const source = await deps.readFile(targetPath)
       if (source === null) return null
       const range = resolveAnchorLineRange(source, relation.anchor)

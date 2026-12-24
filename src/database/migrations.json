@@ -116,5 +116,21 @@
     "bps": true,
     "folderMillis": 1738720225813,
     "hash": "18a862af0fda7dc9e56e7122a65964a760410272de2188e777e2e0f035d7814f"
+  },
+  {
+    "sql": [
+      "DROP INDEX IF EXISTS \"embeddings_embedding_128_index\";",
+      "\nDROP INDEX IF EXISTS \"embeddings_embedding_256_index\";",
+      "\nDROP INDEX IF EXISTS \"embeddings_embedding_384_index\";",
+      "\nDROP INDEX IF EXISTS \"embeddings_embedding_512_index\";",
+      "\nDROP INDEX IF EXISTS \"embeddings_embedding_768_index\";",
+      "\nDROP INDEX IF EXISTS \"embeddings_embedding_1024_index\";",
+      "\nDROP INDEX IF EXISTS \"embeddings_embedding_1280_index\";",
+      "\nDROP INDEX IF EXISTS \"embeddings_embedding_1536_index\";",
+      "\nDROP INDEX IF EXISTS \"embeddings_embedding_1792_index\";\n"
+    ],
+    "bps": true,
+    "folderMillis": 1798070400000,
+    "hash": "88d0a9ca83ce8f19283a959e2e0786560fcfe067c2cf5f4584f367892e6fb99a"
   }
 ]

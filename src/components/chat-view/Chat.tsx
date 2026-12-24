@@ -1743,7 +1743,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
             editorStateToPlainText(content).trim()
           ) {
             embeddingWarmupStarted.current = true
-            warmChatEmbedding(plugin.settings)
+            warmChatEmbedding(plugin.settings, plugin.ragEngine)
           }
           setInputMessage((prevInputMessage) => ({
             ...prevInputMessage,

@@ -19,7 +19,7 @@ type Host = {
 export const DOCUMENT_SLICE_MS = 4000
 /** Pause between slices so index flushes and database saves interleave. */
 export const DOCUMENT_SLICE_PAUSE_MS = 1000
-/** Per-document completions refresh the indexes at most this often. */
+/** Finished documents reach the indexes at most this often during a check. */
 export const DOCUMENT_CHANGE_THROTTLE_MS = 120_000
 
 export type DocumentIndexingControl = {
@@ -47,8 +47,7 @@ export function installDocumentIndexing(
     changeTimer = null
     if (!disposed) changed()
   }
-  // Each finished document used to request a full BM25 rebuild and an
-  // embedding reconcile. Coalesce them; the final slice flushes immediately.
+  // Coalesce projection writes; a completed check flushes any pending change.
   const unsubscribe = queue.subscribe(() => {
     if (disposed || changeTimer) return
     changeTimer = runtimeTimers.setTimeout(
@@ -58,9 +57,15 @@ export function installDocumentIndexing(
   })
   const runSlice = async (restart: boolean, notifyWhenDone: boolean) => {
     if (disposed) return
-    for (const work of pending.splice(0)) await work()
+    // The walk through all documents makes good what a failed change missed.
+    for (const work of pending.splice(0))
+      await work().catch(() => {
+        restart = true
+      })
     queue.configure(host.settings)
-    const done = await queue.reconcileSlice(DOCUMENT_SLICE_MS, false, restart)
+    const done =
+      (!restart && (await queue.isSettled())) ||
+      (await queue.reconcileSlice(DOCUMENT_SLICE_MS, false, restart))
     if (disposed) return
     if (done) {
       if (notifyWhenDone || changeTimer) flushChanged()
@@ -113,7 +118,7 @@ export function installDocumentIndexing(
             await queue.enqueue(file)
           }
         })
-        reconcile()
+        scheduleSlice(false, true, 250)
       }),
     )
   }
@@ -123,11 +128,7 @@ export function installDocumentIndexing(
   host.registerEvent(
     events.on('agentinterop:providers-changed', () => reconcile()),
   )
-  // With document indexing disabled the initial scan has no document work.
-  // An unconditional notification would start a second full BM25 rebuild.
-  host.app.workspace.onLayoutReady(() =>
-    reconcile(documentSettings(host.settings).enabled),
-  )
+  host.app.workspace.onLayoutReady(() => reconcile(false))
   host.register(() => {
     disposed = true
     if (changeTimer) runtimeTimers.clearTimeout(changeTimer)

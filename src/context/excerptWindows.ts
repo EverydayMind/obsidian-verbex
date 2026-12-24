@@ -1,40 +1,51 @@
-import { estimateTokens } from '../utils/llm/estimateTokens'
-
-export function boundSourceText(text: string, budget: number): string {
-  let low = 0,
-    high = text.length
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2)
-    if (estimateTokens(text.slice(0, mid)) <= budget) low = mid
-    else high = mid - 1
-  }
-  return text.slice(0, low)
-}
-
 /** Offsets of one source line, or of a slice of an overlong line. */
 export type ExcerptLine = { start: number; end: number }
 
-/** Up to three not yet shown lines with most query terms, kept apart. */
-export function bestLines(
-  lines: string[],
-  terms: string[],
-  baseLine: number,
-  shown: ReadonlySet<number> | undefined,
-): { index: number; score: number; hit: number }[] {
-  const scored = lines
+type ScoredLine = { index: number; score: number; hit: number }
+
+/**
+ * Lines with a query term, most terms first; `hit` is where the first one is.
+ * Every line is read once, however many terms there are: a pasted text as a
+ * question has thousands of them.
+ */
+export function scoreLines(lines: string[], terms: string[]): ScoredLine[] {
+  const byFirstChar = new Map<number, number[]>()
+  terms.forEach((term, id) => {
+    const code = term.charCodeAt(0)
+    const ids = byFirstChar.get(code)
+    if (ids) ids.push(id)
+    else byFirstChar.set(code, [id])
+  })
+  const countedIn = new Int32Array(terms.length).fill(-1)
+  return lines
     .map((line, index) => {
       const lower = line.toLowerCase()
-      const hits = terms.filter((term) => lower.includes(term))
-      return {
-        index,
-        score: hits.length,
-        hit: hits.length ? Math.min(...hits.map((t) => lower.indexOf(t))) : 0,
+      let score = 0
+      let hit = 0
+      for (let at = 0; at < lower.length; at++) {
+        for (const id of byFirstChar.get(lower.charCodeAt(at)) ?? []) {
+          if (countedIn[id] === index || !lower.startsWith(terms[id], at))
+            continue
+          countedIn[id] = index
+          if (!score) hit = at
+          score++
+        }
       }
+      return { index, score, hit }
     })
-    .filter((row) => row.score > 0 && !shown?.has(row.index + baseLine))
+    .filter((row) => row.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index)
-  const chosen: typeof scored = []
+}
+
+/** Up to three of the best lines that are not shown yet, kept apart. */
+export function chooseLines(
+  scored: ScoredLine[],
+  baseLine: number,
+  shown: ReadonlySet<number> | undefined,
+): ScoredLine[] {
+  const chosen: ScoredLine[] = []
   for (const row of scored) {
+    if (shown?.has(row.index + baseLine)) continue
     if (chosen.every((other) => Math.abs(other.index - row.index) > 4))
       chosen.push(row)
     if (chosen.length === 3) break

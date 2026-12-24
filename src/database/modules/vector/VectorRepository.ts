@@ -9,7 +9,9 @@ import {
   eq,
   getTableColumns,
   gt,
+  ilike,
   inArray,
+  isNotNull,
   like,
   max,
   min,
@@ -27,6 +29,8 @@ import {
 import { DatabaseNotInitializedException } from '../../exception'
 import { InsertEmbedding, SelectEmbedding, embeddingTable } from '../../schema'
 
+import type { VectorPage } from './vectorBlocks'
+
 export type EmbeddingSearchScope = {
   files: string[]
   folders: string[]
@@ -38,6 +42,12 @@ export type IndexedChunkMetadata = Omit<
 > & {
   /** Present only for callers that still hold a legacy hydrated row. */
   content?: string
+}
+
+export type IndexedChunkMetadataPage = {
+  afterId?: number
+  paths?: readonly string[]
+  limit: number
 }
 
 export type EmbeddingSearchMetadata = Omit<
@@ -108,34 +118,39 @@ export class VectorRepository {
     embeddingModel: EmbeddingModelClient,
   ): Promise<Map<string, string>> {
     if (!this.db) throw new DatabaseNotInitializedException()
-    const rows = await this.db
+    // The rows of a file are stored together. Its first and last one tell the
+    // version; unpacking the metadata of every row takes most of a second.
+    const endsOfFiles = this.db
       .select({
-        path: embeddingTable.path,
-        version: sql<string>`min(${embeddingTable.metadata}->>'extractorVersion')`,
-        maxVersion: sql<string>`max(${embeddingTable.metadata}->>'extractorVersion')`,
-        revision: sql<string>`min(${embeddingTable.metadata}->>'revisionHash')`,
-        maxRevision: sql<string>`max(${embeddingTable.metadata}->>'revisionHash')`,
+        id: sql`unnest(array[${min(embeddingTable.id)}, ${max(embeddingTable.id)}])`,
       })
       .from(embeddingTable)
       .where(
         and(
           eq(embeddingTable.model, embeddingModel.id),
           or(
-            like(embeddingTable.path, '%.hwp'),
-            like(embeddingTable.path, '%.hwpx'),
-            like(embeddingTable.path, '%.pdf'),
+            ilike(embeddingTable.path, '%.hwp'),
+            ilike(embeddingTable.path, '%.hwpx'),
+            ilike(embeddingTable.path, '%.pdf'),
           ),
         ),
       )
       .groupBy(embeddingTable.path)
-    return new Map(
-      rows.map((row) => [
-        row.path,
-        row.version === row.maxVersion && row.revision === row.maxRevision
-          ? `${row.version}:${row.revision}`
-          : '',
-      ]),
-    )
+    const rows = await this.db
+      .select({
+        path: embeddingTable.path,
+        version: sql<string>`${embeddingTable.metadata}->>'extractorVersion'`,
+        revision: sql<string>`${embeddingTable.metadata}->>'revisionHash'`,
+      })
+      .from(embeddingTable)
+      .where(inArray(embeddingTable.id, endsOfFiles))
+    const versions = new Map<string, string>()
+    for (const { path, version, revision } of rows) {
+      const key = `${version}:${revision}`
+      const other = versions.get(path)
+      versions.set(path, other === undefined || other === key ? key : '')
+    }
+    return versions
   }
 
   async getIndexedFilePaths(
@@ -145,12 +160,10 @@ export class VectorRepository {
       throw new DatabaseNotInitializedException()
     }
     const indexedFiles = await this.db
-      .select({
-        path: embeddingTable.path,
-      })
+      .selectDistinct({ path: embeddingTable.path })
       .from(embeddingTable)
       .where(eq(embeddingTable.model, embeddingModel.id))
-    return [...new Set(indexedFiles.map((row) => row.path))]
+    return indexedFiles.map(({ path }) => path)
   }
 
   async getVectorsByFilePath(
@@ -189,17 +202,18 @@ export class VectorRepository {
       )
   }
 
+  /** Returns whether any of the files had rows. */
   async deleteVectorsForMultipleFiles(
     filePaths: string[],
     embeddingModel: EmbeddingModelClient,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (!this.db) {
       throw new DatabaseNotInitializedException()
     }
     if (filePaths.length === 0) {
-      return
+      return false
     }
-    await this.db
+    const { affectedRows } = await this.db
       .delete(embeddingTable)
       .where(
         and(
@@ -207,6 +221,7 @@ export class VectorRepository {
           eq(embeddingTable.model, embeddingModel.id),
         ),
       )
+    return affectedRows !== 0
   }
 
   async clearAllVectors(embeddingModel: EmbeddingModelClient): Promise<void> {
@@ -218,11 +233,109 @@ export class VectorRepository {
       .where(eq(embeddingTable.model, embeddingModel.id))
   }
 
-  async insertVectors(data: InsertEmbedding[]): Promise<void> {
+  async getReusableVectors(
+    hashesByPath: ReadonlyMap<string, ReadonlySet<string>>,
+    embeddingModel: EmbeddingModelClient,
+  ): Promise<Map<string, Map<string, number[]>>> {
     if (!this.db) {
       throw new DatabaseNotInitializedException()
     }
-    await this.db.insert(embeddingTable).values(data)
+    const vectorsByPath = new Map<string, Map<string, number[]>>()
+    if (hashesByPath.size === 0) return vectorsByPath
+
+    const embedHash = sql<string>`${embeddingTable.metadata}->>'embedHash'`
+    const candidates = await this.db
+      .select({
+        id: embeddingTable.id,
+        path: embeddingTable.path,
+        hash: embedHash,
+      })
+      .from(embeddingTable)
+      .where(
+        and(
+          inArray(embeddingTable.path, [...hashesByPath.keys()]),
+          eq(embeddingTable.model, embeddingModel.id),
+          eq(embeddingTable.dimension, embeddingModel.dimension),
+          sql`${embedHash} is not null`,
+        ),
+      )
+
+    const matches = candidates.filter(({ path, hash }) =>
+      hashesByPath.get(path)?.has(hash),
+    )
+    for (let start = 0; start < matches.length; start += 1000) {
+      const batch = matches.slice(start, start + 1000)
+      const rows = await this.db
+        .select({ id: embeddingTable.id, embedding: embeddingTable.embedding })
+        .from(embeddingTable)
+        .where(
+          inArray(
+            embeddingTable.id,
+            batch.map(({ id }) => id),
+          ),
+        )
+      const byId = new Map(rows.map((row) => [row.id, row.embedding]))
+      for (const { id, path, hash } of batch) {
+        const embedding = byId.get(id)
+        if (!embedding) continue
+        let vectors = vectorsByPath.get(path)
+        if (!vectors)
+          vectorsByPath.set(path, (vectors = new Map<string, number[]>()))
+        vectors.set(hash, embedding)
+      }
+    }
+    return vectorsByPath
+  }
+
+  async replaceVectorsForFiles(
+    paths: string[],
+    embeddingModel: EmbeddingModelClient,
+    rows: InsertEmbedding[],
+  ): Promise<void> {
+    if (!this.db) {
+      throw new DatabaseNotInitializedException()
+    }
+    await this.db.transaction(async (tx) => {
+      await tx
+        .delete(embeddingTable)
+        .where(
+          and(
+            inArray(embeddingTable.path, paths),
+            eq(embeddingTable.model, embeddingModel.id),
+          ),
+        )
+      for (let start = 0; start < rows.length; start += 100) {
+        await tx.insert(embeddingTable).values(rows.slice(start, start + 100))
+      }
+    })
+  }
+
+  /** Rows from before the note's name became part of the embedded text. */
+  async countNotesIndexedWithoutName(modelId: string): Promise<number> {
+    if (!this.db) {
+      throw new DatabaseNotInitializedException()
+    }
+    // The rows of a note are stored together: one of them answers for all.
+    const oneRowPerNote = this.db
+      .select({ id: min(embeddingTable.id) })
+      .from(embeddingTable)
+      .where(
+        and(
+          eq(embeddingTable.model, modelId),
+          sql`${embeddingTable.path} ~* '[.](md|txt)$'`,
+        ),
+      )
+      .groupBy(embeddingTable.path)
+    const [row] = await this.db
+      .select({ total: count() })
+      .from(embeddingTable)
+      .where(
+        and(
+          inArray(embeddingTable.id, oneRowPerNote),
+          sql`${embeddingTable.metadata}->>'embedHash' is null`,
+        ),
+      )
+    return row.total
   }
 
   async getAllIndexedChunks(
@@ -353,43 +466,29 @@ export class VectorRepository {
     }
   }
 
-  /** Returns chunk metadata and stored BM25 statistics without chunk bodies. */
-  async getAllIndexedChunkMetadata(
+  /** One page of chunk metadata with stored BM25 statistics, without bodies. */
+  async getIndexedChunkMetadataPage(
     embeddingModel: EmbeddingModelClient,
+    { afterId, paths, limit }: IndexedChunkMetadataPage,
   ): Promise<IndexedChunkMetadata[]> {
     if (!this.db) {
       throw new DatabaseNotInitializedException()
     }
     const { embedding, content, ...columnsWithoutBody } =
       getTableColumns(embeddingTable)
-    // A single large Worker response can exhaust BroadcastChannel cloning.
-    // Keep one repeatable-read snapshot while bounding each transferred page.
-    return await this.db.transaction(
-      async (tx) => {
-        const result: IndexedChunkMetadata[] = []
-        let lastId: number | undefined
-        for (;;) {
-          const page = await tx
-            .select(columnsWithoutBody)
-            .from(embeddingTable)
-            .where(
-              and(
-                eq(embeddingTable.model, embeddingModel.id),
-                eq(embeddingTable.dimension, embeddingModel.dimension),
-                lastId === undefined
-                  ? undefined
-                  : gt(embeddingTable.id, lastId),
-              ),
-            )
-            .orderBy(asc(embeddingTable.id))
-            .limit(500)
-          result.push(...page)
-          if (page.length < 500) return result
-          lastId = page[page.length - 1].id
-        }
-      },
-      { isolationLevel: 'repeatable read', accessMode: 'read only' },
-    )
+    return await this.db
+      .select(columnsWithoutBody)
+      .from(embeddingTable)
+      .where(
+        and(
+          eq(embeddingTable.model, embeddingModel.id),
+          eq(embeddingTable.dimension, embeddingModel.dimension),
+          afterId === undefined ? undefined : gt(embeddingTable.id, afterId),
+          paths === undefined ? undefined : inArray(embeddingTable.path, paths),
+        ),
+      )
+      .orderBy(asc(embeddingTable.id))
+      .limit(limit)
   }
 
   async performSimilaritySearch(
@@ -430,10 +529,61 @@ export class VectorRepository {
           eq(embeddingTable.dimension, embeddingModel.dimension), // include this to fully utilize partial index
         ),
       )
-      .orderBy((t) => desc(t.similarity))
+      .orderBy((t) => [desc(t.similarity), asc(embeddingTable.id)])
       .limit(options.limit)
 
     return similaritySearchResults
+  }
+
+  async countVectorRows(embeddingModel: EmbeddingModelClient): Promise<number> {
+    if (!this.db) throw new DatabaseNotInitializedException()
+    const [row] = await this.db
+      .select({ count: count() })
+      .from(embeddingTable)
+      .where(this.vectorLoadCondition(embeddingModel))
+    return row.count
+  }
+
+  async getVectorPage(
+    embeddingModel: EmbeddingModelClient,
+    page: { afterId: number; limit: number; paths?: string[] },
+  ): Promise<VectorPage> {
+    if (!this.db) throw new DatabaseNotInitializedException()
+    const rows = this.db
+      .select({
+        id: embeddingTable.id,
+        path: embeddingTable.path,
+        embedding: embeddingTable.embedding,
+      })
+      .from(embeddingTable)
+      .where(
+        and(
+          this.vectorLoadCondition(embeddingModel),
+          gt(embeddingTable.id, page.afterId),
+          page.paths ? inArray(embeddingTable.path, page.paths) : undefined,
+        ),
+      )
+      .orderBy(asc(embeddingTable.id))
+      .limit(page.limit)
+    const result = await this.db.execute<{
+      v: string | null
+      ids: number[] | null
+      paths: string[] | null
+    }>(sql`
+      select encode(string_agg(vector_send(embedding), ''::bytea order by id), 'hex') as v,
+        array_agg(id order by id) as ids, array_agg(path order by id) as paths
+      from (${rows}) t
+    `)
+    const { v, ids, paths } = result.rows[0]
+    return { v: v ?? '', ids: ids ?? [], paths: paths ?? [] }
+  }
+
+  private vectorLoadCondition(model: EmbeddingModelClient) {
+    return and(
+      eq(embeddingTable.model, model.id),
+      eq(embeddingTable.dimension, model.dimension),
+      isNotNull(embeddingTable.embedding),
+    )
   }
 
   /**
@@ -448,6 +598,7 @@ export class VectorRepository {
       minSimilarity: number
       limit: number
       scope?: EmbeddingSearchScope
+      ids?: readonly number[]
     },
   ): Promise<EmbeddingSearchMetadata[]> {
     if (!this.db) {
@@ -472,11 +623,14 @@ export class VectorRepository {
         and(
           similarityCondition,
           scopeCondition,
+          options.ids
+            ? sql`${embeddingTable.id} = any(${sql.param(options.ids)}::int[])`
+            : undefined,
           eq(embeddingTable.model, embeddingModel.id),
           eq(embeddingTable.dimension, embeddingModel.dimension),
         ),
       )
-      .orderBy((t) => desc(t.similarity))
+      .orderBy((t) => [desc(t.similarity), asc(embeddingTable.id)])
       .limit(options.limit)
   }
 
@@ -677,7 +831,7 @@ export class VectorRepository {
       conditions.push(
         or(
           ...scope.folders.map((folder) =>
-            like(embeddingTable.path, `${folder}/%`),
+            like(embeddingTable.path, `${folder.replace(/[\\%_]/g, '\\$&')}/%`),
           ),
         ),
       )

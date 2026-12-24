@@ -27,6 +27,7 @@ import {
 } from '../../../core/rag/documentSources/textFiles'
 import { embeddingDestination } from '../../../core/rag/embeddingDestination'
 import type { EmbeddingIndexMutation } from '../../../core/rag/embeddingIndexQueue'
+import { FollowedIndex } from '../../../core/rag/followedIndex'
 import {
   FullIndexApprovalRequiredError,
   type FullRunPlan,
@@ -44,7 +45,7 @@ import {
   VectorMetaData,
 } from '../../../database/schema'
 import { t } from '../../../i18n'
-import { runtimeTimers } from '../../../platform/runtime'
+import { runtimeTimers, yieldToWindow } from '../../../platform/runtime'
 import {
   EmbeddingDbStats,
   EmbeddingModelClient,
@@ -56,6 +57,8 @@ import { RequestTimeoutError } from '../../../utils/llm/httpTransport'
 import { StartupDiagnostics } from '../../../utils/startupDiagnostics'
 import { DatabaseErrorReporter, logDatabaseError } from '../../errorReporter'
 
+import { embeddingTextHash, textForEmbedding } from './embeddingText'
+import { VectorBlocks } from './vectorBlocks'
 import {
   EmbeddingIndexSummary,
   EmbeddingRowMeta,
@@ -63,8 +66,10 @@ import {
   EmbeddingSearchScope,
   EmbeddingTextRow,
   IndexedChunkMetadata,
+  IndexedChunkMetadataPage,
   VectorRepository,
 } from './VectorRepository'
+import { findCandidateIds } from './vectorScan'
 
 export type IndexMutationEvent =
   | { kind: 'all'; modelId: string }
@@ -92,9 +97,15 @@ type SourceChunk = {
 type PendingChunk = Omit<
   InsertEmbedding,
   'model' | 'dimension' | 'embedding'
-> & { metadata: VectorMetaData; embedText?: string }
+> & { metadata: VectorMetaData & { embedHash: string }; embedText?: string }
+
+type FileReadResult =
+  | { kind: 'chunks'; chunks: PendingChunk[] }
+  | { kind: 'empty'; path: string }
+  | { kind: 'failed'; path: string; error: string }
 
 const INSERT_ROWS = 100
+const INDEX_SAVE_INTERVAL_MS = 5 * 60 * 1000
 const FILE_READ_CONCURRENCY = 8
 const COOPERATIVE_YIELD_EVERY = 8
 
@@ -321,10 +332,31 @@ function errorStatus(error: unknown): number | undefined {
 export class VectorManager {
   private app: App
   private repository: VectorRepository
+  private readonly vectorIndex = new FollowedIndex<
+    EmbeddingModelClient,
+    VectorBlocks
+  >(
+    async (model, inUse, previous, paths) => {
+      try {
+        return await VectorBlocks.read(
+          this.repository,
+          model,
+          inUse,
+          previous,
+          paths,
+        )
+      } catch (error) {
+        if (inUse()) console.warn('[Verbex] Could not load the vector index')
+        throw error
+      }
+    },
+    (a, b) => a.id === b.id && a.dimension === b.dimension,
+  )
   private readonly startupDiagnostics: StartupDiagnostics | null
   private saveCallback: (() => Promise<void>) | null = null
   private flushSaveCallback: (() => Promise<void>) | null = null
   private vacuumCallback: (() => Promise<void>) | null = null
+  private refreshStatisticsCallback: (() => Promise<void>) | null = null
   // Notified whenever the embedding table is mutated (indexing, deletion,
   // clearing), so derived caches such as the BM25 index can be invalidated
   // regardless of which code path triggered the mutation
@@ -395,6 +427,10 @@ export class VectorManager {
     this.vacuumCallback = callback
   }
 
+  setRefreshStatisticsCallback(callback: () => Promise<void>): void {
+    this.refreshStatisticsCallback = callback
+  }
+
   subscribeToIndexMutations(
     listener: (event: IndexMutationEvent) => void,
   ): () => void {
@@ -407,6 +443,10 @@ export class VectorManager {
   }
 
   private notifyIndexMutated(event: IndexMutationEvent) {
+    if (event.modelId === this.vectorIndex.source?.id) {
+      if (event.kind === 'paths') this.vectorIndex.markChanged(event.paths)
+      else this.vectorIndex.reset()
+    }
     for (const listener of this.indexMutationListeners) {
       listener(event)
     }
@@ -458,10 +498,23 @@ export class VectorManager {
     return await this.repository.getVectorsByFilePath(filePath, embeddingModel)
   }
 
-  async getAllIndexedChunkMetadata(
+  async getIndexedChunkMetadataPage(
     embeddingModel: EmbeddingModelClient,
+    page: IndexedChunkMetadataPage,
   ): Promise<IndexedChunkMetadata[]> {
-    return await this.repository.getAllIndexedChunkMetadata(embeddingModel)
+    return await this.repository.getIndexedChunkMetadataPage(
+      embeddingModel,
+      page,
+    )
+  }
+
+  loadVectors(model: EmbeddingModelClient): Promise<VectorBlocks | null> {
+    return this.vectorIndex
+      .get(() => model)
+      .then(
+        (index) => index ?? null,
+        () => null,
+      )
   }
 
   async performSimilaritySearchMetadata(
@@ -473,10 +526,15 @@ export class VectorManager {
       scope?: EmbeddingSearchScope
     },
   ): Promise<EmbeddingSearchMetadata[]> {
+    const index = await this.loadVectors(embeddingModel)
+    const ids = index
+      ? await findCandidateIds(index, queryVector, options)
+      : null
+    if (ids?.length === 0) return []
     return await this.repository.performSimilaritySearchMetadata(
       queryVector,
       embeddingModel,
-      options,
+      ids ? { ...options, ids } : options,
     )
   }
 
@@ -604,6 +662,10 @@ export class VectorManager {
     }) => void,
   ): Promise<boolean> {
     throwIfIndexAborted(options.signal, isTimedOut())
+    const destinationOf = () =>
+      embeddingDestination(documentQueue(this.app).settings, embeddingModel.id)
+        .key
+    const destination = destinationOf()
     this.startupDiagnostics?.mark('embedding:index:plan', {
       phase: 'start',
       reindexAll: Boolean(options.reindexAll),
@@ -611,7 +673,6 @@ export class VectorManager {
     })
     let filesToIndex: TFile[]
     let deletedStaleVectors = false
-    let deletedPaths: string[] = []
     if (options.reindexAll) {
       filesToIndex = await this.getFilesToIndex({
         embeddingModel: embeddingModel,
@@ -625,6 +686,7 @@ export class VectorManager {
       throwIfIndexAborted(options.signal, isTimedOut())
       await this.repository.clearAllVectors(embeddingModel)
       this.notifyIndexMutated({ kind: 'all', modelId: embeddingModel.id })
+      await this.flushSave()
       deletedStaleVectors = true
     } else if (options.dirtyMutations) {
       const dirtyPlan = await this.getFilesToIndexForMutations({
@@ -637,65 +699,35 @@ export class VectorManager {
       })
       throwIfIndexAborted(options.signal, isTimedOut())
       filesToIndex = dirtyPlan.filesToIndex
-      await this.requireApproval(embeddingModel, filesToIndex, options)
-      deletedPaths = [...dirtyPlan.pathsToDelete]
-      deletedStaleVectors = deletedPaths.length > 0
-      await this.repository.deleteVectorsForMultipleFiles(
-        deletedPaths,
+      deletedStaleVectors = await this.deleteIndexPaths(
+        dirtyPlan.pathsToDelete,
         embeddingModel,
       )
-      if (filesToIndex.length > 0 || deletedStaleVectors) {
-        this.notifyIndexMutated({
-          kind: 'paths',
-          modelId: embeddingModel.id,
-          phase: 'deleted',
-          paths: deletedPaths,
-        })
-      }
     } else {
-      deletedPaths = await this.deleteVectorsForDeletedFiles(embeddingModel)
-      deletedStaleVectors = deletedPaths.length > 0
+      deletedStaleVectors = await this.deleteVectorsForDeletedFiles(
+        embeddingModel,
+        options,
+        isTimedOut,
+      )
       throwIfIndexAborted(options.signal, isTimedOut())
       filesToIndex = await this.getFilesToIndex({
-        embeddingModel: embeddingModel,
-        excludePatterns: options.excludePatterns,
-        includePatterns: options.includePatterns,
-        excludeOpenFiles: options.excludeOpenFiles,
-        signal: options.signal,
+        embeddingModel,
+        ...options,
         isTimedOut,
       })
-      throwIfIndexAborted(options.signal, isTimedOut())
-      await this.requireApproval(embeddingModel, filesToIndex, options)
-      const pathsToReplace = filesToIndex.map((file) => file.path)
-      await this.repository.deleteVectorsForMultipleFiles(
-        pathsToReplace,
-        embeddingModel,
-      )
-      if (pathsToReplace.length > 0) {
-        this.notifyIndexMutated({
-          kind: 'paths',
-          modelId: embeddingModel.id,
-          phase: 'deleted',
-          paths: pathsToReplace,
-        })
-      }
     }
 
-    if (filesToIndex.length === 0) {
-      let saved = true
-      if (deletedStaleVectors) {
-        this.notifyIndexMutated(
-          options.reindexAll
-            ? { kind: 'all', modelId: embeddingModel.id }
-            : {
-                kind: 'paths',
-                modelId: embeddingModel.id,
-                phase: 'deleted',
-                paths: deletedPaths,
-              },
-        )
-        saved = await this.requestSave()
+    throwIfIndexAborted(options.signal, isTimedOut())
+    if (!options.reindexAll) {
+      try {
+        await this.requireApproval(embeddingModel, filesToIndex, options)
+      } catch (error) {
+        if (deletedStaleVectors) await this.requestSave()
+        throw error
       }
+    }
+    if (filesToIndex.length === 0) {
+      const saved = !deletedStaleVectors || (await this.requestSave())
       this.startupDiagnostics?.mark('embedding:index:plan', {
         phase: 'empty',
         deletedStaleVectors,
@@ -709,79 +741,33 @@ export class VectorManager {
       files: filesToIndex.length,
     })
 
-    const failedFiles: { path: string; error: string }[] = []
-    const contentChunks = (
-      await mapWithConcurrency(
-        filesToIndex,
-        FILE_READ_CONCURRENCY,
-        async (file) => {
-          try {
-            throwIfIndexAborted(options.signal, isTimedOut())
-            const source = await new SourceTextReader(this.app).read(file.path)
-            const fileContent = source?.text ?? ''
-            throwIfIndexAborted(options.signal, isTimedOut())
-            // Remove null bytes from the content
-            // eslint-disable-next-line no-control-regex -- Strip NUL bytes before chunking note content.
-            const sanitizedContent = fileContent.replace(/\x00/g, '')
-            if (!sanitizedContent.trim()) {
-              return []
-            }
-
-            const settings = documentQueue(this.app).settings
-            if (
-              source?.kind === 'text' &&
-              !mayEmbedTextFiles(settings, embeddingModel.id)
-            )
-              return []
-
-            const fileDocuments: SourceChunk[] = source?.document
-              ? documentEmbeddingChunks(source)
-              : isTablePath(file.path)
-                ? tableEmbeddingChunks(
-                    file.path,
-                    sanitizedContent,
-                    options.chunkSize,
-                  )
-                : await chunkMarkdownForEmbedding(sanitizedContent, {
-                    chunkSize: options.chunkSize,
-                    chunkOverlap: options.chunkOverlap ?? 0,
-                    chunkStrategy: options.chunkStrategy ?? 'token_window',
-                  })
-            return fileDocuments.map((chunk): PendingChunk => {
-              const termStats = computeTermFreq(chunk.pageContent)
-              return {
-                ...(chunk.embedText ? { embedText: chunk.embedText } : {}),
-                path: file.path,
-                mtime: file.stat.mtime,
-                content: chunk.pageContent,
-                metadata: {
-                  ...chunk.metadata,
-                  startLine: chunk.metadata.startLine,
-                  endLine: chunk.metadata.endLine,
-                  termFreq: termStats.termFreq,
-                  termLength: termStats.length,
-                },
-              }
-            })
-          } catch (error) {
-            if (options.signal?.aborted) {
-              throw new EmbeddingIndexAbortError(
-                isTimedOut()
-                  ? 'Embedding index rebuild timed out'
-                  : 'Embedding index rebuild cancelled',
-              )
-            }
-            failedFiles.push({
-              path: file.path,
-              error: error instanceof Error ? error.message : 'Unknown error',
-            })
-            return [] // Return empty array for failed files
-          }
-        },
-      )
-    ).flat()
+    const readResults = await mapWithConcurrency(
+      filesToIndex,
+      FILE_READ_CONCURRENCY,
+      (file) =>
+        this.readIndexFile(
+          file,
+          embeddingModel,
+          destination,
+          options,
+          isTimedOut,
+        ),
+    )
 
     throwIfIndexAborted(options.signal, isTimedOut())
+    const contentChunks = readResults.flatMap((result) =>
+      result.kind === 'chunks' ? result.chunks : [],
+    )
+    const failedFiles = readResults.filter((result) => result.kind === 'failed')
+    if (!options.reindexAll) {
+      const removed = await this.deleteIndexPaths(
+        readResults
+          .filter((result) => result.kind === 'empty')
+          .map(({ path }) => path),
+        embeddingModel,
+      )
+      deletedStaleVectors ||= removed
+    }
 
     if (failedFiles.length > 0) {
       const errorDetails =
@@ -798,29 +784,24 @@ export class VectorManager {
     }
 
     if (contentChunks.length === 0 && failedFiles.length > 0) {
-      onSummary?.({
-        totalFiles: filesToIndex.length,
-        failedFiles: failedFiles.length,
-        failedChunks: 0,
-        saved: false,
-      })
-      throw new Error('All files failed to process. Stopping indexing process.')
-    }
-    if (contentChunks.length === 0) {
-      this.notifyIndexMutated({
-        kind: 'paths',
-        modelId: embeddingModel.id,
-        phase: 'inserted',
-        paths: [],
-      })
-      const saved = await this.requestSave()
+      const saved = deletedStaleVectors && (await this.requestSave())
       onSummary?.({
         totalFiles: filesToIndex.length,
         failedFiles: failedFiles.length,
         failedChunks: 0,
         saved,
       })
-      return deletedStaleVectors || filesToIndex.length > 0
+      throw new Error('All files failed to process. Stopping indexing process.')
+    }
+    if (contentChunks.length === 0) {
+      const saved = !deletedStaleVectors || (await this.requestSave())
+      onSummary?.({
+        totalFiles: filesToIndex.length,
+        failedFiles: failedFiles.length,
+        failedChunks: 0,
+        saved,
+      })
+      return deletedStaleVectors
     }
 
     updateProgress?.({
@@ -830,6 +811,8 @@ export class VectorManager {
     })
 
     let completedChunks = 0
+    let insertedRows = 0
+    let nextStatisticsRefresh = 2_000
     const batchChunks = batchesOfWholeFiles(contentChunks, INSERT_ROWS)
     const failedChunks: {
       path: string
@@ -837,23 +820,45 @@ export class VectorManager {
       error: string
     }[] = []
     let indexingError: unknown = null
-    const insertedPaths = new Set<string>()
 
-    // Batch chunks per embedding API call to reduce request overhead.
     const EMBEDDING_BATCH_SIZE = 32
-    const destinationOf = () =>
-      embeddingDestination(documentQueue(this.app).settings, embeddingModel.id)
-        .key
-    // The client keeps this address even when the settings change meanwhile.
-    const destination = destinationOf()
+    let lastSaveAt = Date.now()
+    const advanceProgress = (count: number) => {
+      completedChunks += count
+      updateProgress?.({
+        completedChunks,
+        totalChunks: contentChunks.length,
+        totalFiles: filesToIndex.length,
+      })
+    }
 
     try {
-      for (const batchChunk of batchChunks) {
+      for (const [batchIndex, batchChunk] of batchChunks.entries()) {
         const firstFailureIndex = failedChunks.length
         throwIfIndexAborted(options.signal, isTimedOut())
         await yieldToMainThread()
+        if (
+          batchIndex > 0 &&
+          Date.now() - lastSaveAt >= INDEX_SAVE_INTERVAL_MS
+        ) {
+          await this.flushSave()
+          lastSaveAt = Date.now()
+        }
+        throwIfIndexAborted(options.signal, isTimedOut())
+        const allowed = new Set(
+          [...new Set(batchChunk.map(({ path }) => path))].filter((path) =>
+            this.mayIndexPath(path, options),
+          ),
+        )
+        const eligibleChunks = batchChunk.filter(({ path }) =>
+          allowed.has(path),
+        )
+        if (eligibleChunks.length < batchChunk.length) {
+          advanceProgress(batchChunk.length - eligibleChunks.length)
+        }
+        if (eligibleChunks.length === 0) continue
         // Filter out invalid chunks before sending them to the API
-        const validChunks = batchChunk.filter((chunk) => {
+        const validChunks = eligibleChunks.filter((chunk) => {
           if (chunk.content.length === 0) {
             failedChunks.push({
               path: chunk.path,
@@ -874,8 +879,24 @@ export class VectorManager {
           return true
         })
 
-        const embeddingChunks: InsertEmbedding[] = []
-        for (const subBatch of chunkArray(validChunks, EMBEDDING_BATCH_SIZE)) {
+        const vectors = options.reindexAll
+          ? new Map<PendingChunk, number[]>()
+          : await this.reuseBatchVectors(validChunks, embeddingModel)
+        throwIfIndexAborted(options.signal, isTimedOut())
+        const missing = validChunks.filter((chunk) => !vectors.has(chunk))
+        if (vectors.size > 0) advanceProgress(vectors.size)
+        let skipped = 0
+        for (const pending of chunkArray(missing, EMBEDDING_BATCH_SIZE)) {
+          throwIfIndexAborted(options.signal, isTimedOut())
+          const subBatch = pending.filter(({ path }) =>
+            this.mayIndexPath(path, options),
+          )
+          if (subBatch.length < pending.length) {
+            const count = pending.length - subBatch.length
+            skipped += count
+            advanceProgress(count)
+          }
+          if (subBatch.length === 0) continue
           try {
             throwIfIndexAborted(options.signal, isTimedOut())
             const requestEmbeddings = () =>
@@ -910,7 +931,7 @@ export class VectorManager {
                   }
                   return abortable(
                     embeddingModel.getEmbeddings(
-                      subBatch.map((chunk) => chunk.embedText ?? chunk.content),
+                      subBatch.map(textForEmbedding),
                       { signal: options.signal },
                     ),
                     options.signal,
@@ -958,24 +979,11 @@ export class VectorManager {
               )
             }
 
-            embeddingChunks.push(
-              ...subBatch.map((chunk, index) => ({
-                path: chunk.path,
-                mtime: chunk.mtime,
-                content: chunk.content,
-                model: embeddingModel.id,
-                dimension: embeddingModel.dimension,
-                embedding: embeddings[index],
-                metadata: chunk.metadata,
-              })),
-            )
-
-            completedChunks += subBatch.length
-            updateProgress?.({
-              completedChunks,
-              totalChunks: contentChunks.length,
-              totalFiles: filesToIndex.length,
+            subBatch.forEach((chunk, index) => {
+              vectors.set(chunk, embeddings[index])
             })
+
+            advanceProgress(subBatch.length)
           } catch (error) {
             if (options.signal?.aborted || isEmbeddingIndexAbortError(error)) {
               throw new EmbeddingIndexAbortError(
@@ -1006,26 +1014,65 @@ export class VectorManager {
           }
         }
 
-        // If all chunks in this batch failed, stop processing
-        if (embeddingChunks.length === 0 && batchChunk.length > 0) {
+        if (skipped === eligibleChunks.length) continue
+        if (vectors.size === 0) {
           throw new Error(
             `All chunks in batch failed to embed. Stopping indexing process. ${failedChunks[firstFailureIndex]?.error ?? ''}`,
           )
         }
-        throwIfIndexAborted(options.signal, isTimedOut())
-        for (const rows of chunkArray(embeddingChunks, INSERT_ROWS)) {
-          if (this.startupDiagnostics) {
-            await this.startupDiagnostics.measure(
-              'embedding:index:insert',
-              () => this.repository.insertVectors(rows),
-              { vectorCount: rows.length },
-            )
-          } else {
-            await this.repository.insertVectors(rows)
-          }
+        const incomplete = new Set(
+          failedChunks.slice(firstFailureIndex).map(({ path }) => path),
+        )
+        const rows: InsertEmbedding[] = eligibleChunks.flatMap((chunk) => {
+          const embedding = vectors.get(chunk)
+          if (!embedding) return []
+          return [
+            {
+              path: chunk.path,
+              mtime: incomplete.has(chunk.path) ? 0 : chunk.mtime,
+              content: chunk.content,
+              model: embeddingModel.id,
+              dimension: embeddingModel.dimension,
+              embedding,
+              metadata: chunk.metadata,
+            },
+          ]
+        })
+        const replace = async () => {
+          throwIfIndexAborted(options.signal, isTimedOut())
+          const paths = [...new Set(rows.map(({ path }) => path))].filter(
+            (path) => this.mayIndexPath(path, options),
+          )
+          if (paths.length === 0) return
+          const allowedPaths = new Set(paths)
+          const eligibleRows = rows.filter(({ path }) => allowedPaths.has(path))
+          await this.repository.replaceVectorsForFiles(
+            paths,
+            embeddingModel,
+            eligibleRows,
+          )
+          insertedRows += eligibleRows.length
+          this.notifyIndexMutated({
+            kind: 'paths',
+            modelId: embeddingModel.id,
+            phase: 'inserted',
+            paths,
+          })
         }
-        for (const chunk of embeddingChunks) {
-          insertedPaths.add(chunk.path)
+        if (this.startupDiagnostics) {
+          await this.startupDiagnostics.measure(
+            'embedding:index:insert',
+            replace,
+            {
+              vectorCount: rows.length,
+            },
+          )
+        } else {
+          await replace()
+        }
+        if (insertedRows >= nextStatisticsRefresh) {
+          nextStatisticsRefresh = insertedRows + 2_000
+          await this.refreshStatisticsCallback?.()
         }
         await yieldToMainThread()
       }
@@ -1064,14 +1111,7 @@ export class VectorManager {
         }
       }
     } finally {
-      // Vectors were deleted and/or inserted by this point, even when the
-      // embedding loop was interrupted by an error
-      this.notifyIndexMutated({
-        kind: 'paths',
-        modelId: embeddingModel.id,
-        phase: 'inserted',
-        paths: [...insertedPaths],
-      })
+      if (insertedRows >= 1_000) await this.refreshStatisticsCallback?.()
       const saved = await this.requestSave()
       onSummary?.({
         totalFiles: filesToIndex.length,
@@ -1098,6 +1138,114 @@ export class VectorManager {
         `Embedding index incomplete: ${failedFiles.length} file failure(s), ${failedChunks.length} chunk failure(s).`,
       )
     }
+    return true
+  }
+
+  private async readIndexFile(
+    file: TFile,
+    embeddingModel: EmbeddingModelClient,
+    destination: string,
+    options: Parameters<typeof chunkMarkdownForEmbedding>[1] & {
+      signal?: AbortSignal
+    },
+    isTimedOut: () => boolean,
+  ): Promise<FileReadResult> {
+    // A change while the file is read must look like one afterwards.
+    const { path } = file
+    const { mtime } = file.stat
+    try {
+      throwIfIndexAborted(options.signal, isTimedOut())
+      const source = await new SourceTextReader(this.app).read(path)
+      throwIfIndexAborted(options.signal, isTimedOut())
+      // eslint-disable-next-line no-control-regex -- Strip NUL bytes before chunking.
+      const content = (source?.text ?? '').replace(/\x00/g, '')
+      if (
+        !content.trim() ||
+        (source?.kind === 'text' &&
+          !mayEmbedTextFiles(
+            documentQueue(this.app).settings,
+            embeddingModel.id,
+          ))
+      )
+        return { kind: 'empty', path }
+
+      const documents: SourceChunk[] = source?.document
+        ? documentEmbeddingChunks(source)
+        : isTablePath(path)
+          ? tableEmbeddingChunks(path, content, options.chunkSize)
+          : await chunkMarkdownForEmbedding(content, options)
+      if (documents.length === 0) return { kind: 'empty', path }
+      const chunks = documents.map((chunk): PendingChunk => {
+        const termStats = computeTermFreq(chunk.pageContent)
+        const { pageContent: content, embedText } = chunk
+        return {
+          path,
+          mtime,
+          content,
+          ...(embedText ? { embedText } : {}),
+          metadata: {
+            ...chunk.metadata,
+            termFreq: termStats.termFreq,
+            termLength: termStats.length,
+            embedHash: embeddingTextHash(
+              embeddingModel.id,
+              embeddingModel.dimension,
+              destination,
+              textForEmbedding({ path, content, embedText }),
+            ),
+          },
+        }
+      })
+      return { kind: 'chunks', chunks }
+    } catch (error) {
+      throwIfIndexAborted(options.signal, isTimedOut())
+      if (isEmbeddingIndexAbortError(error)) throw error
+      return {
+        kind: 'failed',
+        path,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      }
+    }
+  }
+
+  private async reuseBatchVectors(
+    chunks: PendingChunk[],
+    model: EmbeddingModelClient,
+  ): Promise<Map<PendingChunk, number[]>> {
+    const hashes = new Map<string, Set<string>>()
+    for (const { path, metadata } of chunks) {
+      let forPath = hashes.get(path)
+      if (!forPath) hashes.set(path, (forPath = new Set()))
+      forPath.add(metadata.embedHash)
+    }
+    const stored = await this.repository.getReusableVectors(hashes, model)
+    const reused = new Map<PendingChunk, number[]>()
+    for (const chunk of chunks) {
+      const vector = stored.get(chunk.path)?.get(chunk.metadata.embedHash)
+      if (vector) reused.set(chunk, vector)
+    }
+    return reused
+  }
+
+  /** Returns whether any of the paths had rows. */
+  private async deleteIndexPaths(
+    paths: string[],
+    embeddingModel: EmbeddingModelClient,
+  ): Promise<boolean> {
+    if (
+      paths.length === 0 ||
+      !(await this.repository.deleteVectorsForMultipleFiles(
+        paths,
+        embeddingModel,
+      ))
+    )
+      return false
+    this.notifyIndexMutated({
+      kind: 'paths',
+      modelId: embeddingModel.id,
+      phase: 'deleted',
+      paths,
+    })
     return true
   }
 
@@ -1144,55 +1292,55 @@ export class VectorManager {
 
   private async deleteVectorsForDeletedFiles(
     embeddingModel: EmbeddingModelClient,
-  ): Promise<string[]> {
+    options: IndexRunLimits & { signal?: AbortSignal },
+    isTimedOut: () => boolean,
+  ): Promise<boolean> {
+    const queue = documentQueue(this.app)
+    const reader = new SourceTextReader(this.app)
     const indexedFilePaths =
       await this.repository.getIndexedFilePaths(embeddingModel)
     const eligibility = await Promise.all(
       indexedFilePaths.map(async (filePath) => {
+        throwIfIndexAborted(options.signal, isTimedOut())
         const file = this.app.vault.getFileByPath(filePath)
         if (
           !file ||
-          !shouldIndexSource(
+          !this.shouldIndexFileForOptions(
             file,
-            documentQueue(this.app).settings,
-            true,
-            this.app,
+            options.excludePatterns,
+            options.includePatterns,
           )
         )
           return filePath
-        if (
-          isDocumentPath(filePath) &&
-          !(await new SourceTextReader(this.app).read(filePath))
-        )
-          return filePath
-        if (
-          await isGeneratedSidecar(
-            this.app,
-            file,
-            documentQueue(this.app).settings,
-          )
-        )
-          return filePath
-        return null
+        try {
+          if (isDocumentPath(filePath)) {
+            const { state } = await reader.inspectDocument(filePath)
+            throwIfIndexAborted(options.signal, isTimedOut())
+            if (!this.mayIndexPath(filePath, options)) return filePath
+            if (state === 'ready' || queue.isReconciling) return null
+            if (state === 'missing_projection') {
+              // The projection store returns null for both missing and unreadable files.
+              const { adapter } = this.app.vault
+              const key = queue.store.key(filePath)
+              if (await adapter.exists(key)) await adapter.read(key)
+            }
+            return filePath
+          }
+          return (await isGeneratedSidecar(this.app, file, queue.settings))
+            ? filePath
+            : null
+        } catch (error) {
+          throwIfIndexAborted(options.signal, isTimedOut())
+          if (isEmbeddingIndexAbortError(error)) throw error
+          return null
+        }
       }),
     )
-    const deletedPaths = eligibility.filter(
-      (path): path is string => path !== null,
-    )
-    if (deletedPaths.length === 0) {
-      return []
-    }
-    await this.repository.deleteVectorsForMultipleFiles(
-      deletedPaths,
+    throwIfIndexAborted(options.signal, isTimedOut())
+    return this.deleteIndexPaths(
+      eligibility.filter((path) => path !== null),
       embeddingModel,
     )
-    this.notifyIndexMutated({
-      kind: 'paths',
-      modelId: embeddingModel.id,
-      phase: 'deleted',
-      paths: [...deletedPaths],
-    })
-    return deletedPaths
   }
 
   private async getFilesToIndexForMutations({
@@ -1220,6 +1368,7 @@ export class VectorManager {
     for (const mutation of mutations) {
       throwIfIndexAborted(signal, isTimedOut())
       if (mutation.type === 'remove') {
+        filesByPath.delete(mutation.path)
         pathsToDelete.add(mutation.path)
         continue
       }
@@ -1229,15 +1378,14 @@ export class VectorManager {
         !file ||
         !this.shouldIndexFileForOptions(file, excludePatterns, includePatterns)
       ) {
-        if (!openFilePaths.has(mutation.path)) {
-          pathsToDelete.add(mutation.path)
-        }
+        filesByPath.delete(mutation.path)
+        pathsToDelete.add(mutation.path)
         continue
       }
       if (openFilePaths.has(file.path)) {
         continue
       }
-      pathsToDelete.add(file.path)
+      pathsToDelete.delete(file.path)
       filesByPath.set(file.path, file)
     }
 
@@ -1283,30 +1431,40 @@ export class VectorManager {
       return filesToIndex.filter((file) => !openFilePaths.has(file.path))
     }
 
-    // Single query for all indexed mtimes instead of one query per file
+    // Single query for all indexed mtimes instead of one query per file. In a
+    // large vault each step here takes a tenth of a second of the window.
+    await yieldToWindow()
     const indexedMtimes =
       await this.repository.getIndexedFileMtimes(embeddingModel)
 
+    await yieldToWindow()
     const documentVersions = filesToIndex.some((file) =>
       isDocumentPath(file.path),
     )
       ? await this.repository.getIndexedDocumentVersions(embeddingModel)
       : new Map<string, string>()
+    await yieldToWindow()
+    const reader = new SourceTextReader(this.app)
     filesToIndex = await mapWithConcurrency(
       filesToIndex,
       FILE_READ_CONCURRENCY,
       async (file) => {
         throwIfIndexAborted(signal, isTimedOut())
         const indexedMtime = indexedMtimes.get(file.path)
-        if (indexedMtime === undefined) {
-          // Not indexed yet — skip empty files
-          const source = await new SourceTextReader(this.app).read(file.path)
-          const fileContent = source?.text ?? ''
+        const isDocument = isDocumentPath(file.path)
+        if (indexedMtime === undefined || isDocument) {
+          let source
+          try {
+            source = await reader.read(file.path)
+          } catch (error) {
+            throwIfIndexAborted(signal, isTimedOut())
+            if (isEmbeddingIndexAbortError(error)) throw error
+            return isDocument ? null : file
+          }
           throwIfIndexAborted(signal, isTimedOut())
-          return fileContent.length === 0 ? null : file
-        }
-        if (isDocumentPath(file.path)) {
-          const source = await new SourceTextReader(this.app).read(file.path)
+          if (indexedMtime === undefined) {
+            return source?.text.trim() ? file : null
+          }
           if (!source?.document) return null
           return file.stat.mtime !== indexedMtime.max ||
             documentVersions.get(file.path) !==
@@ -1327,6 +1485,18 @@ export class VectorManager {
     if (openStale.length)
       this.openStaleListener?.(openStale.map((file) => file.path))
     return filesToIndex.filter((file) => !openFilePaths.has(file.path))
+  }
+
+  private mayIndexPath(path: string, options: IndexRunLimits): boolean {
+    const file = this.app.vault.getFileByPath(path)
+    return (
+      !!file &&
+      this.shouldIndexFileForOptions(
+        file,
+        options.excludePatterns,
+        options.includePatterns,
+      )
+    )
   }
 
   private shouldIndexFileForOptions(

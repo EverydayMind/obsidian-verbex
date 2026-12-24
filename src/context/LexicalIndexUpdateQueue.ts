@@ -32,6 +32,7 @@ export class LexicalIndexUpdateQueue {
   private inFlight: Promise<void> | null = null
   private lastFlushError: unknown = null
   private generationValue = 0
+  private refreshGeneration = 0
   private readonly latestEventGeneration = new Map<string, number>()
   private readonly debounceMs: number
 
@@ -71,11 +72,14 @@ export class LexicalIndexUpdateQueue {
   /**
    * Reconcile mutations are older observations. When a vault event arrived
    * after the observation and is still queued, the event wins for that path.
+   * A full refresh requested after it reads everything again, so the older
+   * observation could only undo its result.
    */
   enqueueReconcile(
     mutations: readonly LexicalIndexMutation[],
     computedAtGeneration: number,
   ): void {
+    if (computedAtGeneration < this.refreshGeneration) return
     for (const mutation of mutations) {
       const path =
         mutation.type === 'upsert' ? mutation.file.path : mutation.path
@@ -99,6 +103,7 @@ export class LexicalIndexUpdateQueue {
     this.needsRefresh = true
     this.mutations.clear()
     this.generationValue += 1
+    this.refreshGeneration = this.generationValue
     this.scheduleFlush()
   }
 

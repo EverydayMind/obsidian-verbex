@@ -3,9 +3,9 @@ import { type App, TFile } from 'obsidian'
 import {
   type LexicalDocument,
   type LexicalIndexRepository,
-  buildSnippet,
   findBestHeading,
 } from '../context/LexicalIndex'
+import { buildSnippet } from '../context/searchSnippet'
 import { shouldIndexSource } from '../core/rag/documentSources/indexableSources'
 import { SourceTextReader } from '../core/rag/sourceTextReader'
 import { runtimeTimers } from '../platform/runtime'

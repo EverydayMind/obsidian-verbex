@@ -3,6 +3,7 @@ import { App } from 'obsidian'
 import { isTablePath } from '../core/rag/documentSources/textFiles'
 import { SourceTextReader } from '../core/rag/sourceTextReader'
 import { L } from '../i18n/modelText'
+import { yieldToWindow } from '../platform/runtime'
 import { estimateTokens } from '../utils/llm/estimateTokens'
 
 import type { ContextItem } from './ContextBuilder'
@@ -11,7 +12,7 @@ import { FORMAT_SOURCE_NOTICE } from './formatSourceNotice'
 import type { IndexedTables } from './indexedTables'
 import { longLineExcerpt } from './longLineExcerpt'
 import { frontmatterProperties } from './noteProperties'
-import { sourceExcerpt, sourceExcerptWithLines } from './sourceExcerpt'
+import { prepareExcerpt, sourceExcerptWithLines } from './sourceExcerpt'
 import { onePerTable } from './tableExcerpt'
 import { expandTables } from './tableExpansion'
 
@@ -125,7 +126,12 @@ export async function expandContextItems(
       moveOut,
     })),
   )
+  let lastPause = performance.now()
   for (const item of candidates) {
+    if (performance.now() - lastPause >= 8) {
+      await yieldToWindow()
+      lastPause = performance.now()
+    }
     if (isTablePath(item.path) || !item.included_in_context) continue
     try {
       const source = await read(item.path)
@@ -144,10 +150,11 @@ export async function expandContextItems(
         for (const lines of parts)
           for (const line of lines ?? []) shown.add(line)
       }
+      const excerpt = prepareExcerpt(source.text, query)
       for (const [chars, cut] of SIZES) {
         // A keyword excerpt is replaced, so its own lines must stay in it.
         if (cut?.only && item.source !== 'semantic') continue
-        const more = sourceExcerpt(source.text, query, chars, 1, shown, cut)
+        const more = excerpt(chars, 1, shown, cut).text
         if (!more) continue
         const expanded =
           item.source === 'semantic'

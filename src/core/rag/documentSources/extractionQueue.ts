@@ -32,6 +32,20 @@ export class DocumentExtractionQueue {
   get progress() {
     return this.worklist.progress
   }
+  get isReconciling(): boolean {
+    return !this.disposed && this.worklist.isReconciling
+  }
+  /**
+   * True when no check is under way and every document has its stored copy. A
+   * sync program or the user can remove copies while Obsidian is open.
+   */
+  async isSettled(): Promise<boolean> {
+    if (this.isReconciling) return false
+    for (const { path } of listDocumentSources(this.app, this.settings))
+      if (!(await this.app.vault.adapter.exists(this.store.key(path))))
+        return false
+    return true
+  }
   private reusable = new Map<string, DocumentProjection>()
   readonly runner: ExtractionRunner
   private events = new ChangeEvents()
@@ -40,7 +54,7 @@ export class DocumentExtractionQueue {
   private disposed = false
   constructor(readonly app: App) {
     this.store = new DocumentProjectionStore(app)
-    this.runner = new ExtractionRunner(app, this.store)
+    this.runner = new ExtractionRunner(app, this.store, this.notify)
   }
 
   configure(settings: VerbexSettings) {

@@ -19,7 +19,9 @@ import {
   useSettings,
 } from '../../../contexts/settings-context'
 import { getEmbeddingModelClient } from '../../../core/rag/embedding'
+import { getActiveEmbeddingModelId } from '../../../core/rag/embeddingIndexState'
 import { isEmbeddingIndexAbortError } from '../../../database/modules/vector/VectorManager'
+import { VectorRepository } from '../../../database/modules/vector/VectorRepository'
 import { t } from '../../../i18n'
 import VerbexPlugin from '../../../main'
 import { EmbeddingDbStats } from '../../../types/embedding'
@@ -87,12 +89,26 @@ function EmbeddingDbManageModalComponent({
   app: App
   plugin: VerbexPlugin
 }) {
-  const { getVectorManager } = useDatabase()
+  const { getDatabaseManager, getVectorManager } = useDatabase()
   const { settings } = useSettings()
   const [indexProgressMap, setIndexProgressMap] = useState<
     Map<string, IndexProgress>
   >(new Map())
   const isRebuildRunning = indexProgressMap.size > 0
+  const activeModelId = getActiveEmbeddingModelId(settings)
+  const {
+    data: notesWithoutName = 0,
+    isFetching: isCountingNotes,
+    refetch: recountNotes,
+  } = useQuery({
+    queryKey: ['embedding-db-notes-without-name', activeModelId],
+    queryFn: async () => {
+      const db = (await getDatabaseManager()).getDb()
+      return new VectorRepository(app, db).countNotesIndexedWithoutName(
+        activeModelId,
+      )
+    },
+  })
 
   const {
     data: stats = [],
@@ -114,6 +130,10 @@ function EmbeddingDbManageModalComponent({
       }))
     },
   })
+
+  const refresh = async () => {
+    await Promise.all([refetch(), recountNotes()])
+  }
 
   const handleRebuildIndex = async (modelId: string) => {
     const setProgress = (progress: IndexProgress) =>
@@ -143,7 +163,7 @@ function EmbeddingDbManageModalComponent({
       next.delete(modelId)
       return next
     })
-    await refetch()
+    await refresh()
   }
 
   const handleRemoveIndex = async (modelId: string) => {
@@ -163,7 +183,7 @@ function EmbeddingDbManageModalComponent({
             console.error(error)
             new Notice(t('settings.embeddingModels.errors.removeFailed'))
           } finally {
-            await refetch()
+            await refresh()
           }
         })()
       },
@@ -180,8 +200,8 @@ function EmbeddingDbManageModalComponent({
         <button
           className="clickable-icon"
           aria-label={t('settings.embeddingModels.actionsAria.refresh')}
-          onClick={() => void refetch()}
-          disabled={isFetching}
+          onClick={() => void refresh()}
+          disabled={isFetching || isCountingNotes}
         >
           <RefreshCw size={16} className={clsx(isFetching && 'spinner')} />
         </button>
@@ -261,6 +281,13 @@ function EmbeddingDbManageModalComponent({
           ))}
         </tbody>
       </table>
+      {notesWithoutName > 0 && (
+        <p>
+          {t('settings.embeddingModels.notesWithoutName', {
+            count: notesWithoutName,
+          })}
+        </p>
+      )}
     </div>
   )
 }

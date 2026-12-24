@@ -1,10 +1,12 @@
 import { App } from 'obsidian'
 import { z } from 'zod'
 
+import { type ModelLocale, getModelLocale } from '../../../i18n/modelLocale'
 import { createHash } from '../../../platform/node/api'
 import { ensureVaultDir } from '../../../verbex/vault'
 
 import { chunkSchema, extractorSchema, qualitySchema } from './kordocIndexText'
+import { type CopyStamp, ProjectionCache } from './projectionCache'
 import { relocateProjection } from './projectionReuse'
 import { localizeProjectionHeaders } from './projectionText'
 import { DocumentProjection } from './types'
@@ -66,11 +68,36 @@ const projectionSchema = z.object({
   chunkSize: z.number().positive(),
 })
 export class DocumentProjectionStore {
+  private cache = new ProjectionCache()
   constructor(private app: App) {}
   key(path: string): string {
     return `${ROOT}/${createHash('sha256').update(path).digest('hex').slice(0, 32)}.json`
   }
+  /** The result is shared. Callers copy it before they change it. */
   async read(path: string): Promise<DocumentProjection | null> {
+    const locale = getModelLocale()
+    const unchanged = this.cache.watch()
+    const stamp = await this.stamp(path)
+    if (stamp && unchanged()) {
+      const known = this.cache.get(path, stamp, locale)
+      if (known) return known
+    }
+    const value = await this.load(path, locale)
+    if (value && stamp && unchanged())
+      this.cache.set(path, stamp, locale, value)
+    return value
+  }
+  async stamp(path: string): Promise<CopyStamp | null> {
+    try {
+      return (await this.app.vault.adapter.stat(this.key(path))) ?? null
+    } catch {
+      return null
+    }
+  }
+  private async load(
+    path: string,
+    locale: ModelLocale,
+  ): Promise<DocumentProjection | null> {
     try {
       const raw: unknown = JSON.parse(
         await this.app.vault.adapter.read(this.key(path)),
@@ -93,7 +120,7 @@ export class DocumentProjectionStore {
         )
       )
         return null
-      return localizeProjectionHeaders(p)
+      return localizeProjectionHeaders(p, locale)
     } catch {
       return null
     }
@@ -107,15 +134,19 @@ export class DocumentProjectionStore {
     return counts
   }
   async write(value: DocumentProjection): Promise<void> {
-    await ensureVaultDir(this.app, ROOT)
-    await this.app.vault.adapter.write(
-      this.key(value.path),
-      JSON.stringify(value),
-    )
+    await this.cache.change([value.path], async () => {
+      await ensureVaultDir(this.app, ROOT)
+      await this.app.vault.adapter.write(
+        this.key(value.path),
+        JSON.stringify(value),
+      )
+    })
   }
   async remove(path: string): Promise<void> {
-    if (await this.app.vault.adapter.exists(this.key(path)))
-      await this.app.vault.adapter.remove(this.key(path))
+    await this.cache.change([path], async () => {
+      if (await this.app.vault.adapter.exists(this.key(path)))
+        await this.app.vault.adapter.remove(this.key(path))
+    })
   }
   async rename(oldPath: string, path: string): Promise<void> {
     const previous = await this.read(oldPath)
