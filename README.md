@@ -91,7 +91,7 @@ Installing from Community plugins gives you keyword (BM25) search. Semantic sear
 3. Add a chat model for that provider and select it.
 4. Run **Open chat** from the command palette and ask something about your vault, for example: `Which meeting notes from October still have unchecked action items?`
 
-Verbex was developed and tested mostly with open-weight models with tool calling (Gemma 4 31B). Larger models work as well. On OpenRouter, the upstream provider that serves an open-weight model affects how reliably it calls tools; if a model often announces a tool call and stops, restrict the upstream providers in your OpenRouter account's routing settings.
+Verbex was developed and tested mostly with open-weight models with tool calling (Gemma 4 31B). Gemma 4 was tested mostly on OpenRouter with Inworld as the provider. Larger models work as well. On OpenRouter, the upstream provider that serves an open-weight model affects how reliably it calls tools; if a model often announces a tool call and stops, restrict the upstream providers in your OpenRouter account's routing settings.
 
 ### Manual installation
 

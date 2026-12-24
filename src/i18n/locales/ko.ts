@@ -599,6 +599,11 @@ export const ko = {
         planAssumed:
           ' ChatGPT 요금제로 쓸 때의 한도는 공개되어 있지 않아 {count}토큰으로 계산합니다.',
       },
+      temperatureField: {
+        name: '온도(temperature)',
+        desc: "답의 무작위성(0~2)입니다. 낮추면 답이 일정해지고, 한국어 답에 다른 나라 말이 섞이는 일이 줄어드는 모델이 있습니다. 비우면 보내지 않습니다(모델 기본값, 프롬프트 수준이 '간단히'면 0).",
+        placeholder: '지정 안 함',
+      },
       maxOutputTokensField: {
         name: '최대 출력 토큰',
         desc: '이 모델이 한 번에 쓸 수 있는 출력의 최대 토큰 수입니다. 추론에 쓰는 토큰도 들어갑니다. 비워 두면 설정 › 고급의 "모델 출력용 예약 토큰"을 따릅니다. 이만큼은 입력에서 빼 두며, 콘텍스트 윈도우의 4분의 1을 넘지 않습니다. 모델이 낼 수 있는 최대 출력보다 크게 잡으면 요청이 거절될 수 있습니다.',
@@ -684,6 +689,7 @@ export const ko = {
         high: 'high',
       },
       errorsDetails: {
+        temperatureInvalid: '온도는 0~2 사이의 숫자여야 합니다.',
         maxOutputTokensInvalid:
           '최대 출력 토큰은 {min}~{max} 사이의 정수여야 합니다.',
         supportsToolsInvalid:

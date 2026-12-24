@@ -3,7 +3,11 @@ import { App, TFile, normalizePath } from 'obsidian'
 import { assertUserVaultPath } from '../../security/vaultPathPolicy'
 import { fileMinuteTie } from '../vault-facts/minuteTie'
 
-import { alternateExtensionHint, nameMatches } from './fileListingAlternate'
+import {
+  alternateExtensionHint,
+  nameMatches,
+  partOfNameHint,
+} from './fileListingAlternate'
 import { fileListingFilters } from './fileListingFilters'
 import { fileRows } from './fileListingRows'
 import { fileSortArgs, sortFiles } from './fileListingSort'
@@ -62,6 +66,11 @@ export function executeFileListing(
     str(args, 'extension'),
     (extension) => listedFiles(ctx, folder, extension),
   )
+  const partHint = files.length
+    ? ''
+    : partOfNameHint(tool, args, name, () =>
+        listedFiles(ctx, folder, str(args, 'extension')),
+      )
   if (tool === 'folder_tree' && typeof args.max_depth === 'number')
     files = files.filter(
       (file) => file.path.split('/').length - 1 <= Number(args.max_depth),
@@ -138,6 +147,7 @@ export function executeFileListing(
       (nextOffset !== undefined
         ? `\n... omitted=${files.length - offset - page.length}, nextOffset=${nextOffset}`
         : '') +
+      partHint +
       alternateHint +
       (tool === 'list_files'
         ? fileMinuteTie(ctx.app, files, sorting.sort)

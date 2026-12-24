@@ -14,11 +14,11 @@ import {
 
 import { commitAudit } from './commitAudit'
 import { observeCommit, readDiskBytes } from './commitDisk'
+import { errorText } from './commitError'
 import * as wording from './commitExecutionText'
 import {
   COMMIT_CALL_TIMEOUT_MS,
   type CommitCall,
-  errorText,
   prepareCommit,
 } from './commitPrepare'
 import {

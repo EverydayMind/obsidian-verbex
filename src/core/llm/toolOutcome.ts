@@ -76,10 +76,11 @@ export type AgentToolOutcome = {
   mutationScope?: 'none' | 'vault' | 'provider_session' | 'browser'
   /** Structural marker for non-applied mutating calls; unrelated to model prose. */
   notApplied?: 'not_executed' | 'observation_step'
-  /** The harness did not run this call (same call in one response, or over the per-response limit). */
+  /** The harness did not run this call (same call in one response, over the per-response limit, or a save before its check was read). */
   notExecuted?:
     | 'duplicate_in_response'
     | 'per_response_limit'
+    | 'unread_check'
     | 'invalid_arguments'
     | 'after_pause'
   /**

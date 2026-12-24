@@ -28,14 +28,15 @@ export function resolveAgentModelLimits(
   promptLevel: PromptLevel | undefined,
   requestedMaxIterations: number | undefined,
   request = '',
+  temperature?: number,
 ): { maxIterations: number | undefined; temperature: number | undefined } {
   if (promptLevel !== PromptLevel.Simple) {
-    return { maxIterations: requestedMaxIterations, temperature: undefined }
+    return { maxIterations: requestedMaxIterations, temperature }
   }
   const ceiling = simpleIterationCeiling(request)
   return {
     maxIterations: Math.min(requestedMaxIterations ?? ceiling, ceiling),
-    temperature: 0,
+    temperature: temperature ?? 0,
   }
 }
 

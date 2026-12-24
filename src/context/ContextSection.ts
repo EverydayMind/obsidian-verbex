@@ -15,6 +15,7 @@ export type ContextSection = {
     | 'folder_inventory'
     | 'companion_edit_scope'
     | 'plugin_state'
+    | 'previous_turn'
     | 'user_request'
     | 'continuation_facts'
     | 'referenced_documents'

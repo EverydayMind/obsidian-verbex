@@ -11,6 +11,7 @@ import {
   runPlannedCalls,
 } from './responseCallPlan'
 import type { AgentToolOutcome } from './toolOutcome'
+import { heldSavesOf } from './unreadCheck'
 
 /** Outcomes of calls that actually ran with host-directed arguments. */
 const directedRuns = new WeakSet<AgentToolOutcome>()
@@ -79,13 +80,14 @@ export async function executeValidatedCalls(
     : calls.filter((call) => !invalidArguments.get(call))
   const plan = seed
     ? undefined
-    : planResponseCalls(runnable, deps.toolEffect).map((decision) =>
-        !decision.execute && decision.reason === 'duplicate_in_response'
-          ? {
-              ...decision,
-              firstIndex: calls.indexOf(runnable[decision.firstIndex]),
-            }
-          : decision,
+    : planResponseCalls(runnable, deps.toolEffect, heldSavesOf(deps)).map(
+        (decision) =>
+          !decision.execute && decision.reason === 'duplicate_in_response'
+            ? {
+                ...decision,
+                firstIndex: calls.indexOf(runnable[decision.firstIndex]),
+              }
+            : decision,
       )
   if (plan) {
     const counts = responseCallPlanCounts(plan)

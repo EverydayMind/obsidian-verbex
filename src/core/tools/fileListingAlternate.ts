@@ -19,6 +19,35 @@ export function nameMatches(
     : filename === query
 }
 
+const NAMED = 5
+
+/** An exact name that no file has, although some names contain it: say which, so that an empty list is not read as "nothing there". */
+export function partOfNameHint(
+  tool: string,
+  args: ToolArgs,
+  name: string | undefined,
+  inScope: () => TFile[],
+): string {
+  if (tool !== 'list_files' || !name || args.name_match === 'contains')
+    return ''
+  const files = inScope().filter((file) =>
+    nameMatches(file, name, { name_match: 'contains' }),
+  )
+  if (!files.length) return ''
+  const paths = files
+    .slice(0, NAMED)
+    .map((file) => file.path)
+    .join('\n')
+  const more = files.length > NAMED
+  return (
+    '\n' +
+    L({
+      ko: `이름이 정확히 "${name}"인 파일은 없지만, 이름에 이 말이 든 파일은 ${files.length}개 있습니다${more ? `(앞 ${NAMED}개만 적음, 전부는 name_match=contains)` : ''}:\n${paths}`,
+      en: `No file is named exactly "${name}", but ${files.length} file name(s) contain it${more ? ` (first ${NAMED} shown; name_match=contains lists all)` : ''}:\n${paths}`,
+    })
+  )
+}
+
 export function alternateExtensionHint(
   tool: string,
   args: ToolArgs,

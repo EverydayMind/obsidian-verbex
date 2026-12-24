@@ -482,7 +482,11 @@ export async function assembleAgentContext({
     })) ?? ''
   addContinuationSections(
     assembler,
-    { ...plan, currentTurn: turnRecord },
+    {
+      ...plan,
+      currentTurn: turnRecord,
+      previousSubmittedTurnId: input.previousSubmittedTurnId,
+    },
     turns,
     input.request,
     !!activeWorkflowItem,

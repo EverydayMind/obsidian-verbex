@@ -10,6 +10,7 @@ import { isSelectionAnswer } from './continuationSelection'
 import { formatDocumentJobs } from './documentJobFacts'
 import { exhaustiveCoverageItems } from './exhaustiveCoverageFacts'
 import { pagedQueryCursors } from './pagedQueryCursors'
+import { unfinishedPreviousTurn } from './previousTurnFact'
 import { referencedDocumentsFor } from './referencedDocuments'
 import { formatStyleProfiles } from './styleProfileFacts'
 import { lastAssistantText } from './taskPinning'
@@ -132,6 +133,7 @@ export function addContinuationSections(
     intentRequest: string
     referencedPaths?: readonly string[]
     currentTurn?: TurnRecord
+    previousSubmittedTurnId?: string
   },
   turns: TurnRecord | readonly TurnRecord[] | undefined,
   request: string,
@@ -155,20 +157,18 @@ export function addContinuationSections(
   const referenced = referencedDocumentsFor(plan)
   if (referenced)
     assembler.addSection({ id: 'referenced_documents', content: referenced })
-  const profiles = formatStyleProfiles(
-    Array.isArray(turns) ? turns : turns ? [turns as TurnRecord] : [],
-    exposedTools,
-  )
+  const records = new Array<TurnRecord>().concat(turns ?? [])
+  const profiles = formatStyleProfiles(records, exposedTools)
   if (profiles)
     assembler.addSection({ id: 'style_profiles', content: profiles })
-  const documentJobs = formatDocumentJobs(
-    Array.isArray(turns) ? turns : turns ? [turns as TurnRecord] : [],
-    plan.currentTurn,
-  )
+  const documentJobs = formatDocumentJobs(records, plan.currentTurn)
   if (documentJobs)
     assembler.addSection({ id: 'document_jobs', content: documentJobs })
   if (pluginStateFact)
     assembler.addSection({ id: 'plugin_state', content: pluginStateFact })
+  const unfinished = unfinishedPreviousTurn(plan, records.at(-1))
+  if (unfinished)
+    assembler.addSection({ id: 'previous_turn', content: unfinished })
   assembler.addSection({
     id: 'user_request',
     content: `${continuation.reminder}${request}`,

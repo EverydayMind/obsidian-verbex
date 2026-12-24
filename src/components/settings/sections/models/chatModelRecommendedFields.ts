@@ -21,6 +21,10 @@ function isUnsetField<T>(
   return 'unset' in field && field.unset
 }
 
+function numberText(field: RecommendedField<number>): string {
+  return isUnsetField(field) ? '' : String(field.value)
+}
+
 /** A larger value the user already set is kept. */
 function raisedField(
   current: string,
@@ -66,9 +70,7 @@ export function applyRecommendedFieldsToForm(
       : rec.selectionReasoningEffort.value
   }
   if (rec.selectionTimeoutSec) {
-    next.selectionTimeoutSec = isUnsetField(rec.selectionTimeoutSec)
-      ? ''
-      : String(rec.selectionTimeoutSec.value)
+    next.selectionTimeoutSec = numberText(rec.selectionTimeoutSec)
   }
   if (rec.openRouterProviderOrder) {
     next.openRouterOrder = isUnsetField(rec.openRouterProviderOrder)
@@ -83,11 +85,12 @@ export function applyRecommendedFieldsToForm(
         : 'false'
   }
   if (rec.openRouterReasoningMaxTokens) {
-    next.openRouterReasoningMaxTokens = isUnsetField(
+    next.openRouterReasoningMaxTokens = numberText(
       rec.openRouterReasoningMaxTokens,
     )
-      ? ''
-      : String(rec.openRouterReasoningMaxTokens.value)
+  }
+  if (rec.temperature) {
+    next.temperature = numberText(rec.temperature)
   }
   if (rec.maxOutputTokens) {
     next.maxOutputTokens = raisedField(

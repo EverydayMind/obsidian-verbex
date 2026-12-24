@@ -2,6 +2,7 @@ import { LLMProvider } from '../../types/provider.types'
 
 import { DEEPSEEK_PROFILES } from './modelProfilesDeepSeek'
 import { HYDROGEN_HAIKU_LUNA_PROFILES } from './modelProfilesHydrogenHaikuLuna'
+import { QWEN4_PROFILES } from './modelProfilesQwen4'
 import { SOLAR_MINI_PROFILES } from './modelProfilesSolarMini'
 
 export type LocalizedText = {
@@ -28,6 +29,7 @@ export type ModelProfileFieldKey =
   | 'openRouterProviderOrder'
   | 'openRouterAllowFallbacks'
   | 'openRouterReasoningMaxTokens'
+  | 'temperature'
   | 'maxOutputTokens'
   | 'contextWindow'
   | 'extraInstructions'
@@ -39,6 +41,7 @@ export type ModelProfileRecommended = {
   readonly openRouterProviderOrder?: RecommendedField<readonly string[]>
   readonly openRouterAllowFallbacks?: RecommendedField<boolean>
   readonly openRouterReasoningMaxTokens?: RecommendedField<number>
+  readonly temperature?: RecommendedField<number>
   readonly maxOutputTokens?: RecommendedField<number>
   readonly contextWindow?: RecommendedField<number>
   readonly extraInstructions?: RecommendedField<LocalizedText>
@@ -106,6 +109,7 @@ const NANO_SHARED: Omit<ModelProfile, 'id' | 'providerType' | 'model'> = {
 
 export const MODEL_PROFILES: readonly ModelProfile[] = [
   ...SOLAR_MINI_PROFILES,
+  ...QWEN4_PROFILES,
   ...DEEPSEEK_PROFILES,
   {
     id: 'openrouter:google/gemma-4-31b-it',

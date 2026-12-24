@@ -63,6 +63,7 @@ export type ChatModelSettingsFormState = {
   openRouterReasoningEnabled: TriStateSetting
   selectionTimeoutSec: string
   maxOutputTokens: string
+  temperature: string
   contextWindow: string
   promptLevel: string
   extraInstructions: string
@@ -148,6 +149,8 @@ export function createInitialFormState(
         : '',
     maxOutputTokens:
       model.maxOutputTokens !== undefined ? String(model.maxOutputTokens) : '',
+    temperature:
+      model.temperature !== undefined ? String(model.temperature) : '',
     contextWindow:
       model.contextWindow !== undefined ? String(model.contextWindow) : '',
     promptLevel: String(model.promptLevel ?? PromptLevel.Default),
@@ -166,6 +169,19 @@ export function parseIntInRange(
   if (!Number.isInteger(value) || value < min) return undefined
   if (max !== undefined && value > max) return undefined
   return value
+}
+
+export function parseDecimalInRange(
+  raw: string,
+  min: number,
+  max: number,
+): number | undefined {
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  const value = Number(trimmed)
+  return Number.isFinite(value) && value >= min && value <= max
+    ? value
+    : undefined
 }
 
 export function buildDraftChatModel(
@@ -203,6 +219,10 @@ export function buildDraftChatModel(
             MODEL_OUTPUT_TOKENS_MIN,
             MODEL_OUTPUT_TOKENS_MAX,
           ),
+    temperature:
+      model.providerType === 'chatgpt' || model.providerType === 'claude'
+        ? undefined
+        : parseDecimalInRange(form.temperature, 0, 2),
     selectionTimeoutSec: parsedSelectionTimeoutSec,
     promptLevel: Number(form.promptLevel),
     extraInstructions: normalizedExtraInstructions,

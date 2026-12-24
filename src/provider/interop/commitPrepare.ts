@@ -7,7 +7,7 @@ import {
 } from '../../core/llm/toolOutcome'
 import { assertNewFileNames } from '../../security/newFileName'
 import { canonicalDigest } from '../../security/promptInjectionBoundary'
-import { ownershipErrorText, ownershipRetryable } from '../ownershipTypes'
+import { ownershipRetryable } from '../ownershipTypes'
 
 import type { CommitCall } from './commitCall'
 import {
@@ -16,6 +16,7 @@ import {
   preparedReportLines,
 } from './commitCallHelpers'
 import { changedSincePrepared } from './commitDisk'
+import { errorText, preparationRefusal } from './commitError'
 import {
   assertPreparedOwnership,
   assertResolvedOwnership,
@@ -95,9 +96,6 @@ export type PreparedCommit = {
   invocation: (signal: AbortSignal) => unknown
   outputAnchors?: import('./outputAnchorRead').OutputAnchorCapability
 }
-
-export const errorText = (error: unknown, fallback: string): string =>
-  ownershipErrorText(error, fallback, 300)
 
 /**
  * The part of a commit that cannot change a user file (control contract
@@ -237,7 +235,7 @@ export async function prepareCommit(
     )
     limitOutputAnchorLease(runtime, outputAnchors, preparation.expiresAt)
   } catch (error) {
-    return notWritten(errorText(error, wording.prepareFailed()), false)
+    return notWritten(...preparationRefusal(error, wording.prepareFailed()))
   }
   if (stopped()) return notWritten(wording.cancelled(), false)
   const changed = async (): Promise<AgentToolOutcome | undefined> => {

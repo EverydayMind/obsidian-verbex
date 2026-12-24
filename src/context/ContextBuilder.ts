@@ -287,6 +287,9 @@ export class ContextBuilder {
         formatSourceExclusions.add(normalizePath(path))
       return true
     }
+    // The index follows a deletion a moment later; a deleted note is no source.
+    const excludeSearchHit = (path: string) =>
+      excludeFormatSource(path) || !this.app.vault.getFileByPath(path)
     const items: ContextItem[] = []
     const seen = new Set<string>()
 
@@ -319,7 +322,7 @@ export class ContextBuilder {
         ? await this.getSemanticResults(
             query,
             onQueryProgressChange,
-            excludeFormatSource,
+            excludeSearchHit,
           )
         : []
     const semanticScores = new Map<string, number>()
@@ -480,7 +483,7 @@ export class ContextBuilder {
         { preferNamedDates: true },
       )
       const excludedCount = searchResults.filter((item) =>
-        excludeFormatSource(item.path),
+        excludeSearchHit(item.path),
       ).length
       if (excludedCount)
         searchResults = await this.lexicalIndex.search(
@@ -490,7 +493,7 @@ export class ContextBuilder {
           { preferNamedDates: true },
         )
       searchResults = searchResults.filter(
-        (item) => !excludeFormatSource(item.path),
+        (item) => !excludeSearchHit(item.path),
       )
       // The floor decides whether to include BM25 results themselves; these
       // neighbors already have a structural connection, so retain pre-floor hits.

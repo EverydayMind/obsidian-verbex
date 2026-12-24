@@ -47,6 +47,8 @@ const baseChatModelSchema = z.object({
     .max(MODEL_OUTPUT_TOKENS_MAX)
     .optional()
     .catch(undefined),
+  // Optional sampling temperature; unset leaves the provider default.
+  temperature: z.number().min(0).max(2).optional().catch(undefined),
   // Timeout in seconds for the first-turn Skill/Workflow selection call.
   // undefined preserves the transport default timeout.
   selectionTimeoutSec: z.number().int().min(1).max(120).optional(),

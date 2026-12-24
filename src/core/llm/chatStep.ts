@@ -36,6 +36,7 @@ import { resolveOpenAIApiMode } from './openAIRequestPolicy'
 import type { OutputLimitFacts } from './outputLimitRetry'
 import {
   aliasRequestTools,
+  aliasToolCallArguments,
   aliasesReservedSchemaNames,
   restoreToolCallArguments,
 } from './reservedSchemaNames'
@@ -195,22 +196,26 @@ export async function runChatStep(
     ? toolTurnReasoningEffort
     : input.reasoningEffort
 
+  const responses = resolveOpenAIApiMode(model) === 'responses'
   const authorized = await authorizeProviderRequest(
     materializeToolImages(
-      resolveOpenAIApiMode(model) === 'responses'
-        ? messages
-        : messages.map((message) =>
-            message.role === 'assistant' && message.tool_calls
-              ? {
-                  ...message,
-                  tool_calls: message.tool_calls.map((call) =>
-                    toolArgsValid(call.arguments)
-                      ? call
-                      : { ...call, arguments: '{}' },
-                  ),
-                }
-              : message,
-          ),
+      messages.map((message) => {
+        if (message.role !== 'assistant' || !message.tool_calls) return message
+        // A sealed provider replay is sent back exactly as it came.
+        if (responses && (message.responsesReplay || !aliasToolSchemas))
+          return message
+        return {
+          ...message,
+          tool_calls: message.tool_calls.map((call) => {
+            const valid =
+              responses || toolArgsValid(call.arguments)
+                ? call
+                : { ...call, arguments: '{}' }
+            if (!aliasToolSchemas) return valid
+            return aliasToolCallArguments({ function: valid }, tools).function
+          }),
+        }
+      }),
     ),
     disclosureContext && { ...disclosureContext },
   )
@@ -389,7 +394,9 @@ export async function runChatStep(
             function: { name: call.name, arguments: call.arguments },
           })),
       ),
-      finishReason: streamed.finishReason,
+      // A stream that ends on an error without a reason is not a finished answer.
+      finishReason:
+        streamed.finishReason ?? (streamed.providerError ? 'error' : null),
       ...(streamed.providerError
         ? { providerError: streamed.providerError }
         : {}),

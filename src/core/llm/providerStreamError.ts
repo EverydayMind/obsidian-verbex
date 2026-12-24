@@ -1,6 +1,30 @@
 import { L } from '../../i18n/modelText'
+import { HttpRequestError } from '../../utils/llm/httpTransport'
 
 const MAX_LENGTH = 300
+
+/**
+ * A busy or timed-out provider behind a gateway that had already answered 200
+ * to keep the connection open: the status comes inside the stream instead. It
+ * is the same failure as that status on the response itself, so it takes the
+ * same retry, but only while the model has sent nothing yet.
+ */
+export function lateHttpError(
+  chunk: unknown,
+  apiKey?: string,
+): HttpRequestError | undefined {
+  const error =
+    typeof chunk === 'object' && chunk !== null && 'error' in chunk
+      ? chunk.error
+      : undefined
+  const status =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? Number(error.code)
+      : NaN
+  return status === 429 || (status >= 500 && status < 600)
+    ? new HttpRequestError(status, streamErrorReason(chunk, apiKey))
+    : undefined
+}
 
 /** Why a provider stopped a stream it had begun. The words are the provider's: one line, cut short, never with the key in them. */
 export function streamErrorReason(

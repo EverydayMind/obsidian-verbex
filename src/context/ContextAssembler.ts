@@ -30,6 +30,7 @@ const DEFAULT_SECTION_KIND: Record<ContextSection['id'], ContextPacketKind> = {
   folder_inventory: 'inventory',
   companion_edit_scope: 'instruction',
   plugin_state: 'instruction',
+  previous_turn: 'instruction',
   user_request: 'instruction',
   continuation_facts: 'history',
   referenced_documents: 'inventory',
@@ -48,6 +49,7 @@ const DEFAULT_SECTION_PRIORITY: Record<ContextSection['id'], ContextPriority> =
     folder_inventory: 'optional',
     companion_edit_scope: 'mandatory',
     plugin_state: 'optional',
+    previous_turn: 'mandatory',
     user_request: 'mandatory',
     continuation_facts: 'supporting',
     referenced_documents: 'mandatory',
@@ -174,8 +176,8 @@ export class ContextAssembler {
       (section) => section.id !== 'user_request',
     )
     const sectionSeeds = this.sections.map(sectionSeed)
-    const requestIndex = sectionSeeds.findIndex(
-      (packet) => packet.id === 'plugin_state' || packet.id === 'user_request',
+    const requestIndex = sectionSeeds.findIndex((packet) =>
+      ['plugin_state', 'previous_turn', 'user_request'].includes(packet.id),
     )
     const insertionIndex = requestIndex < 0 ? sectionSeeds.length : requestIndex
     return {

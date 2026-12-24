@@ -21,6 +21,7 @@ import { ChatModelWarning } from './chatModelWarnings'
 const FIELD_ORDER: readonly ModelProfileFieldKey[] = [
   'toolTurnReasoningEffort',
   'openRouterReasoningMaxTokens',
+  'temperature',
   'selectionReasoningEffort',
   'selectionTimeoutSec',
   'openRouterProviderOrder',
@@ -158,6 +159,19 @@ function buildFieldRow(
         recommendedText: isUnset(spec)
           ? formatUnset()
           : spec.value.toLocaleString(),
+        applied: isUnset(spec) ? cur === undefined : cur === spec.value,
+        reason,
+      }
+    }
+    case 'temperature': {
+      const spec = rec.temperature
+      if (!spec) return null
+      const cur = draft.temperature
+      return {
+        key,
+        label: t('settings.chatModels.temperatureField.name'),
+        currentText: cur !== undefined ? String(cur) : formatUnset(),
+        recommendedText: isUnset(spec) ? formatUnset() : String(spec.value),
         applied: isUnset(spec) ? cur === undefined : cur === spec.value,
         reason,
       }

@@ -8,6 +8,7 @@ type ObsidianTextInputProps = {
   placeholder?: string
   onChange: (value: string) => void
   type?: 'text' | 'number'
+  step?: number
   /**
    * Attach an input suggester (e.g. folder autocomplete) to the underlying
    * `<input>`. Receives the input element and an `onSelect` callback that feeds
@@ -25,6 +26,7 @@ export function ObsidianTextInput({
   placeholder,
   onChange,
   type,
+  step,
   registerSuggest,
 }: ObsidianTextInputProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -67,7 +69,8 @@ export function ObsidianTextInput({
     textComponent.setValue(value)
     if (placeholder) textComponent.setPlaceholder(placeholder)
     if (type) textComponent.inputEl.type = type
-  }, [textComponent, value, placeholder, type])
+    if (step !== undefined) textComponent.inputEl.step = String(step)
+  }, [textComponent, value, placeholder, type, step])
 
   useEffect(() => {
     if (!textComponent || !registerSuggest) return

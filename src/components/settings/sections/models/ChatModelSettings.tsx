@@ -199,6 +199,18 @@ function ChatModelSettingsComponent({
       }
     }
 
+    if (
+      model.providerType !== 'chatgpt' &&
+      model.providerType !== 'claude' &&
+      form.temperature.trim()
+    ) {
+      const value = Number(form.temperature)
+      if (!Number.isFinite(value) || value < 0 || value > 2) {
+        new Notice(t('settings.chatModels.errorsDetails.temperatureInvalid'))
+        return
+      }
+    }
+
     const trimmedContextWindow = form.contextWindow.trim()
     if (trimmedContextWindow !== '') {
       const value = Number(trimmedContextWindow)
@@ -641,6 +653,21 @@ function ChatModelSettingsComponent({
               },
             )}
             onChange={(value: string) => updateField('maxOutputTokens', value)}
+          />
+        </ObsidianSetting>
+      )}
+
+      {model.providerType !== 'chatgpt' && model.providerType !== 'claude' && (
+        <ObsidianSetting
+          name={t('settings.chatModels.temperatureField.name')}
+          desc={t('settings.chatModels.temperatureField.desc')}
+        >
+          <ObsidianTextInput
+            value={form.temperature}
+            type="number"
+            step={0.1}
+            placeholder={t('settings.chatModels.temperatureField.placeholder')}
+            onChange={(value: string) => updateField('temperature', value)}
           />
         </ObsidianSetting>
       )}

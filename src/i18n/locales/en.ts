@@ -605,6 +605,11 @@ export const en = {
         planAssumed:
           ' The limit for use through a ChatGPT plan is not published, so {count} tokens are assumed.',
       },
+      temperatureField: {
+        name: 'Temperature',
+        desc: "Randomness of the answers (0 to 2). A lower value makes answers steadier and, for some models, keeps words of other languages out. Leave empty to send nothing (the model's default; 0 with the simple prompt level).",
+        placeholder: 'Not set',
+      },
       maxOutputTokensField: {
         name: 'Max output tokens',
         desc: `The most tokens this model may write in one response, including its reasoning. Leave blank to use "Reserved output tokens" under Settings › Advanced. This amount is held back from the input and never exceeds a quarter of the context window. A value above the model's own maximum output can make requests fail.`,
@@ -690,6 +695,7 @@ export const en = {
         high: 'high',
       },
       errorsDetails: {
+        temperatureInvalid: 'Temperature must be a number from 0 to 2.',
         maxOutputTokensInvalid:
           'Max output tokens must be a whole number from {min} to {max}.',
         supportsToolsInvalid:

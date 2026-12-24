@@ -191,3 +191,91 @@ export function restoreToolCallArguments(
         function: { ...call.function, arguments: JSON.stringify(restored) },
       }
 }
+
+// Resolve all schemas that can describe the same value before renaming a key.
+function aliasArguments(args: unknown, schemas: unknown[]): unknown {
+  const expanded: Record<string, unknown>[] = []
+  const visit = (schema: unknown): void => {
+    if (!isPlainObject(schema)) return
+    expanded.push(schema)
+    for (const keyword of branchKeywords) {
+      const branches = schema[keyword]
+      if (Array.isArray(branches)) branches.forEach(visit)
+    }
+  }
+  schemas.forEach(visit)
+  if (Array.isArray(args)) {
+    const arrayArgs: unknown[] = args
+    const values = arrayArgs.map((value, index) =>
+      aliasArguments(
+        value,
+        expanded.map((schema) => {
+          const { items, prefixItems } = schema
+          const itemSchema: unknown =
+            Array.isArray(prefixItems) && index < prefixItems.length
+              ? prefixItems[index]
+              : Array.isArray(items)
+                ? items[index]
+                : items
+          return itemSchema
+        }),
+      ),
+    )
+    return values.some((value, index) => value !== arrayArgs[index])
+      ? values
+      : arrayArgs
+  }
+  if (!isPlainObject(args)) return args
+  const objectSchemas = expanded.filter(
+    (schema) =>
+      schema.type === undefined ||
+      schema.type === 'object' ||
+      (Array.isArray(schema.type) && schema.type.includes('object')),
+  )
+  let changed = false
+  const entries = Object.entries(args).map(
+    ([key, value]): [string, unknown] => {
+      const alias = key + '_'
+      const properties = objectSchemas.map((schema) =>
+        isPlainObject(schema.properties) ? schema.properties : {},
+      )
+      const rename =
+        RESERVED_PROPERTY_NAMES.some((name) => name === key) &&
+        properties.some((props) => Object.hasOwn(props, key)) &&
+        !properties.some((props) => Object.hasOwn(props, alias)) &&
+        !Object.hasOwn(args, alias)
+      const childSchemas = objectSchemas.map((schema, index) =>
+        Object.hasOwn(properties[index], key)
+          ? properties[index][key]
+          : schema.additionalProperties,
+      )
+      const child = aliasArguments(value, childSchemas)
+      changed ||= rename || child !== value
+      return [rename ? alias : key, child]
+    },
+  )
+  return changed ? Object.fromEntries(entries) : args
+}
+
+export function aliasToolCallArguments<
+  T extends { function: { name: string; arguments?: string } },
+>(call: T, tools: RequestTool[]): T {
+  const tool = tools.find(
+    ({ function: { name } }) => name === call.function.name,
+  )
+  if (!tool || call.function.arguments === undefined) return call
+  let args: unknown
+  try {
+    args = JSON.parse(call.function.arguments)
+  } catch {
+    return call
+  }
+  if (!isPlainObject(args)) return call
+  const aliased = aliasArguments(args, [tool.function.parameters])
+  return aliased === args
+    ? call
+    : {
+        ...call,
+        function: { ...call.function, arguments: JSON.stringify(aliased) },
+      }
+}

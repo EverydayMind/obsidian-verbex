@@ -42,6 +42,9 @@ export async function prepareAgentRequestPlan(
     model.promptLevel,
     input.maxIterations,
     input.request,
+    model.providerType === 'chatgpt' || model.providerType === 'claude'
+      ? undefined
+      : model.temperature,
   )
   const contextWindow = resolveContextWindow(model)
   const outputBudget = resolveOutputBudget(

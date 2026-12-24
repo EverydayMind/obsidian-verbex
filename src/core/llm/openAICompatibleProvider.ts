@@ -55,7 +55,7 @@ import {
   buildOpenRouterEndpointsUrl,
   parseOpenRouterEndpointsResponse,
 } from './openRouterEndpoints'
-import { streamErrorReason } from './providerStreamError'
+import { lateHttpError, streamErrorReason } from './providerStreamError'
 import { assertNoResponsesReplay, responsesScope } from './responsesReplay'
 import { buildResponsesRequest } from './responsesRequest'
 import { normalizeResponsesResponse } from './responsesResponse'
@@ -568,6 +568,7 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
   private async *streamResponseGenerator(
     stream: Awaited<ReturnType<typeof postStream>>,
   ): AsyncIterable<LLMResponseStreaming> {
+    let begun = false
     for await (const chunk of parseJsonSseStream<OpenAIChatCompletionChunk>(
       stream,
     )) {
@@ -579,6 +580,13 @@ export class OpenAICompatibleProvider extends BaseLLMProvider<
         }
         continue
       }
+      begun ||= chunk.choices.some(
+        ({ delta }) => !!delta.content || !!delta.tool_calls?.length,
+      )
+      const failed = begun
+        ? undefined
+        : lateHttpError(chunk, this.provider.apiKey)
+      if (failed) throw this.wrapError(failed)
       const chunkProvider = normalizeResponseProvider(chunk.provider)
       const usage = normalizeResponseUsage(chunk.usage)
       const providerError = streamErrorReason(chunk, this.provider.apiKey)
