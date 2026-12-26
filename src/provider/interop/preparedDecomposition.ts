@@ -18,6 +18,7 @@ export function preparedDecomposition(analysis: Analysis) {
     bundle,
     fixedCopy,
     rolePrefixes: contractInput.rolePrefixes,
+    roleMarks: contractInput.roleMarks,
     bindings: model.bindings,
     rolesDropped: model.roles_dropped.map((d) => d.marker),
     droppedBindings: [],

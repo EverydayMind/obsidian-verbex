@@ -28,6 +28,10 @@ export function copyCommitArguments(call: CommitCall) {
     : copyNativeToolArgs(call.args)
 }
 
+/** A provider learns of a replacement from its call context, never from tool arguments. */
+export const replacementContext = ({ replaceOutput }: CommitCall) =>
+  replaceOutput ? { replaceOutput: { ...replaceOutput } } : {}
+
 export const preparedReportLines = (value: unknown): string[] =>
   Array.isArray(value)
     ? value

@@ -6,15 +6,19 @@ export function renderCommitHeadline(
   contentEl: HTMLElement,
   request: Pick<
     CommitApprovalRequest,
-    'mode' | 'source' | 'destination' | 'template'
+    'mode' | 'source' | 'destination' | 'template' | 'replacesOwnOutput'
   >,
 ): void {
-  const { mode, source, destination, template } = request
+  const { mode, source, destination, template, replacesOwnOutput } = request
   const text =
     mode === 'overwrite'
-      ? t('ui.CommitApprovalModal.saveTheWorkingCopyOfToIts', {
-          p0: destination,
-        })
+      ? replacesOwnOutput
+        ? t('ui.CommitApprovalModal.replaceEarlierDocument', {
+            p0: destination,
+          })
+        : t('ui.CommitApprovalModal.saveTheWorkingCopyOfToIts', {
+            p0: destination,
+          })
       : mode === 'save_as'
         ? t('ui.CommitApprovalModal.saveTheWorkingCopyOfToA', {
             p0: destination,

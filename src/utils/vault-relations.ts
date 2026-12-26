@@ -241,6 +241,51 @@ export type VaultOrientationOptions = {
   maxPriorityFiles?: number
 }
 
+const MAX_LISTED_PLUGINS = 40
+const MAX_PLUGIN_NAME_CHARS = 40
+
+/**
+ * Names of the community plugins that run right now. A plugin's name is its
+ * author's text, so it is cut to one short line. Without this fact a model
+ * takes a note that lists the plugins of another day for the present state and
+ * answers that Dataview or Tasks is not installed (2026-12-25).
+ */
+export function enabledPluginNames(app: App): string[] {
+  const plugins = (
+    app as unknown as {
+      plugins?: {
+        enabledPlugins?: Set<string>
+        plugins?: Record<string, { manifest?: { name?: unknown } } | undefined>
+      }
+    }
+  ).plugins
+  const names: string[] = []
+  for (const id of plugins?.enabledPlugins ?? []) {
+    const name = plugins?.plugins?.[id]?.manifest?.name
+    if (typeof name !== 'string') continue
+    const line = name
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MAX_PLUGIN_NAME_CHARS)
+    if (line) names.push(line)
+  }
+  return names.sort((a, b) => a.localeCompare(b))
+}
+
+function enabledPluginsLine(app: App, locale: ModelLocale): string | null {
+  const names = enabledPluginNames(app)
+  if (names.length === 0) return null
+  const shown = names.slice(0, MAX_LISTED_PLUGINS).join(', ')
+  const rest = names.length - MAX_LISTED_PLUGINS
+  return L(
+    {
+      ko: `켜져 있는 커뮤니티 플러그인: ${shown}${rest > 0 ? ` 외 ${rest}개` : ''} (Obsidian에서 읽은 지금 상태입니다. 노트에 적힌 플러그인 목록과 다르면 이것이 맞습니다.)`,
+      en: `Community plugins turned on: ${shown}${rest > 0 ? ` and ${rest} more` : ''} (the present state, read from Obsidian. If a note lists other plugins, this line is right.)`,
+    },
+    locale,
+  )
+}
+
 /**
  * Compact, tokens-bounded orientation of the vault for the system prompt: the
  * top-level folder layout, the dominant tags, and the hub notes (highest
@@ -373,5 +418,7 @@ export function buildVaultOrientation(
         locale,
       ),
     )
+  const pluginsLine = enabledPluginsLine(app, locale)
+  if (pluginsLine) lines.push(pluginsLine)
   return lines.join('\n')
 }

@@ -71,9 +71,9 @@ export async function projectRequestTools(
     tokenCount,
     wrap,
   )
-  const { text, visibleNames } = await prepared.renderFacts(
-    async (text, names) => {
-      const proposed = [...tools, requestToolsDefinition(names)]
+  const { text, visibleNames, complete } = await prepared.renderFacts(
+    async (text, names, complete) => {
+      const proposed = [...tools, requestToolsDefinition(names, complete)]
       const budget = chatMessageBudget(
         inputBudget,
         await tokenCount(JSON.stringify(proposed)),
@@ -91,6 +91,6 @@ export async function projectRequestTools(
     canonicalSelectedName,
     projected: project(text),
     visibleNames,
-    selectedTools: [...tools, requestToolsDefinition(visibleNames)],
+    selectedTools: [...tools, requestToolsDefinition(visibleNames, complete)],
   }
 }

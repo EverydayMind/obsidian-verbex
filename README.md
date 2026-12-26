@@ -10,7 +10,7 @@ Desktop only. The interface and the agent follow the app language: Korean when O
 
 - **Chat grounded in the vault.** Ask in plain language. The agent searches and reads notes, frontmatter properties, tasks, links, Bases and CSV files, and cites the notes it used.
 - **Edits with approval.** Creating, rewriting, moving, renaming and deleting notes go through a diff review. Every applied change gets a checkpoint, so you can restore the previous state.
-- **Counts, totals and dates.** Ask how many notes match, the sum, average or median of a number property, the days between two dates, or which links are broken.
+- **Counts, totals and dates.** Ask how many notes match, the sum, average or median of a number property, the days between two dates, or which links are broken. Amounts are calculated in decimal numbers, right to the last digit.
 - **Obsidian core plugins.** The agent reads Bases through Obsidian's own Bases engine, so formulas, grouping and `this` give the same rows you see. It also works with Daily notes, Templates, Bookmarks, Canvas, Note composer and Obsidian search syntax, and can open the graph view or a search for you. See [Working with core plugins](#working-with-core-plugins).
 - **Charts from your data.** With Chart Hands, the agent builds checked Plotly charts from CSV files, tables in notes and counts of your notes, compares charts with their data and redraws them when the data changes. See [Charts and data with Chart Hands](#charts-and-data-with-chart-hands).
 - **Hangul documents with HWP Hands.** The agent can make several edits to an HWP/HWPX document as one plan — text, table cells, form fields, checkboxes, pictures, renumbering and table-of-contents page numbers — that you approve once in a window showing every change. It can also fill a copy of a scoring sheet from the documents you give it, with grades you confirm, and polish a long document in batches you review.
@@ -56,7 +56,7 @@ With the [Chart Hands](https://github.com/EverydayMind/obsidian-chart-hands) plu
 | --- | --- |
 | A chart from a CSV or a table in a note | "From the capital investment CSV, make a stacked bar chart of memory, foundry and materials by year and save it as a note." · "Using the table in this note, chart the change from 2025 to 2026 below the table." |
 | Shares, grids and key figures | "Export shares by country for January to October 2026 as a donut." · "A heatmap of inventory days by item and week." · "The average localization rate as a gauge with a 30% target." |
-| Check or update a chart already in a note | "Do the numbers in this chart match the CSV?" · "I added November to the CSV; redraw this chart." · "Make the first chart report style with a 150 target line." · "This chart doesn't show; fix it." |
+| Check or update a chart already in a note | "Do the numbers in this chart match the CSV?" · "Do the figures in this document match the CSV?" · "I added November to the CSV; redraw this chart." · "Make the first chart report style with a 150 target line." · "This chart doesn't show; fix it." |
 | Charts of your notes | "Count the policy notes by status and chart them." · "Meetings per month and kind as stacked bars." |
 | A chart that updates by itself | "Make a chart of policies by status that updates when the notes change." (needs Dataview with JavaScript queries on) |
 | Advice only | "Suggest three charts for this CSV for a report; don't make them yet." |
@@ -66,7 +66,7 @@ Notes:
 - Charts of your notes can count two keys together, such as month × kind, for stacked bars.
 - Edits to notes with Windows line endings (CRLF) now work: text the agent quotes with LF line breaks is matched against CRLF lines.
 - For a note you will export to HWPX, say so. The agent inserts the static version of the chart that HWPX Exporter can render.
-- Chart Hands 0.12.0 or later is recommended (0.15.0 or later to put charts into HWPX documents, with HWPX Exporter 0.9.36 or later); Verbex shows a notice when an older version is installed.
+- Chart Hands 0.12.0 or later is recommended (0.15.0 or later to put charts into HWPX documents, with HWPX Exporter 0.9.36 or later; 0.16.0 or later to check the figures of a document); Verbex shows a notice when an older version is installed.
 
 ## Working with Obsidian Connectors
 
@@ -136,7 +136,7 @@ A tool from another plugin is not visible to the model until you approve that pl
 
 ## Disclosures
 
-- **Network use.** Your request and the note content the agent selects are sent to the model provider you configure. If you configure a remote embedding provider, the text and names of the notes being indexed (and the text of CSV, TSV and TXT files, only if you turn that on for this provider) and the text you search with (the related notes text search and the note link suggestion command) are sent to it; the automatic link suggestion list uses local embeddings only. Nothing is sent anywhere else by default, and there is no telemetry.
+- **Network use.** Your request and the note content the agent selects are sent to the model provider you configure, together with a short overview of your vault: the number of notes, the top-level folders, the main tags, the most linked notes and the names of the community plugins that are turned on. If you configure a remote embedding provider, the text and names of the notes being indexed (and the text of CSV, TSV and TXT files, only if you turn that on for this provider) and the text you search with (the related notes text search and the note link suggestion command) are sent to it; the automatic link suggestion list uses local embeddings only. Nothing is sent anywhere else by default, and there is no telemetry.
 - **ChatGPT plan (only if you sign in).** Signing in stores your email, account identifier and sign-in tokens in Obsidian's keychain on this device. Requests and the note content the agent selects go directly from this computer to `api.openai.com`; signing in, renewing and signing out use `auth.openai.com`. While you sign in, Verbex listens on a local address (`127.0.0.1`) for the browser's answer. Verbex is not made or endorsed by OpenAI.
 - **On-demand downloads.** If the files are not present in the plugin folder, Verbex downloads the PGlite database runtime from `unpkg.com` (the first time the embedding database is opened) and a tokenizer table from `tiktoken.pages.dev` (when it first counts tokens). The offline pack includes both.
 - **YouTube.** If you put a YouTube link in a message, the transcript is fetched from `youtube.com`.

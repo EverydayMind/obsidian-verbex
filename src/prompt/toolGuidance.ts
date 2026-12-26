@@ -54,8 +54,8 @@ function toolGuidanceEntries(
       tool: 'calculate',
       text: L(
         {
-          ko: '- 수 셋 이상의 합·평균, 비율·증감률은 암산하지 않고 calculate 결과를 씁니다.',
-          en: '- Use calculate for sums or averages of three or more numbers, ratios, and rates of change instead of mental arithmetic.',
+          ko: '- 수 셋 이상의 합·평균, 비율·증감률은 암산하지 않고 calculate 결과를 씁니다. 금액·세금·이자·환산·배분처럼 끝자리까지 맞아야 하는 계산은 수가 둘이어도 calculate로 하고, 반올림(round)·절사(trunc)도 식에 넣습니다.',
+          en: '- Use calculate for sums or averages of three or more numbers, ratios, and rates of change instead of mental arithmetic. Results that must be right to the last digit (money, tax, interest, currency conversion, allocations) go through calculate even with two numbers, with the rounding (round, trunc) inside the expression.',
         },
         locale,
       ),

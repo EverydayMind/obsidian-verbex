@@ -23,6 +23,18 @@ export default function QueryProgress({
     subscribeApprovalWait,
     isAwaitingApproval,
   )
+  if (awaitingApproval && state.type !== 'idle') {
+    return (
+      <div className="verbex-query-progress">
+        <p>
+          {state.type === 'agent-tool-start'
+            ? t('ui.QueryProgress.waitingForApproval', { p0: state.toolName })
+            : t('ui.QueryProgress.waitingForAnswer')}
+          <DotLoader />
+        </p>
+      </div>
+    )
+  }
   switch (state.type) {
     case 'census-report':
       return (
@@ -131,14 +143,10 @@ export default function QueryProgress({
       return (
         <div className="verbex-query-progress">
           <p>
-            {awaitingApproval
-              ? t('ui.QueryProgress.waitingForApproval', {
-                  p0: state.toolName,
-                })
-              : t('ui.QueryProgress.runningToolAttempt', {
-                  p0: state.toolName,
-                  p1: state.iteration,
-                })}
+            {t('ui.QueryProgress.runningToolAttempt', {
+              p0: state.toolName,
+              p1: state.iteration,
+            })}
             <DotLoader />
           </p>
         </div>

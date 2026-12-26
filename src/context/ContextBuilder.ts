@@ -511,7 +511,7 @@ export class ContextBuilder {
       )
       const retained = new Set(floored)
       for (const result of searchResults
-        .filter((result) => result.nameDate || retained.has(result))
+        .filter((result) => result.nameDate === true || retained.has(result))
         .slice(0, this.settings.verbex.search.topK)) {
         if (
           semanticPaths.has(result.path) ||

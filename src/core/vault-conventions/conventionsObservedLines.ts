@@ -117,6 +117,13 @@ export function observationFolder(
       L({ ko: '속성 ', en: 'properties ' }) +
         properties.map(folderProperty).join(', '),
     )
+  // Shown with '#', a tag was copied into the property as it stood, where YAML
+  // reads the rest of the line as a comment and the note ends up without tags.
+  if (folder.propertyTags.length)
+    facts.push(
+      L({ ko: '속성 `tags`에 ', en: 'property `tags` with ' }) +
+        folder.propertyTags.map(({ name }) => code(name)).join(' '),
+    )
   if (folder.tags.length)
     facts.push(
       L({ ko: '태그 ', en: 'tags ' }) +

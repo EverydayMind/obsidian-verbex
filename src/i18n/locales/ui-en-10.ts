@@ -74,6 +74,8 @@ export const ui10 = {
       "The request is over this model's limit, so it stopped (about {p0} / {p1} tokens). Narrow the request or read only the parts you need.",
     unknownContextWindow:
       ' The context size of this model is unknown and was counted as {count} tokens. In Settings → Verbex → Get started, open the gear of the chat model and enter "Context window (tokens)".',
+    turnUsedUpWhatMayBeSent:
+      'This request used up what one request may send to the AI service ({calls} model calls, {files} files, {megabytes} MB), so it stopped. What was already saved stays. To go on, send "continue".',
     modelIsNotConfiguredToSupportTool:
       'Model "{p0}" is not configured to support tool calling. Enable tool calling or choose a supported model.',
     anUnknownErrorOccurredWhileGeneratingThe:

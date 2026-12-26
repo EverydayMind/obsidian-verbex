@@ -1,6 +1,7 @@
-import { functionError, round } from './calculateErrors'
-import { statisticalFunction } from './calculateFunctions'
+import { functionError } from './calculateErrors'
+import { roundingFunction, statisticalFunction } from './calculateFunctions'
 import * as calculationText from './calculationText'
+import { Decimal, add, inRange, total } from './decimal'
 import { formatNumber } from './numberText'
 
 class Parser {
@@ -19,7 +20,7 @@ class Parser {
     const char = this.input[this.pos] ?? calculationText.endMarker()
     throw new Error(calculationText.parseFailure(message, this.pos, char))
   }
-  parse(): number {
+  parse(): Decimal {
     const value = this.sum()
     this.space()
     if (this.pos !== this.input.length)
@@ -28,37 +29,37 @@ class Parser {
           ? calculationText.thousandsError()
           : calculationText.trailingError(),
       )
-    if (!Number.isFinite(value))
-      throw new Error(calculationText.nonfiniteError())
+    if (!inRange(value)) throw new Error(calculationText.nonfiniteError())
     return value
   }
-  private sum(): number {
+  private sum(): Decimal {
     let value = this.product()
     for (;;) {
-      if (this.take('+')) value += this.product()
-      else if (this.take('-')) value -= this.product()
+      if (this.take('+')) value = add(value, this.product())
+      else if (this.take('-')) value = add(value, this.product().negated())
       else return value
     }
   }
-  private product(): number {
+  private product(): Decimal {
     let value = this.unary()
     for (;;) {
-      if (this.take('*')) value *= this.unary()
+      if (this.take('*')) value = value.times(this.unary())
       else if (this.take('/')) {
         const divisor = this.unary()
-        if (divisor === 0) throw new Error(calculationText.zeroDivisorError())
-        value /= divisor
+        if (divisor.isZero())
+          throw new Error(calculationText.zeroDivisorError())
+        value = value.div(divisor)
       } else return value
     }
   }
-  private unary(): number {
-    return this.take('-') ? -this.unary() : this.power()
+  private unary(): Decimal {
+    return this.take('-') ? this.unary().negated() : this.power()
   }
-  private power(): number {
+  private power(): Decimal {
     const value = this.primary()
-    return this.take('^') ? value ** this.unary() : value
+    return this.take('^') ? value.pow(this.unary()) : value
   }
-  private primary(): number {
+  private primary(): Decimal {
     if (this.take('(')) {
       const value = this.sum()
       if (!this.take(')')) this.fail(calculationText.unclosedError())
@@ -69,13 +70,16 @@ class Parser {
     const number = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(rest)
     if (number) {
       this.pos += number[0].length
-      return Number(number[0])
+      const value = new Decimal(number[0])
+      if (!value.isFinite() || (value.isZero() && /^[\d.]*[1-9]/.test(rest)))
+        throw new Error(calculationText.exponentError())
+      return value
     }
     const name = /^[a-z_]+/i.exec(rest)?.[0]
     if (!name) this.fail(calculationText.expectedValueError())
     this.pos += name.length
     if (!this.take('(')) this.fail(calculationText.functionParenError())
-    const values: number[] = []
+    const values: Decimal[] = []
     if (!this.take(')')) {
       do {
         values.push(this.sum())
@@ -86,31 +90,22 @@ class Parser {
   }
 }
 
-function call(name: string, v: number[]): number {
-  if (v.some((value) => !Number.isFinite(value)))
+function call(name: string, v: Decimal[]): Decimal {
+  if (v.some((value) => !inRange(value)))
     throw new Error(calculationText.nonfiniteError())
-  const statistical = statisticalFunction(name, v)
-  if (statistical !== undefined) return statistical
+  const found = statisticalFunction(name, v) ?? roundingFunction(name, v)
+  if (found !== undefined) return found
   if (['sum', 'avg', 'min', 'max'].includes(name) && v.length >= 1) {
-    if (name === 'min') return Math.min(...v)
-    if (name === 'max') return Math.max(...v)
-    const sum = v.reduce((a, b) => a + b, 0)
-    return name === 'avg' ? sum / v.length : sum
+    if (name === 'min') return Decimal.min(...v)
+    if (name === 'max') return Decimal.max(...v)
+    return name === 'avg' ? total(v).div(v.length) : total(v)
   }
-  if (name === 'abs' && v.length === 1) return Math.abs(v[0])
-  if (name === 'sqrt' && v.length === 1 && v[0] >= 0) return Math.sqrt(v[0])
-  if (
-    name === 'round' &&
-    (v.length === 1 || v.length === 2) &&
-    Number.isInteger(v[1] ?? 0) &&
-    (v[1] ?? 0) >= 0 &&
-    (v[1] ?? 0) <= 10
-  )
-    return round(v[0], v[1] ?? 0)
-  if (name === 'pct_change' && v.length === 2 && v[0] !== 0)
-    return ((v[1] - v[0]) / Math.abs(v[0])) * 100
-  if (name === 'share' && v.length === 2 && v[1] !== 0)
-    return (v[0] / v[1]) * 100
+  if (name === 'abs' && v.length === 1) return v[0].abs()
+  if (name === 'sqrt' && v.length === 1 && v[0].gte(0)) return v[0].sqrt()
+  if (name === 'pct_change' && v.length === 2 && !v[0].isZero())
+    return add(v[1], v[0].negated()).times(100).div(v[0].abs())
+  if (name === 'share' && v.length === 2 && !v[1].isZero())
+    return v[0].times(100).div(v[1])
   throw new Error(functionError(name))
 }
 

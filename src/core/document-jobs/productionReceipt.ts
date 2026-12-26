@@ -11,6 +11,13 @@ import type { ReadyData } from './jobTypes'
 import { productionPreviewBlocks } from './productionPreviewBlocks'
 
 type Converted = ConvertedPreview
+/** What became of the file that the job had written to this path before. */
+export type PreviousProduction = {
+  sha256: string
+  output: 'output_missing' | 'replaced'
+  /** The draft it was made from, when that was another one. */
+  draft_path?: string
+}
 type Verification = Awaited<ReturnType<typeof verifyJobOutput>>
 
 /** Preview block counts require a matching save preparation. */
@@ -21,7 +28,7 @@ export function productionReceipt(input: {
   preview: Converted
   commitFingerprint: string
   verification: Verification
-  previousSha256?: string
+  previous?: PreviousProduction
 }): JsonObject {
   const { data, preview, verification } = input
   const base: JsonObject = {
@@ -33,14 +40,7 @@ export function productionReceipt(input: {
     blocks: productionPreviewBlocks(preview, input.commitFingerprint),
     fixed_region_copy: fixedCopyReceipt(data.fixedCopy, data.template),
     ...decompositionProductionFacts(data),
-    ...(input.previousSha256
-      ? {
-          previousProduction: {
-            sha256: input.previousSha256,
-            output: 'output_missing',
-          },
-        }
-      : {}),
+    ...(input.previous ? { previousProduction: { ...input.previous } } : {}),
   }
   if (
     verification.verification.state !== 'complete' ||

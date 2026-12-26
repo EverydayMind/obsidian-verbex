@@ -64,6 +64,10 @@ export const ui1 = {
       'This saves the copy of {p0} being edited to its file.',
     saveTheWorkingCopyOfToA:
       'This saves the copy of {p1} being edited as a new file: {p0}. Unsaved changes in the original document stay as they are.',
+    replaceEarlierDocument:
+      'This replaces the document made earlier in this job with the new one: {p0}\nThe file has not changed since it was made.',
+    earlierDraft:
+      'The document being replaced was made from another draft: {p0}',
     createANewDocument: 'This creates a new document: {p0}{p1}',
     itWillBeACopyOfTemplate:
       '\nTemplate used: {p0}. The template is not changed.',
@@ -138,6 +142,9 @@ export const ui1 = {
       'Accept the current result without further attempts to fix it?',
     applyAsIsY: 'Apply as is (Y)',
     sourcesRead: 'Sources read: {p0}',
+    partlyRead: 'partly read',
+    unknownReadCoverage:
+      'Documents whose read coverage was not reported by the plugin: {p0}',
     evidenceCandidates: ' · candidates found by tools: {p0}',
     indexingNotice: 'Indexing the vault ({p0}%).',
     indexingKeywordFallback:

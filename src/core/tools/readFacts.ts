@@ -4,6 +4,7 @@ export type ReadFacts = {
   returned?: number
   nextOffset?: number
   omittedPaths?: string[]
+  partialPaths?: string[]
   sourceTruncated?: boolean
   turnRoomLimit?: number
   transmissionTruncated?: true

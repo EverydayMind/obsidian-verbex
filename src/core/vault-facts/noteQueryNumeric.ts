@@ -1,12 +1,13 @@
 import { fmValue } from '../tools/propertyMatch'
 
+import { Decimal, inRange } from './decimal'
 import { median } from './noteQueryMedian'
 import { rowValue } from './noteQueryRowValue'
 import { type Note, isBlankValue } from './noteQueryValues'
 
 export type NumericResult = {
   count: number
-  sum: number
+  sum: Decimal
   overflow: boolean
   missing: number
   lists: number
@@ -17,12 +18,20 @@ export type NumericResult = {
   listExamples: string[]
   commaExamples: string[]
   unindexedExamples: string[]
-  min?: { value: number; path: string; ties: number }
-  max?: { value: number; path: string; ties: number }
+  /** Numbers too long for the metadata cache: it may have changed their last digits. */
+  long: number
+  longExamples: string[]
+  min?: { value: Decimal; path: string; ties: number }
+  max?: { value: Decimal; path: string; ties: number }
   median?: ReturnType<typeof median>
 }
 const cut = (s: string, max: number) =>
   s.length > max ? `${s.slice(0, max - 1)}…` : s
+/** A property without quotes is read as a binary number: seventeen digits, or a whole number over 2^53, are not all its own. */
+const isLong = (value: number): boolean =>
+  Number.isInteger(value)
+    ? !Number.isSafeInteger(value)
+    : new Decimal(value).precision() > 16
 function rawValue(note: Note, field: string): unknown {
   switch (field.toLowerCase()) {
     case 'file.size':
@@ -44,10 +53,10 @@ export function aggregateNumeric(
   field: string,
   options?: { median?: boolean },
 ): NumericResult {
-  const numbers: number[] | undefined = options?.median ? [] : undefined
+  const numbers: Decimal[] | undefined = options?.median ? [] : undefined
   const result: NumericResult = {
     count: 0,
-    sum: 0,
+    sum: new Decimal(0),
     overflow: false,
     missing: 0,
     lists: 0,
@@ -58,6 +67,8 @@ export function aggregateNumeric(
     listExamples: [],
     commaExamples: [],
     unindexedExamples: [],
+    long: 0,
+    longExamples: [],
   }
   for (const note of [...notes].sort((a, b) =>
     a.path.localeCompare(b.path, 'ko'),
@@ -93,13 +104,14 @@ export function aggregateNumeric(
     }
     const s = typeof raw === 'string' ? raw.trim() : ''
     const comma = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)
-    const number =
+    const number = new Decimal(
       typeof raw === 'number'
         ? raw
         : comma || /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)
-          ? Number(s.replaceAll(',', ''))
-          : NaN
-    if (!Number.isFinite(number)) {
+          ? s.replaceAll(',', '')
+          : NaN,
+    )
+    if (!inRange(number)) {
       result.invalid++
       if (result.examples.length < 3) {
         let value: string = typeof raw
@@ -117,20 +129,25 @@ export function aggregateNumeric(
       if (result.commaExamples.length < 2)
         result.commaExamples.push(`${cut(note.path, 120)}=${cut(s, 40)}`)
     }
+    if (typeof raw === 'number' && isLong(raw)) {
+      result.long++
+      if (result.longExamples.length < 2)
+        result.longExamples.push(`${cut(note.path, 120)}=${raw}`)
+    }
     result.count++
     numbers?.push(number)
     if (!result.overflow) {
-      result.sum += number
-      if (!Number.isFinite(result.sum)) result.overflow = true
+      result.sum = result.sum.plus(number)
+      if (!inRange(result.sum)) result.overflow = true
     }
     for (const key of ['min', 'max'] as const) {
       const previous = result[key]
       if (
         !previous ||
-        (key === 'min' ? number < previous.value : number > previous.value)
+        (key === 'min' ? number.lt(previous.value) : number.gt(previous.value))
       )
         result[key] = { value: number, path: cut(note.path, 120), ties: 1 }
-      else if (number === previous.value) previous.ties++
+      else if (number.eq(previous.value)) previous.ties++
     }
   }
   if (numbers) result.median = median(numbers)

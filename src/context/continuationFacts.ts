@@ -10,7 +10,8 @@ import { isSelectionAnswer } from './continuationSelection'
 import { formatDocumentJobs } from './documentJobFacts'
 import { exhaustiveCoverageItems } from './exhaustiveCoverageFacts'
 import { pagedQueryCursors } from './pagedQueryCursors'
-import { unfinishedPreviousTurn } from './previousTurnFact'
+import type { ContinuationPlan } from './previousTurnFact'
+import { resumeReminder, unfinishedPreviousTurn } from './previousTurnFact'
 import { referencedDocumentsFor } from './referencedDocuments'
 import { formatStyleProfiles } from './styleProfileFacts'
 import { lastAssistantText } from './taskPinning'
@@ -98,26 +99,28 @@ export function formatContinuationFacts(
 }
 
 export function buildContinuationPreamble(
-  plan: { bareContinuation: boolean; intentRequest: string },
+  plan: ContinuationPlan,
   turns: TurnRecord | readonly TurnRecord[] | undefined,
   request: string,
   workflowActive: boolean,
   lastAssistantText = '',
 ) {
-  const lastTurn: unknown = Array.isArray(turns) ? turns.at(-1) : turns
+  const lastTurn = new Array<TurnRecord>().concat(turns ?? []).at(-1)
   const selection =
     plan.bareContinuation &&
     !workflowActive &&
     lastAssistantText.trim() !== '' &&
     isSelectionAnswer(request)
   return {
-    reminder: continuationReminder(
-      selection,
-      request,
-      plan,
-      workflowActive,
-      lastAssistantText,
-    ),
+    reminder:
+      (!workflowActive && resumeReminder(plan, lastTurn)) ||
+      continuationReminder(
+        selection,
+        request,
+        plan,
+        workflowActive,
+        lastAssistantText,
+      ),
     facts:
       plan.bareContinuation && !workflowActive && turns && lastTurn
         ? formatContinuationFacts(turns, request)
@@ -128,12 +131,9 @@ export function buildContinuationPreamble(
 /** Adds the bare-continuation facts and the reminder-prefixed user request. */
 export function addContinuationSections(
   assembler: { addSection(section: ContextSection): void },
-  plan: {
-    bareContinuation: boolean
-    intentRequest: string
+  plan: ContinuationPlan & {
     referencedPaths?: readonly string[]
     currentTurn?: TurnRecord
-    previousSubmittedTurnId?: string
   },
   turns: TurnRecord | readonly TurnRecord[] | undefined,
   request: string,
@@ -143,7 +143,7 @@ export function addContinuationSections(
   pluginStateFact = '',
 ): void {
   const continuation = buildContinuationPreamble(
-    plan,
+    { ...plan, exposedTools },
     turns,
     request,
     workflowActive,
@@ -161,9 +161,8 @@ export function addContinuationSections(
   const profiles = formatStyleProfiles(records, exposedTools)
   if (profiles)
     assembler.addSection({ id: 'style_profiles', content: profiles })
-  const documentJobs = formatDocumentJobs(records, plan.currentTurn)
-  if (documentJobs)
-    assembler.addSection({ id: 'document_jobs', content: documentJobs })
+  const jobs = formatDocumentJobs(records, plan.currentTurn, exposedTools)
+  if (jobs) assembler.addSection({ id: 'document_jobs', content: jobs })
   if (pluginStateFact)
     assembler.addSection({ id: 'plugin_state', content: pluginStateFact })
   const unfinished = unfinishedPreviousTurn(plan, records.at(-1))

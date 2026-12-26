@@ -13,6 +13,7 @@ import {
   copy,
 } from './jobTypes'
 import { MeasurementCache } from './measurementCache'
+import { EndedJobs } from './missingJobText'
 import { ProductionStore } from './productionStore'
 import { boundJobPath } from './readyJob'
 import { activeDocumentJobCandidates } from './validJobs'
@@ -22,16 +23,19 @@ export class DocumentJobStore {
   private readonly cache: MeasurementCache
   private readonly jobs = new Map<string, FormatJob>()
   private readonly latest = new Map<string, string>()
-  private readonly productions = new ProductionStore()
+  private readonly ended = new EndedJobs()
+  readonly productions = new ProductionStore()
   constructor(private readonly now: () => number = Date.now) {
     this.cache = new MeasurementCache(now)
   }
   private expire(): void {
-    for (const [id, job] of this.jobs)
-      if (job.expiresAt <= this.now()) {
-        this.jobs.delete(id)
-        this.productions.deleteJob(id)
-      }
+    for (const job of this.jobs.values())
+      if (job.expiresAt <= this.now()) this.end(job)
+  }
+  private end(job: FormatJob): void {
+    this.jobs.delete(job.id)
+    this.productions.deleteJob(job.id)
+    this.ended.add(job)
   }
   /** Candidate jobs still require current sample hash validation by the caller. */
   activeJobs(conversationId: string): FormatJob[] {
@@ -82,19 +86,22 @@ export class DocumentJobStore {
     return copy(updated)
   }
 
+  private ownJob(id: string, conversationId: string): FormatJob {
+    this.expire()
+    const job = this.jobs.get(id)
+    if (job?.conversationId === conversationId) return job
+    throw this.ended.refusal(id, conversationId, this)
+  }
+
   /** The caller must hash the sample again before every lookup. */
   getJob(
     id: string,
     conversationId: string,
     currentSampleSha256: string,
   ): FormatJob {
-    this.expire()
-    const job = this.jobs.get(id)
-    if (!job || job.conversationId !== conversationId)
-      throw new Error('Job unavailable or expired.')
+    const job = this.ownJob(id, conversationId)
     if (job.kind !== 'template' && job.sampleSha256 !== currentSampleSha256) {
-      this.jobs.delete(id)
-      this.productions.deleteJob(id)
+      this.end(job)
       throw new Error('Job sample changed.')
     }
     return copy(job)
@@ -102,11 +109,7 @@ export class DocumentJobStore {
 
   /** Only exposes the bound path so callers can hash it before accessing the job. */
   sourcePath(id: string, conversationId: string): string {
-    this.expire()
-    const job = this.jobs.get(id)
-    if (!job || job.conversationId !== conversationId)
-      throw new Error('Job unavailable or expired.')
-    return boundJobPath(job)
+    return boundJobPath(this.ownJob(id, conversationId))
   }
 
   transition(
@@ -149,10 +152,8 @@ export class DocumentJobStore {
     key: ProductionKey,
     readHash: (path: string) => Promise<string | null>,
   ) {
-    const job = this.getJob(key.jobId, conversationId, sampleSha256)
-    if (job.status.state !== 'ready') throw new Error('Job is not ready.')
-    return this.productions.previous(key, readHash, () => {
-      this.getJob(key.jobId, conversationId, sampleSha256)
-    })
+    const job = () => this.getJob(key.jobId, conversationId, sampleSha256)
+    if (job().status.state !== 'ready') throw new Error('Job is not ready.')
+    return this.productions.previous(key, readHash, job)
   }
 }

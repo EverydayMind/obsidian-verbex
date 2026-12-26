@@ -33,6 +33,8 @@ import {
   resolveFrontmatterSet,
   unchangedFrontmatterMessage,
 } from './frontmatterTypeKeep'
+import { insertedPlace } from './insertedPlace'
+import { insertInNote } from './insertInNote'
 import {
   FRONTMATTER_RE,
   READABLE_TEXT_EXTENSIONS,
@@ -55,8 +57,10 @@ import {
   selectHeadingOccurrence,
   splitLines,
 } from './noteSlicing'
+import { oldStringMismatch } from './oldStringMismatch'
 import { pageNumber, queryProperty } from './propertyQuery'
 import { relatedBaseViews } from './relatedBases'
+import { lineRange, replaceLines } from './replaceLines'
 import { sourceReadHint, unsupportedTextRead } from './sourceReadHint'
 import { unreadDocumentText } from './unreadDocumentText'
 
@@ -557,13 +561,15 @@ export async function executeFileTool(
         const previewLines = splitLines(preview).length
         return {
           kind: 'read',
+          facts: {
+            completeness: 'partial',
+            partialPaths: [path],
+            ...(document
+              ? { sourceTruncated: document.projection.truncated }
+              : {}),
+          },
           ...(document
             ? {
-                facts: {
-                  completeness: 'partial' as const,
-                  sourceTruncated:
-                    document.state === 'ready' && document.projection.truncated,
-                },
                 evidencePaths: [],
               }
             : {}),
@@ -603,6 +609,9 @@ export async function executeFileTool(
               ? 'partial'
               : 'complete',
             sourceTruncated: document.projection.truncated,
+            ...(document.projection.truncated && content
+              ? { partialPaths: [path] }
+              : {}),
           },
           evidencePaths: document.projection.truncated ? [] : [path],
           text: [
@@ -931,7 +940,14 @@ export async function executeFileTool(
           message:
             'replace_in_file old_string must not be empty. Use write_file to create or fully replace content.',
         }
-      if (oldString === newString)
+      const range = lineRange(args.start_line, args.end_line)
+      if (range === null)
+        return {
+          kind: 'error',
+          message:
+            'replace_in_file needs both start_line and end_line, the first and the last line of the block to replace. Leave both out to replace old_string alone.',
+        }
+      if (oldString === newString && !range)
         return {
           kind: 'error',
           message: 'replace_in_file old_string and new_string must differ.',
@@ -945,6 +961,20 @@ export async function executeFileTool(
       const { path, before } = target
       if (before === null)
         return { kind: 'error', message: `File not found: ${requestedPath}` }
+      const modify = (after: string) =>
+        changeHelper('replace_in_file', {
+          op: 'modify',
+          kind: 'body',
+          path,
+          before,
+          after,
+        })
+      if (range) {
+        const done = replaceLines(before, range, oldString, newString)
+        return 'error' in done
+          ? { kind: 'error', message: `replace_in_file: ${done.error}` }
+          : modify(done.after)
+      }
 
       const replaceAll = args.replace_all === true
       const countOccurrences = (haystack: string, needle: string): number => {
@@ -991,7 +1021,7 @@ export async function executeFileTool(
       if (occurrences === 0)
         return {
           kind: 'error',
-          message: `replace_in_file: old_string not found in ${path}. It must match the file exactly, including whitespace and indentation.`,
+          message: `replace_in_file: old_string not found in ${path}. It must match the file exactly, including whitespace and indentation.${oldStringMismatch(before, oldString)}`,
         }
       if (occurrences > 1 && !replaceAll)
         return {
@@ -1002,13 +1032,35 @@ export async function executeFileTool(
       const after = replaceAll
         ? before.split(effectiveOld).join(effectiveNew)
         : replaceFirstLiteral(before, effectiveOld, effectiveNew)
-      return changeHelper('replace_in_file', {
-        op: 'modify',
-        kind: 'body',
-        path,
-        before,
-        after,
+      return modify(after)
+    }
+
+    case 'insert_in_note': {
+      const requestedPath = str(args, 'path')
+      if (!requestedPath)
+        return { kind: 'error', message: 'insert_in_note requires "path".' }
+      const target = await readMutationTarget(tool, requestedPath, ctx, [
+        'md',
+        'base',
+      ])
+      if ('kind' in target) return target
+      const { path, before } = target
+      if (before === null)
+        return { kind: 'error', message: `File not found: ${requestedPath}` }
+      const done = insertInNote(before, args, {
+        tight: path.toLowerCase().endsWith('.base'),
       })
+      return 'error' in done
+        ? { kind: 'error', message: `insert_in_note: ${done.error}` }
+        : changeHelper('insert_in_note', {
+            op: 'modify',
+            kind: 'body',
+            path,
+            before,
+            after: done.after,
+            approvalMode: 'whole_change',
+            resultSummary: insertedPlace(done.after, done.span),
+          })
     }
 
     case 'rename_file':

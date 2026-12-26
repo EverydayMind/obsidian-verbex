@@ -18,8 +18,8 @@ export function numericText(notes: Note[], field: string): string {
         en: 'the sum exceeds the number range',
       })
     : L({
-        ko: `합계 ${formatNumber(r.sum)}, 평균 ${formatNumber(r.sum / r.count)}`,
-        en: `sum ${formatNumber(r.sum)}, average ${formatNumber(r.sum / r.count)}`,
+        ko: `합계 ${formatNumber(r.sum)}, 평균 ${formatNumber(r.sum.div(r.count))}`,
+        en: `sum ${formatNumber(r.sum)}, average ${formatNumber(r.sum.div(r.count))}`,
       })
   const middle = r.median
   const medianText =
@@ -87,7 +87,13 @@ export function numericText(notes: Note[], field: string): string {
           en: ` ${r.commas} comma-grouped numbers${example(r.commaExamples, show.comma)} were read as numbers and included.`,
         })
       : ''
-    return prefix + excluded + comma
+    const long = r.long
+      ? L({
+          ko: ` 자릿수가 많은 수 ${r.long}개(${r.longExamples.join(', ')})는 노트에 적힌 끝자리와 다르게 읽혔을 수 있다. 그 노트에서 값을 확인한다.`,
+          en: ` ${r.long} numbers with many digits (${r.longExamples.join(', ')}) may have been read with other last digits than the note has. Check the value in the note.`,
+        })
+      : ''
+    return prefix + excluded + comma + long
   }
   let text = render()
   for (const key of ['invalid', 'unindexed', 'comma', 'list'] as const) {

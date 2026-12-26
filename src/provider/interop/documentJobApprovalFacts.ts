@@ -9,6 +9,7 @@ import { t } from '../../i18n'
 
 import type { CommitPreparation } from './commitProtocol'
 import type { ConvertedPreview } from './documentJobPreviewSchema'
+import { preparedWith } from './preparedTemplate'
 
 export function documentJobApprovalFacts(
   data: ReadyData,
@@ -20,9 +21,7 @@ export function documentJobApprovalFacts(
   const fixed = fixedCopyReceipt(data.fixedCopy, data.template)
   if (
     fixed.state === 'unavailable' ||
-    (data.template &&
-      (preparation.template?.path !== data.template.path ||
-        preparation.template.sha256 !== data.template.sha256))
+    (data.template && !preparedWith(preparation, data.template))
   ) {
     notes.push(t('ui.CommitApprovalModal.fixedCopyUnavailable'))
   } else if (fixed.blocks) {

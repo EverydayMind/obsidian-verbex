@@ -20,18 +20,16 @@ import {
 import {
   claimsMutationSuccess,
   emptyEvidenceProgress,
-  evidenceLedger,
   findSingleMentionedToolName,
   looksLikeNoToolExecutionClaim,
   mutationTargetKey,
-  normalizeEvidencePath,
-  recordEvidenceProgress,
   reportsMutationFailure,
 } from './agentLoopEvidence'
 import {
   REQUIRED_ANY_TOOL_CALL_NOTICE,
   REQUIRED_TOOL_CALL_NOTICE,
 } from './agentLoopNotices'
+import { evidenceLedger, recordToolEvidence } from './agentLoopReadEvidence'
 import {
   assistantProtocolMessage,
   beginAgentTranscript,
@@ -261,6 +259,7 @@ export type AgentLoopResult = {
   evidence: {
     discoveredPaths: string[]
     inspectedPaths: string[]
+    partialPaths?: string[]
   }
   /** Mechanical coverage facts produced by a batch executor, when present. */
   coverage?: CoverageLedger
@@ -700,6 +699,8 @@ async function runAgentLoopInternal(
 
     let repeatedVerificationFailure: string | null = null
     let pausedToolResult: string | null = null
+    const heldMessages: ReturnType<typeof toolResultMessage>[] = []
+    const otherMessages: ReturnType<typeof toolResultMessage>[] = []
     toolCalls.forEach((call, callIndex) => {
       const executionResult = results[callIndex] ?? missingToolExecutionResult()
       if (deps.isPrivateTool?.(call.name))
@@ -715,40 +716,17 @@ async function runAgentLoopInternal(
         deps.onToolOutcome?.(executionResult)
         notApplied.record(call, executionResult, mutationLog.length)
         publishToolResult(deps.onToolResult, call, executionResult)
-        messages.push(toolResultMessage(call, executionResult))
+        ;(executionResult.notExecuted === 'unread_check'
+          ? heldMessages
+          : otherMessages
+        ).push(toolResultMessage(call, executionResult))
         return
       }
       finalAnswer.recordOutcome(executionResult)
       deps.onToolOutcome?.(publicToolOutcome(executionResult))
       const toolResult = executionResult.displayText
       executedCalls.push(publicToolCall(call, executionResult))
-      if (
-        executionResult.status === 'succeeded' &&
-        executionResult.evidence &&
-        !executionResult.privateTranscript
-      ) {
-        const { role, paths } = executionResult.evidence
-        for (const path of paths) {
-          if (role === 'discovery')
-            evidenceProgress.discoveredPaths.set(
-              normalizeEvidencePath(path),
-              path,
-            )
-          if (role === 'reading')
-            evidenceProgress.inspectedPaths.set(
-              normalizeEvidencePath(path),
-              path,
-            )
-        }
-        if (role === 'discovery')
-          evidenceProgress.latestDiscoveryPaths = new Set(
-            paths.map(normalizeEvidencePath),
-          )
-      } else if (
-        executionResult.status === 'succeeded' &&
-        !executionResult.privateTranscript
-      )
-        recordEvidenceProgress(evidenceProgress, call, toolResult)
+      recordToolEvidence(evidenceProgress, call, executionResult)
       const mutationStatus = mutationResultStatus(executionResult)
       if (
         pausedToolResult === null &&
@@ -785,7 +763,7 @@ async function runAgentLoopInternal(
             : {}),
         })
       publishToolResult(deps.onToolResult, call, executionResult)
-      messages.push(toolResultMessage(call, executionResult))
+      otherMessages.push(toolResultMessage(call, executionResult))
       const followUpDirective = deps.nextDirectiveAfterToolResult?.(
         call,
         toolResult,
@@ -810,6 +788,7 @@ async function runAgentLoopInternal(
         }
       }
     })
+    messages.push(...heldMessages, ...otherMessages)
     if (pausedToolResult !== null) {
       return {
         messages,

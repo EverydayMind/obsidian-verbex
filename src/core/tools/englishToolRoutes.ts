@@ -11,6 +11,11 @@ export const ENGLISH_FORMAT_REUSE =
 export const ENGLISH_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
   {
     pattern:
+      /\b(?:values? in use|values? used|(?:existing|current) values?|values?\b[^.?!\n]{0,40}\b(?:notes?|files?|folders?|vault)\b[^.?!\n]{0,10}\buse)\b/i,
+    names: ['query_notes'],
+  },
+  {
+    pattern:
       /\b(?:(?:word|character)\s+count|how many\s+characters|number of\s+(?:characters|words))\b/i,
     names: ['note_outline'],
   },
@@ -59,13 +64,8 @@ export const ENGLISH_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
     names: ['date_calc'],
   },
   {
-    pattern:
-      /\b(?:calculate|average|percent(?:age)?|ratio|sum|total|cumulative|mean|share|growth(?: rate)?|decline(?: rate)?|year-over-year|compute)\b|\d\s*%/i,
-    names: ['calculate'],
-  },
-  {
     pattern: /\b(?:sum|total|average|mean|median|standard deviation)\b/i,
-    names: ['query_notes', 'calculate'],
+    names: ['query_notes'],
   },
   {
     pattern:

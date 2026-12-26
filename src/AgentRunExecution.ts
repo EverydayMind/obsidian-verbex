@@ -129,6 +129,8 @@ export type AgentRunInput = {
   isContinuationSignal?: boolean
   history?: RequestMessage[]
   priorToolResults?: PriorToolResult[]
+  /** How many of them belong to the previous turn. */
+  previousTurnToolResults?: number
   priorDocumentPaths?: string[]
   currentFile?: TFile | null
   mentionables?: Mentionable[]
@@ -141,6 +143,7 @@ export type AgentRunInput = {
   contextModeOverride?: ContextMode
   activeSkills?: {
     tools?: string[]
+    preferredTools?: string[]
     crossDocument?: boolean
     batch?: BatchContract
   }[]

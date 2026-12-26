@@ -14,25 +14,16 @@ import {
 } from './localToolCommon'
 import { describeMissingPaths } from './pathSuggestion'
 import { readFilesBudget, readFilesRoomOmitted } from './readFilesBudget'
+import { requestedReadPaths } from './readFilesRequest'
 import { sourceReadHint, unsupportedTextRead } from './sourceReadHint'
 import { pendingApprovalSuffix } from './unreadDocumentText'
-
 export async function readFiles(
   args: ToolArgs,
   ctx: ToolExecutionContext,
 ): Promise<ToolResult> {
-  const readContent = async (path: string): Promise<string | null> => {
-    return readToolText(path, ctx)
-  }
-  const requested = Array.isArray(args.paths)
-    ? (args.paths as unknown[])
-        .filter((path): path is string => typeof path === 'string')
-        .map((path) => path.trim())
-        .filter(Boolean)
-    : []
-  if (requested.length === 0) {
+  const requested = requestedReadPaths(args.paths)
+  if (requested.length === 0)
     return { kind: 'error', message: 'read_files requires "paths".' }
-  }
   const uniquePaths = [...new Set(requested)]
   const paths = uniquePaths.slice(0, 20)
   const { maxTokens, roomLimited } = readFilesBudget(
@@ -50,6 +41,7 @@ export async function readFiles(
   const omitted: string[] = []
   const truncated: string[] = []
   const sourceTruncated: string[] = []
+  const partialPaths: string[] = []
   const unreadable: string[] = []
   const unreadableDetails: string[] = []
   const unreadStates: string[] = []
@@ -70,7 +62,7 @@ export async function readFiles(
     const content =
       document?.state === 'ready'
         ? document.projection.projection
-        : await readContent(path)
+        : await readToolText(path, ctx)
     if (content === null) {
       const unsupported = await unsupportedTextRead(path, ctx)
       if (unsupported) {
@@ -87,6 +79,7 @@ export async function readFiles(
     }
     const notice = documentReadText.batchTruncation()
     let section = header + content
+    let returnedContent = content
     if (estimateTokens(section) > remaining) {
       if (estimateTokens(header + notice) > remaining) {
         omitted.push(path)
@@ -98,10 +91,16 @@ export async function readFiles(
         budget--
         section = header + truncateTextToTokens(content, budget) + notice
       }
+      returnedContent = truncateTextToTokens(content, budget)
       truncated.push(path)
     }
     if (document?.state === 'ready' && document.projection.truncated)
       sourceTruncated.push(path)
+    if (
+      returnedContent &&
+      (truncated.includes(path) || sourceTruncated.includes(path))
+    )
+      partialPaths.push(path)
     sections.push(section)
     usedTokens += estimateTokens(section)
   }
@@ -166,6 +165,7 @@ export async function readFiles(
       returned: sections.length,
       ...(limited ? { turnRoomLimit: maxTokens } : {}),
       ...(sourceTruncated.length ? { sourceTruncated: true } : {}),
+      ...(partialPaths.length ? { partialPaths } : {}),
       omittedPaths: [
         ...missing,
         ...omitted,

@@ -36,12 +36,13 @@ export async function checkDocumentOwnership(input: {
   const { documents, unverifiable } = Array.isArray(result)
     ? { documents: result, unverifiable: [] }
     : result
+  // An unchanged output of the caller's own has only unsaved edits to lose: a clean copy is read again.
+  const inUse = ({ dirty, hasView, heldForAgent }: DocumentOwner) =>
+    dirty || (!options?.ownOutput && (hasView || heldForAgent.length > 0))
   const conflict = documents.find(
     (document) =>
       key(document.path) === target &&
-      (document.hasView ||
-        document.dirty ||
-        document.heldForAgent.length > 0) &&
+      inUse(document) &&
       document.providerId !== writer.providerId,
   )
   if (conflict)

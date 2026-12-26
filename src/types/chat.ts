@@ -176,6 +176,7 @@ export type ChatAssistantMessage = {
    * assistant turns and pollute multi-turn context.
    */
   verbexToolSummary?: boolean
+  verbexReadCard?: { summary: string; lines: string[]; count: number }
   verbexCensusReport?: CensusReport & { responseMessageId: string }
   verbexChangeLedger?: { applied: number }
   /**
@@ -245,6 +246,7 @@ export type SerializedChatAssistantMessage = {
   providerMetadata?: RequestProviderMetadata
   verbexCallUsage?: ChatAssistantMessage['verbexCallUsage']
   verbexToolSummary?: boolean
+  verbexReadCard?: ChatAssistantMessage['verbexReadCard']
   verbexCensusReport?: ChatAssistantMessage['verbexCensusReport']
   verbexChangeLedger?: ChatAssistantMessage['verbexChangeLedger']
   /**

@@ -5,6 +5,7 @@ import { sha256Hex } from '../../utils/hash'
 import { configuredTemplatesFolder } from '../obsidian-core/templatesSettings'
 import { shouldIndexSource } from '../rag/documentSources/indexableSources'
 
+import { baseLabelsOf } from './baseLabels'
 import { analyzeVaultConventions } from './conventionsAnalyzer'
 import {
   type ConventionsLayerInput,
@@ -114,12 +115,9 @@ export class VaultConventionsService {
       templatesFolder,
     ])
     if (this.analysis?.key !== key) {
-      this.analysis = {
-        key,
-        result: analyzeVaultConventions(this.app, settings, {
-          templatesFolder,
-        }),
-      }
+      const options = { templatesFolder }
+      const result = analyzeVaultConventions(this.app, settings, options)
+      this.analysis = { key, result }
     }
     return this.analysis.result
   }
@@ -161,6 +159,7 @@ export class VaultConventionsService {
       currentNote,
       registered,
       analysis,
+      baseLabels: analysis ? await baseLabelsOf(this.app, settings) : [],
     })
   }
 }

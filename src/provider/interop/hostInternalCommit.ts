@@ -45,6 +45,8 @@ export async function withHostInternalCommit<T>(
     const outcome = await executeCommitTool({
       ...call,
       hostOutputAnchorLeaseId: lease.leaseId,
+      replaceOutput: input.replaceOutput,
+      acceptPreparation: input.acceptPreparation,
       beforeCheckpoint: input.beforeCheckpoint,
       approvalFacts: input.approvalFacts,
       onPrepared: (prepared) => {

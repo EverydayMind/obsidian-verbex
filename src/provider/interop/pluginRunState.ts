@@ -47,13 +47,9 @@ export function inspectPluginRunState(
       (manifest && !('value' in manifest))
     )
       return 'unknown'
-    if (
-      instance &&
-      instance.value !== null &&
-      typeof instance.value === 'object'
-    )
-      return 'running'
-    if (instance && instance.value != null) return 'unknown'
+    const loaded: unknown = instance?.value
+    if (loaded !== null && typeof loaded === 'object') return 'running'
+    if (loaded != null) return 'unknown'
     const isEnabled = Set.prototype.has.call(enabled, id) as boolean
     if (isEnabled) return 'enabled_not_running'
     return manifest ? 'off' : 'not_installed'

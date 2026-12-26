@@ -8,6 +8,7 @@ import {
 import { formatChatModelReadinessMessage } from '../../core/llm/modelReadiness'
 import { ToolSupportRequiredError } from '../../core/llm/ToolSupportRequiredError'
 import { t } from '../../i18n'
+import { DisclosureBudgetError } from '../../security/promptInjectionBoundary'
 import type { ChatModel } from '../../types/chat-model.types'
 
 function unknownContextWindowNotice(model?: ChatModel): string {
@@ -37,6 +38,13 @@ export function formatAgentErrorForUser(
         p1: error.budgetTokens,
       }) + unknownContextWindowNotice(model)
     )
+  }
+  if (error instanceof DisclosureBudgetError) {
+    return t('ui.formatAgentErrorForUser.turnUsedUpWhatMayBeSent', {
+      calls: error.budget.maxCalls,
+      files: error.budget.maxFiles,
+      megabytes: Math.floor(error.budget.maxBytes / 1024 ** 2),
+    })
   }
   if (error instanceof ToolSupportRequiredError) {
     return t('ui.formatAgentErrorForUser.modelIsNotConfiguredToSupportTool', {

@@ -2,7 +2,7 @@ import type { ToolResult } from '../tools/localToolCommon'
 
 import type { Note } from './noteQuery'
 import type { QueryArgs } from './noteQueryArgs'
-import { taskOwner } from './taskOwner'
+import { taskOwners } from './taskOwner'
 import * as modelText from './taskOwnerText'
 import { nextPage } from './taskQueryResultText'
 
@@ -21,8 +21,9 @@ export function compareTaskOwnerGroups(
 
 function ownerPage(entries: Entry[], q: QueryArgs, initial: string) {
   const groups = new Map<string, Entry[]>()
-  for (const entry of entries) {
-    const owner = taskOwner(entry.text ?? '') ?? modelText.noOwner()
+  const { named, owners } = taskOwners(entries.map((entry) => entry.text ?? ''))
+  for (const [index, entry] of entries.entries()) {
+    const owner = owners[index] ?? modelText.noOwner()
     const group = groups.get(owner) ?? []
     group.push(entry)
     groups.set(owner, group)
@@ -36,7 +37,7 @@ function ownerPage(entries: Entry[], q: QueryArgs, initial: string) {
   if (ordered.length > 30)
     summary.push(modelText.moreOwners(ordered.length - 30))
   let text =
-    initial + modelText.ownerGroups(ordered.length, summary.join(' · '))
+    initial + modelText.ownerGroups(ordered.length, summary.join(' · '), named)
   const flat = ordered.flatMap(([name, rows]) =>
     rows.map((entry) => ({ name, count: rows.length, entry })),
   )

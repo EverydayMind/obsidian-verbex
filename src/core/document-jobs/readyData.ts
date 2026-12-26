@@ -16,6 +16,8 @@ export type ReadyData = {
   bundle: JsonObject
   draftContract: JsonObject
   rolePrefixes?: Record<string, string>
+  /** Marks that the sample's own text carries after such a prefix. */
+  roleMarks?: Record<string, string[]>
   machine: ProfileMachine | null
   descriptorDigest: string
   policyRevision: number

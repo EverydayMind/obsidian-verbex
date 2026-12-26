@@ -29,7 +29,7 @@ export async function addReexposure(
   const addition = await reexposeNative(
     entries,
     reexpose?.names ?? [],
-    new Set([...excluded, ...jobExcluded]),
+    new Set([...excluded, ...jobExcluded, ...(reexpose?.failedNames ?? [])]),
     selection.definitions,
     selection.tokens,
     inputBudget,
@@ -53,13 +53,15 @@ export async function reexposeNative(
   const requested = eligible.filter((entry) => names.includes(entry.name))
   const providers = new Set(requested.map((entry) => entry.providerId))
   const selected = new Set(definitions.map((item) => item.function.name))
-  const fresh = eligible.filter(
-    (entry) =>
-      !selected.has(entry.name) &&
-      (names.includes(entry.name) ||
-        (providers.has(entry.providerId) &&
-          (entry.tool.group ?? 'core') === 'core')),
-  )
+  const fresh = eligible.filter((entry) => {
+    if (selected.has(entry.name)) return false
+    const included =
+      names.includes(entry.name) ||
+      (providers.has(entry.providerId) &&
+        (entry.tool.group ?? 'core') === 'core')
+    if (included) selected.add(entry.name)
+    return included
+  })
   let cost = 0
   for (const entry of fresh)
     cost += await toolDefinitionTokenCount(entry.definition)

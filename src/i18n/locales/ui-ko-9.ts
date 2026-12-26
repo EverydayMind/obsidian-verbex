@@ -34,6 +34,7 @@ export const ui9 = {
     writeFile: '파일 작성',
     updateFile: '파일 갱신',
     replaceContents: '내용 교체',
+    insertContents: '내용 끼워 넣기',
     modifySection: '섹션 변경',
     copyFile: '파일 복사',
     combineFiles: '파일 합치기',

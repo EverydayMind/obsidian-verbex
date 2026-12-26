@@ -3,6 +3,7 @@ import { App, Modal } from 'obsidian'
 import { t } from '../../i18n'
 import { pluginLabelWithId } from '../../provider/interop/pluginDisplayName'
 import type { SessionApprovalRequest } from '../../provider/interop/sessionExecution'
+import { trackApprovalWait } from '../../utils/approvalWait'
 
 import { PlanReviewModal } from './PlanReviewModal'
 
@@ -89,17 +90,19 @@ export function requestSessionEditApproval(
   batch?: string,
 ): Promise<Decision> {
   if (signal?.aborted) return Promise.resolve('reject')
-  return new Promise((resolve) =>
-    (request.plan
-      ? new PlanReviewModal(
-          app,
-          request.path,
-          request.plan,
-          resolve,
-          signal,
-          batch,
-        )
-      : new SessionEditApprovalModal(app, request, resolve, signal)
-    ).open(),
+  return trackApprovalWait(
+    new Promise((resolve) =>
+      (request.plan
+        ? new PlanReviewModal(
+            app,
+            request.path,
+            request.plan,
+            resolve,
+            signal,
+            batch,
+          )
+        : new SessionEditApprovalModal(app, request, resolve, signal)
+      ).open(),
+    ),
   )
 }

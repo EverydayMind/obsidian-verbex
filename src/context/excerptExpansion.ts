@@ -77,8 +77,11 @@ export async function expandContextItems(
   const reader = new SourceTextReader(app)
   const cache = new Map<string, ReturnType<SourceTextReader['read']>>()
   const read = (path: string) => {
-    if (!cache.has(path)) cache.set(path, reader.read(path))
-    return cache.get(path)!
+    const known = cache.get(path)
+    if (known) return known
+    const pending = reader.read(path)
+    cache.set(path, pending)
+    return pending
   }
   const semantic = included
     .filter((item) => item.source === 'semantic' && !item.formatSource)

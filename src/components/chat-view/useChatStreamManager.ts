@@ -171,6 +171,7 @@ export function useChatStreamManager({
       let runModel: ChatModel | undefined
       try {
         if (lastMessage.role !== 'user') return
+        setQueryProgress({ type: 'agent-thinking', iteration: 1 })
         const request = lastMessage.content
           ? editorStateToPlainText(lastMessage.content).trim()
           : ''
@@ -600,31 +601,47 @@ export function useChatStreamManager({
         if (
           result.evidence.discoveredPaths.length > 0 ||
           result.evidence.inspectedPaths.length > 0 ||
+          (result.evidence.partialPaths?.length ?? 0) > 0 ||
           result.documentReadSummary?.length
         ) {
           const discovered = result.evidence.discoveredPaths.length
           const inspected = result.evidence.inspectedPaths
+          const partial = result.evidence.partialPaths ?? []
+          const summary =
+            t('ui.useChatStreamManager.sourcesRead', {
+              p0: inspected.length + partial.length,
+            }) +
+            (discovered > 0
+              ? t('ui.useChatStreamManager.evidenceCandidates', {
+                  p0: discovered,
+                })
+              : '') +
+            (result.mutations.length === 0
+              ? t('ui.useChatStreamManager.noRecordedApply')
+              : '')
+          const lines = [
+            ...inspected.map((path) => `- ${inlineCode(path)}`),
+            ...partial.map(
+              (path) =>
+                `- ${inlineCode(path)} — ${t('ui.useChatStreamManager.partlyRead')}`,
+            ),
+            // A blank line keeps the summary out of the last list item.
+            ...(result.documentReadSummary?.length
+              ? ['', ...result.documentReadSummary]
+              : []),
+          ]
           setChatMessages((prevChatMessages) =>
             insertBeforeMessage(prevChatMessages, responseId, [
               {
                 role: 'assistant',
                 id: uuidv4(),
                 verbexToolSummary: true,
-                content: [
-                  t('ui.useChatStreamManager.sourcesRead', {
-                    p0: inspected.length,
-                  }) +
-                    (discovered > 0
-                      ? t('ui.useChatStreamManager.evidenceCandidates', {
-                          p0: discovered,
-                        })
-                      : '') +
-                    (result.mutations.length === 0
-                      ? t('ui.useChatStreamManager.noRecordedApply')
-                      : ''),
-                  ...inspected.map((path) => `- ${inlineCode(path)}`),
-                  ...(result.documentReadSummary ?? []),
-                ].join('\n'),
+                verbexReadCard: {
+                  summary,
+                  lines,
+                  count: inspected.length + partial.length,
+                },
+                content: [summary, ...lines].join('\n'),
               },
             ]),
           )

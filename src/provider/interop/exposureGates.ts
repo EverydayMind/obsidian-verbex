@@ -132,11 +132,17 @@ export function nativeExposureTrace(
     required: readonly string[]
   },
 ) {
+  const exposedNames = selection.definitions.map((tool) => tool.function.name)
+  const exposed = new Set(exposedNames)
   const trace = {
     gates: snapshot.gates,
     gateCollectionFailed: snapshot.gateCollectionFailed,
     attempts: selection.attempts,
-    availableReasons: selection.availableReasons,
+    availableReasons: selection.availableReasons.map((reason) =>
+      exposed.has(reason.name)
+        ? { name: reason.name, reason: 'exposed' as const }
+        : reason,
+    ),
     demotions: selection.demotions,
   }
   try {
@@ -152,9 +158,7 @@ export function nativeExposureTrace(
       ],
       entries: snapshot.entries,
       providers: snapshot.providers,
-      exposedNames: selection.definitions.map(
-        (definition) => definition.function.name,
-      ),
+      exposedNames,
       tokens: selection.tokens,
       omitted: selection.omitted,
       trace,

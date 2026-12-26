@@ -27,7 +27,7 @@ export function getVaultCalculationDefinitions(
     ),
     tool(
       'calculate',
-      'Evaluate + - * / ^ and parentheses. sum, avg, min, max, median and count aggregate values; stdev gives the sample and stdevp the population standard deviation; abs gives absolute value; sqrt gives square root; round(x, n) rounds to n digits; pct_change(a, b) gives percent change from a to b; share(a, total) gives percentage share. Separate up to 20 expressions with ; to evaluate them in one call. Example: avg(99.4, 94.5, 110.3); median(99.4, 94.5, 110.3). Do not use thousands separators: commas separate function arguments.',
+      'Evaluate + - * / ^ and parentheses in exact decimal arithmetic, so that money, tax, interest, exchange and allocations come out right to the last digit. sum, avg, min, max, median and count aggregate values; stdev gives the sample and stdevp the population standard deviation; abs gives absolute value; sqrt gives square root; round(x, n) rounds half up, trunc(x, n) cuts off, floor(x, n) and ceil(x, n) round down and up, to n decimals: n = 0 is a whole unit, -1 tens, -3 thousands; pct_change(a, b) gives percent change from a to b; share(a, total) gives percentage share. Separate up to 20 expressions with ; to evaluate them in one call. Example: avg(99.4, 94.5, 110.3); round(1100000 / 1.1); trunc(1234567 * 0.033, -1). Do not use thousands separators: commas separate function arguments.',
       {
         expression: {
           type: 'string',

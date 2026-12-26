@@ -18,7 +18,7 @@ export type ConventionsRelevanceInput = {
   analysis?: ConventionsAnalysis | null
 }
 
-function folderLabels(path: string): string[] {
+export function folderLabels(path: string): string[] {
   return path.split('/').map((part) => part.replace(/^\d+[\s·_.-]*/, ''))
 }
 

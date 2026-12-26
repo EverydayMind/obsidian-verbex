@@ -63,6 +63,9 @@ export function recordTurnToolOutcome(
         }
       : {}),
     target: path,
+    ...(outcome.savedNoteChecks
+      ? { savedNoteChecks: outcome.savedNoteChecks }
+      : {}),
     ...(commit ? { commit } : {}),
     ...(outcome.reportStyleReceipt
       ? { reportStyleReceipt: outcome.reportStyleReceipt }
@@ -110,6 +113,7 @@ export function recordTurnToolOutcome(
       tool: call.name,
       path: destination,
       mutation: outcome.mutation,
+      ...(outcome.changedLines ? { lines: outcome.changedLines } : {}),
     })
 }
 

@@ -36,8 +36,8 @@ export function numericGroupFacts(
               en: `\t${n} numbers, the sum exceeds the number range`,
             })
           : L({
-              ko: `\t수 ${n}개, 합계 ${formatNumber(result.sum)}, 평균 ${formatNumber(result.sum / n)}`,
-              en: `\t${n} numbers, sum ${formatNumber(result.sum)}, average ${formatNumber(result.sum / n)}`,
+              ko: `\t수 ${n}개, 합계 ${formatNumber(result.sum)}, 평균 ${formatNumber(result.sum.div(n))}`,
+              en: `\t${n} numbers, sum ${formatNumber(result.sum)}, average ${formatNumber(result.sum.div(n))}`,
             }),
     )
   }

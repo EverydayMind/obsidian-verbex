@@ -6,8 +6,8 @@ import type { ChatMessage, ChatUserMessage } from '../../types/chat'
 import { buildGuideInstructions } from '../../utils/chat/guideInstructions'
 import {
   chatMessagesToPriorDocumentPaths,
-  chatMessagesToPriorToolResults,
   chatMessagesToRequestHistory,
+  priorToolResultInput,
 } from '../../utils/chat/request-history'
 
 import {
@@ -58,7 +58,7 @@ export function buildChatSubmissionSnapshot(
     request: input.request,
     isContinuationSignal: lastMessage.isContinuation === true,
     history: chatMessagesToRequestHistory(chatMessages),
-    priorToolResults: chatMessagesToPriorToolResults(chatMessages),
+    ...priorToolResultInput(chatMessages),
     priorDocumentPaths: chatMessagesToPriorDocumentPaths(chatMessages),
     currentFile,
     mentionables: lastMessage.mentionables,

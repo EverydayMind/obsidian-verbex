@@ -56,6 +56,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## decimal.js
+
+Source: <https://github.com/MikeMcl/decimal.js> (10.6.0, bundled in `main.js`)
+
+MIT License, with the same permission notice as above.
+
+Copyright (c) 2025 Michael Mclaughlin
+
 ## Local embedding model and inference runtime
 
 - multilingual-e5-small FP16 model and tokenizer: MIT; converted model

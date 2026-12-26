@@ -1,6 +1,7 @@
 import { splitAgentHistory } from '../context/agentSourcePolicy'
 import type { ContextBudgets } from '../context/contextBudgets'
 import type { DocumentJobPending } from '../context/documentJobPendingFacts'
+import { openCheckReservations } from '../context/openNoteChecks'
 import { extractUserRequest, requestMessageText } from '../context/taskPinning'
 import { rememberRewriteRequest } from '../core/rewrite/rewriteTools'
 import { jobTurnTools } from '../core/tools/jobToolDispatch'
@@ -34,10 +35,7 @@ import {
   nativeExposureTrace,
   snapshotNativeExposure,
 } from './interop/exposureGates'
-import {
-  reservationNote,
-  skillReservations,
-} from './interop/exposureReservations'
+import { skillReservations } from './interop/exposureReservations'
 import { hiddenToolsNote } from './interop/hostCapabilities/toolAvailabilityText'
 import { NATIVE_TOOL_PREFIX } from './interop/protocol'
 import { type Reexposure, addReexposure } from './interop/reexposeNative'
@@ -208,7 +206,13 @@ export async function prepareProviderTools(
     .map((message) => extractUserRequest(requestMessageText(message)))
     .join('\n')
   const turnPaths = turnResourcePaths(input)
-  const reservations = skillReservations(input.activeSkills)
+  const reservations = [
+    ...skillReservations(input.activeSkills),
+    ...openCheckReservations(
+      input.previousSubmittedTurnId,
+      input.previousTurnRecord,
+    ),
+  ]
   const reservedNames = reservations.flatMap((item) => item.tools)
   const nativeInputs = snapshotNativeExposure(registry?.native, [
     ...required,
@@ -225,6 +229,9 @@ export async function prepareProviderTools(
     pinnedTools: input.pinnedConnectorTools ?? [],
     excludedTools: input.excludedToolNames ?? [],
     contextProviders: browserContext?.scopes.map((s) => s.providerId),
+    readyContextProviders: browserContext?.scopes
+      .filter((s) => s.status === 'ready')
+      .map((s) => s.providerId),
     codeBlockLanguages: await currentNoteCodeBlockLanguages(
       input.currentFile?.path,
       input.readNoteText,
@@ -270,10 +277,7 @@ export async function prepareProviderTools(
     nativeSelection,
     input.contextBudgets?.input,
   )
-  const nativeNames = nativeSelection.definitions.map(
-    (tool) => tool.function.name,
-  )
-  const budgetFacts = providerExposureFacts(
+  const budgetFacts = await providerExposureFacts(
     nativeEntries,
     nativeSelection,
     reservedNames,
@@ -281,6 +285,7 @@ export async function prepareProviderTools(
     budgetDecision,
     input.contextBudgets,
     selected.tokens + mcpSelection.tokens,
+    input.excludedToolNames ?? [],
     input.reexpose?.failedNames,
   )
   const providerNotes = notesFor(
@@ -384,11 +389,7 @@ export async function prepareProviderTools(
     ...(await budgetFacts.notes([
       jobTurn.policy.suppress ? formatReuseHostNote() : '',
       providerNotes,
-      reservationNote(
-        nativeSelection.reservations,
-        nativeNames,
-        nativeSelection.availableReasons,
-      ),
+      budgetFacts.reservation,
       budgetFacts.note,
       browserContextNote(browserContext),
       registry?.native && !registry.native.options.sessionEffects

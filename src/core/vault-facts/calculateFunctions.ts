@@ -1,31 +1,52 @@
 import type { ModelLocale } from '../../i18n/modelLocale'
 import { L } from '../../i18n/modelText'
 
+import { Decimal, add, toDigits, total } from './decimal'
+
+/** The lowest and the highest n of the rounding functions: ten decimals to units of a trillion. */
+const DIGITS = [-12, 10] as const
+
+const ROUNDINGS: Record<string, Parameters<typeof toDigits>[2]> = {
+  round: Decimal.ROUND_HALF_UP,
+  trunc: Decimal.ROUND_DOWN,
+  floor: Decimal.ROUND_FLOOR,
+  ceil: Decimal.ROUND_CEIL,
+}
+export const ROUNDING_NAMES = Object.keys(ROUNDINGS)
+
+export function roundingFunction(
+  name: string,
+  values: Decimal[],
+): Decimal | undefined {
+  if (!Object.hasOwn(ROUNDINGS, name) || !values.length || values.length > 2)
+    return undefined
+  const digits = values[1]?.toNumber() ?? 0
+  return Number.isInteger(digits) && digits >= DIGITS[0] && digits <= DIGITS[1]
+    ? toDigits(values[0], digits, ROUNDINGS[name])
+    : undefined
+}
+
 export function statisticalFunction(
   name: string,
-  values: number[],
-): number | undefined {
-  if (name === 'count' && values.length) return values.length
+  values: Decimal[],
+): Decimal | undefined {
+  if (name === 'count' && values.length) return new Decimal(values.length)
   if (name === 'median' && values.length) {
-    const sorted = [...values].sort((a, b) => a - b)
+    const sorted = [...values].sort((a, b) => a.cmp(b))
     const middle = Math.floor(sorted.length / 2)
     return sorted.length % 2
       ? sorted[middle]
-      : sorted[middle - 1] / 2 + sorted[middle] / 2
+      : sorted[middle - 1].div(2).plus(sorted[middle].div(2))
   }
   if (
     (name === 'stdev' && values.length >= 2) ||
     (name === 'stdevp' && values.length >= 1)
   ) {
-    let mean = 0
-    let variance = 0
-    const denominator = name === 'stdev' ? values.length - 1 : values.length
-    values.forEach((value, i) => {
-      const delta = value - mean
-      mean += delta / (i + 1)
-      variance += (delta / denominator) * (value - mean)
-    })
-    return Math.sqrt(variance)
+    const mean = total(values).div(values.length).negated()
+    const squares = values.map((value) => add(value, mean).pow(2))
+    return total(squares)
+      .div(name === 'stdev' ? values.length - 1 : values.length)
+      .sqrt()
   }
   return undefined
 }

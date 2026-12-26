@@ -5,7 +5,7 @@ import { isAiPrivatePath } from '../../security/aiPrivatePaths'
 import { scopeFiles } from '../vault-conventions/folderScope'
 
 import { taskDueDate } from './taskDueDate'
-import { taskOwner } from './taskOwner'
+import { taskOwners } from './taskOwner'
 import { taskItems } from './taskQueryResult'
 
 export type CollectedTask = {
@@ -92,7 +92,6 @@ export async function collectTasks(
               raw,
               mark,
               text: `${mark !== ' ' && !/^[xX]$/.test(mark) ? `[${mark}] ` : ''}${raw.slice(match?.[0].length ?? 0)}`,
-              owner: taskOwner(raw),
               due: taskDueDate(raw),
               previous,
             })
@@ -107,6 +106,8 @@ export async function collectTasks(
     }
   }
   if (options.signal?.aborted) return { status: 'aborted' as const }
+  const { owners } = taskOwners(items.map((item) => item.raw))
+  for (const [index, item] of items.entries()) item.owner = owners[index]
   return {
     status: 'ok' as const,
     items,

@@ -379,7 +379,7 @@ export function getFileToolDefinitions(
     ),
     tool(
       'replace_in_file',
-      'Edit an existing note IN PLACE by replacing an exact text span. Supply old_string (the current text to replace, matched byte-for-byte including whitespace and indentation) and new_string (the replacement; empty string deletes the span). Only the changed snippet is sent, so this is the preferred, token-cheap way to revise notes — do NOT resend the whole file. old_string must be unique in the file unless replace_all=true. The proposed change is shown as a Diff for approval (Auto Mode may apply it after a countdown).',
+      'Edit an existing note IN PLACE by replacing an exact text span. Supply old_string (the current text to replace, matched byte-for-byte including whitespace and indentation) and new_string (the replacement; empty string deletes the span). Only the changed snippet is sent, so this is the preferred, token-cheap way to revise notes — do NOT resend the whole file. old_string must be unique in the file unless replace_all=true. To replace a long block, do not copy it: set start_line and end_line to its line numbers, and old_string to its first line only. To add text without changing any, use insert_in_note. The proposed change is shown as a Diff for approval (Auto Mode may apply it after a countdown).',
       {
         path: pathProp,
         old_string: {
@@ -397,8 +397,36 @@ export function getFileToolDefinitions(
           description:
             'Replace every occurrence of old_string instead of requiring a unique match. Default false.',
         },
+        start_line: {
+          type: 'integer',
+          description:
+            'First line of the block to replace, for a long block. old_string is then only that line.',
+        },
+        end_line: {
+          type: 'integer',
+          description: 'Last line of the block to replace.',
+        },
       },
       ['path', 'old_string', 'new_string'],
+    ),
+    tool(
+      'insert_in_note',
+      'Add text to an existing note IN PLACE without changing what is there. Name the place by a line of the note, such as a heading, copied as it stands. The proposed change is shown as a Diff for approval (Auto Mode may apply it after a countdown).',
+      {
+        path: pathProp,
+        before: {
+          type: 'string',
+          description:
+            'The text goes right before this line. "Before section X" is the line of heading X.',
+        },
+        below: {
+          type: 'string',
+          description:
+            'The text goes right below this line. Below a heading is the top of its section.',
+        },
+        text: { type: 'string', description: 'Only the new text.' },
+      },
+      ['path', 'text'],
     ),
     tool(
       'patch_section',
@@ -613,6 +641,12 @@ export const FILE_TOOL_REGISTRY: Record<string, ToolRegistryEntry> = {
     workflowCallable: false,
   },
   replace_in_file: {
+    category: 'write',
+    agentCallable: true,
+    workflowCallable: false,
+    simpleCore: true,
+  },
+  insert_in_note: {
     category: 'write',
     agentCallable: true,
     workflowCallable: false,

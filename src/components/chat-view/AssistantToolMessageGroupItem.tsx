@@ -31,6 +31,7 @@ function isDuplicateSummary(
     !message.verbexRunState &&
     !message.verbexLargeFileCard &&
     !message.verbexCensusReport &&
+    !message.verbexReadCard &&
     !message.verbexChangeLedger &&
     call &&
     // Conversations saved before the markdown form stored the plain one.
@@ -99,6 +100,22 @@ export default function AssistantToolMessageGroupItem({
               busy={isStreaming || isApplying}
               onRunProposals={onRunProposals}
             />
+          ) : message.verbexReadCard ? (
+            <div key={message.id} className="verbex-chat-messages-assistant">
+              <details open={message.verbexReadCard.count <= 5}>
+                <summary>{message.verbexReadCard.summary}</summary>
+                <AssistantMessageContent
+                  content={message.verbexReadCard.lines.join('\n')}
+                  contextMessages={contextMessages}
+                  handleApply={onApply}
+                  isApplying={isApplying}
+                  proposalNames={proposalNames}
+                  proposalLabels={proposalLabels}
+                  showProposals={false}
+                  onRunProposals={onRunProposals}
+                />
+              </details>
+            </div>
           ) : message.verbexLargeFileCard ? (
             <div key={message.id} className="verbex-chat-messages-assistant">
               <LargeFileStatusCard card={message.verbexLargeFileCard} />

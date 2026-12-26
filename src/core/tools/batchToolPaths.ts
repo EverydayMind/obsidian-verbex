@@ -12,6 +12,7 @@ function affectedToolPaths(call: ToolCallRequest): string[] {
     case 'update_file':
     case 'transform_large_file':
     case 'replace_in_file':
+    case 'insert_in_note':
     case 'patch_section':
     case 'update_frontmatter':
     case 'delete_file':
@@ -43,6 +44,7 @@ const TEXT_CONTENT_WRITERS = new Set([
   'write_file',
   'update_file',
   'replace_in_file',
+  'insert_in_note',
   'transform_large_file',
 ])
 

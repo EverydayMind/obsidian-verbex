@@ -5,6 +5,7 @@ import type {
   BodyChoiceRequest,
   BodyChoiceView,
 } from '../../provider/interop/hostOptions'
+import { trackApprovalWait } from '../../utils/approvalWait'
 
 export function bodyChoiceLabel(choice: BodyChoiceView): string {
   const preview = [...choice.preview]
@@ -77,7 +78,9 @@ export function requestDocumentJobBodyChoice(
   signal?: AbortSignal,
 ): Promise<string | null> {
   if (signal?.aborted) return Promise.resolve(null)
-  return new Promise((resolve) =>
-    new DocumentJobBodyChoiceModal(app, request, resolve, signal).open(),
+  return trackApprovalWait(
+    new Promise((resolve) =>
+      new DocumentJobBodyChoiceModal(app, request, resolve, signal).open(),
+    ),
   )
 }

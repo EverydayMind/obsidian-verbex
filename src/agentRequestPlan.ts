@@ -21,6 +21,7 @@ import {
   isChapterFileSplitRequest,
   selectAgentToolDefinitions,
 } from './core/tools/toolDefinitions'
+import { priorToolMetadata } from './core/tools/toolMetadata'
 import { t } from './i18n'
 import { prepareAgentProviderTools } from './provider/prepareAgentProviderTools'
 import type { VerbexSettings } from './settings/schema/setting.types'
@@ -55,7 +56,16 @@ export async function prepareAgentRequestPlan(
   const { history, priorHistory } = splitAgentHistory(
     input.history ?? [],
     input.request,
-    await carryPriorReads(input, toolMetadata, runSettings, inputBudget),
+    await carryPriorReads(
+      { ...input, stoppedTurn: prepared.stoppedTurn },
+      priorToolMetadata(
+        toolMetadata,
+        (name) => ports.providerRegistry?.getToolMetadata?.(name),
+        input.excludedToolNames,
+      ),
+      runSettings,
+      inputBudget,
+    ),
   )
 
   const {

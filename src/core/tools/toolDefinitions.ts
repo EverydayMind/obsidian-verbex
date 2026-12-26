@@ -107,12 +107,12 @@ const SIMPLE_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
   },
   {
     pattern:
-      /계산|합계|총합|누계|평균|비율|비중|증가율|감소율|증감률|퍼센트|\d\s*%|\bcalculate\b|\baverage\b|\bpercent(?:age)?\b|\bratio\b/i,
-    names: ['calculate'],
+      /(?:쓰는|쓰이는|(?:쓰고|쓰이고)\s*있는|사용하는|사용\s*중인|어떤)\s*값|값의\s*종류/,
+    names: ['query_notes'],
   },
   {
     pattern: /합계|총합|합산|누계|평균|중앙값|표준편차|최[댓대]값|최[솟소]값/,
-    names: ['query_notes', 'calculate'],
+    names: ['query_notes'],
   },
   { pattern: DELETE_FILE_ROUTE, names: ['delete_file'] },
   { pattern: MOVE_FILE_ROUTE, names: ['move_file'] },
@@ -272,11 +272,14 @@ export function selectAgentToolDefinitions(
   scopeDecision?: { coverage?: string; operation?: string; reason?: string },
   locale: ModelLocale = getModelLocale(),
 ): RequestTool[] {
-  const selected = new Set(
-    promptLevel === PromptLevel.Simple
+  const selected = new Set([
+    ...(promptLevel === PromptLevel.Simple
       ? SIMPLE_CORE_TOOL_NAMES
-      : DEFAULT_AGENT_TOOL_NAMES,
-  )
+      : DEFAULT_AGENT_TOOL_NAMES),
+    // Whether a request needs exact arithmetic is for the model to see; no
+    // word in the request decides it.
+    'calculate',
+  ])
   // Korean grammar (including mixed-language requests) retains its old behavior.
   // Pure English uses bounded English words, so e.g. "staging" is not a tag.
   const routes = /\p{Script=Hangul}/u.test(request)

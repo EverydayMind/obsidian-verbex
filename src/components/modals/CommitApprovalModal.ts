@@ -3,6 +3,7 @@ import { App, Modal } from 'obsidian'
 import { t } from '../../i18n'
 import type { CommitApprovalRequest } from '../../provider/interop/commitPrepare'
 import { pluginLabelWithId } from '../../provider/interop/pluginDisplayName'
+import { trackApprovalWait } from '../../utils/approvalWait'
 
 import { renderCommitHeadline } from './commitApprovalHeadline'
 import {
@@ -87,7 +88,9 @@ export function requestCommitApproval(
   signal?: AbortSignal,
 ): Promise<Decision> {
   if (signal?.aborted) return Promise.resolve('reject')
-  return new Promise((resolve) =>
-    new CommitApprovalModal(app, request, resolve, signal).open(),
+  return trackApprovalWait(
+    new Promise((resolve) =>
+      new CommitApprovalModal(app, request, resolve, signal).open(),
+    ),
   )
 }

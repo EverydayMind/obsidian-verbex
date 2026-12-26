@@ -5,8 +5,8 @@ export const STRUCTURAL_PREPARATION_HEADER = (
 ) =>
   L(
     {
-      ko: '호스트가 요청에 있는 한글 문서 하나를 보고 서식 작업을 미리 준비했습니다. 사용자가 이 문서의 서식으로 새 문서를 요청한 경우에만 이 작업을 이어서 진행하고, 요약·질문·편집 같은 다른 요청이면 이 작업을 쓰지 않습니다.',
-      en: `The host prepared a format job from one HWP document in the request. Continue this job only if the user requested a new document in this document's format; do not use it for other requests such as summaries, questions or editing.`,
+      ko: '호스트가 요청에 있는 한글 문서 하나를 보고 서식 작업을 미리 준비했습니다. 사용자가 이 문서의 서식으로 새 문서를 요청한 경우(양식을 채운 사본 포함)에만 이 작업을 이어서 진행하고, 요약·질문·편집 같은 다른 요청이면 이 작업을 쓰지 않습니다.',
+      en: `The host prepared a format job from one HWP document in the request. Continue this job only if the user requested a new document in this document's format (including a filled-in copy of this form); do not use it for other requests such as summaries, questions or editing.`,
     },
     locale,
   )

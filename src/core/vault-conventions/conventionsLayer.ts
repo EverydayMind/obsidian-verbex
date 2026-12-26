@@ -1,5 +1,6 @@
 import { estimateTokens } from '../../utils/llm/estimateTokens'
 
+import { type BaseLabel, baseLabelLine } from './baseLabels'
 import type { ConventionsAnalysis } from './conventionsObservations'
 import {
   observationCommon,
@@ -41,6 +42,7 @@ export type ConventionsLayerInput = Omit<
   contextOff?: boolean
   enabled?: boolean
   observed?: boolean
+  baseLabels?: BaseLabel[]
 }
 export type ConventionsLayerResult = {
   text: string | null
@@ -85,7 +87,14 @@ export function buildConventionsLayer(
     analysis,
   })
   const reg = makeRegisteredLines(doc, relevant)
-  const obs = makeObservedLines(analysis, relevant)
+  const obs = {
+    ...makeObservedLines(analysis, relevant),
+    labels: baseLabelLine(
+      input.baseLabels ?? [],
+      input.request,
+      relevant.folders,
+    ),
+  }
   const omitted = { registered: 0, observed: 0 }
   const budget = Math.min(
     input.simple ? 1200 : 3000,
@@ -105,6 +114,7 @@ export function buildConventionsLayer(
       ...(obs.kind ? [obs.kind] : []),
       ...obs.folders,
       ...obs.properties,
+      ...(obs.labels ? [obs.labels] : []),
       ...(obs.skipped ? [skippedObservation()] : []),
     ]
     const sections: string[] = []
@@ -204,7 +214,8 @@ export function buildConventionsLayer(
     const folder = reg.folders.pop()
     drop('registered', 1 + (folder?.entry.properties?.length ?? 0))
   }
-  if (over() && obs.skipped) {
+  if (over() && (obs.labels || obs.skipped)) {
+    obs.labels = null
     obs.skipped = false
     drop('observed')
   }

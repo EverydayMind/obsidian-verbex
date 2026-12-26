@@ -1,6 +1,6 @@
 {
   "name": "obsidian-verbex",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Vault-based workflow AI agent for Obsidian",
   "main": "main.js",
   "private": true,
@@ -46,6 +46,7 @@
     "@tanstack/react-query": "^5.56.2",
     "clsx": "^2.1.1",
     "dayjs": "^1.11.13",
+    "decimal.js": "10.6.0",
     "drizzle-orm": "^0.45.2",
     "exponential-backoff": "^3.1.1",
     "fuzzysort": "^3.1.0",

@@ -8,7 +8,13 @@ import type { RequestTool } from '../types/llm/request'
 import { classifyToolExposure } from './toolExposureRefusal'
 
 export const REQUEST_TOOLS = 'request_tools'
-export function requestToolsDefinition(names: string[]): RequestTool {
+/** The names are an enum only when they are all there are: with a cut list the
+ * enum would forbid tools that can be added, and a provider that decodes under
+ * the schema then lets the model run on without an answer. */
+export function requestToolsDefinition(
+  names: string[],
+  complete = true,
+): RequestTool {
   return {
     type: 'function',
     function: {
@@ -23,7 +29,9 @@ export function requestToolsDefinition(names: string[]): RequestTool {
           names: {
             type: 'array',
             minItems: 1,
-            items: { type: 'string', enum: names },
+            items: complete
+              ? { type: 'string', enum: names }
+              : { type: 'string' },
           },
         },
         required: ['names'],
@@ -93,18 +101,21 @@ export async function executeRequestTools(ctx: Context, args?: string) {
     if (results.has(name)) continue
     if ((ctx.definedNames ?? ctx.callableToolNames).has(name))
       results.set(name, { status: 'already_exposed' })
-    else if (!visible.has(name))
-      results.set(name, { status: 'not_added', reason: 'outside_request' })
-    else results.set(name, (await requestExposure(ctx, name)).result)
+    else {
+      // A name that the list had no room for is as good as a listed one.
+      const { reason, result } = await requestExposure(ctx, name)
+      results.set(
+        name,
+        visible.has(name) || reason === 'not_exposed'
+          ? result
+          : { status: 'not_added', reason: 'outside_request' },
+      )
+    }
   }
   const rows = names.map((name) => ({ name, ...results.get(name) }))
-  const candidates = names
-    .filter(
-      (name) =>
-        !visible.has(name) &&
-        !(ctx.definedNames ?? ctx.callableToolNames).has(name),
-    )
-    .map((name) => {
+  const candidates = rows
+    .filter((row) => 'reason' in row && row.reason === 'outside_request')
+    .map(({ name }) => {
       const nearest = [...visible]
         .sort(
           (a, b) =>

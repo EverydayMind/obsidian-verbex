@@ -148,6 +148,7 @@ export const ui2 = {
       'The output limit was reached before an answer. Asking again with a limit of {p0} tokens...',
     runningToolAttempt: "Running tool '{p0}'... (step {p1})",
     waitingForApproval: "Waiting for your approval: '{p0}'",
+    waitingForAnswer: 'Waiting for your answer in the confirmation dialog',
     largeDocumentConversion: 'Large document conversion',
     wholeDocumentAnalysis: 'Whole-document analysis',
     reviewBySection: 'Review by section',

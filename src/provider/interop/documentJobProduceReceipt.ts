@@ -1,4 +1,3 @@
-import { compactProductionFacts } from '../../core/document-jobs/compactProductionFacts'
 import { draftStructure } from '../../core/document-jobs/decompose/draftStructure'
 import type { DocumentJobStore } from '../../core/document-jobs/jobStore'
 import type {
@@ -6,11 +5,15 @@ import type {
   ReadyData,
 } from '../../core/document-jobs/jobTypes'
 import { clearPreviewFailure } from '../../core/document-jobs/previewFailure'
-import { productionReceipt } from '../../core/document-jobs/productionReceipt'
+import {
+  type PreviousProduction,
+  productionReceipt,
+} from '../../core/document-jobs/productionReceipt'
 import type { AgentToolOutcome } from '../../core/llm/toolOutcome'
 
-import { decompositionReceiptFacts } from './decompositionResultFacts'
+import { producedPartsFact } from './documentJobPartsFact'
 import type { ConvertedPreview } from './documentJobPreviewSchema'
+import { documentJobTurnReceipt } from './documentJobTurnReceipt'
 import type { HostContext } from './editorActions'
 import type { InternalCommitFacts } from './hostInternalCommitTypes'
 import * as modelText from './residualJobText'
@@ -27,7 +30,7 @@ export async function finalizeDocumentProduction(input: {
   key: ProductionKey
   sampleSha: string
   preview: Converted
-  previousSha256?: string
+  previous?: PreviousProduction
   draftMarkdown?: string
   context: {
     conversationId: string
@@ -57,7 +60,10 @@ export async function finalizeDocumentProduction(input: {
     typeof fingerprint !== 'string' ||
     !/^[a-f0-9]{64}$/.test(fingerprint) ||
     !outcome.commit.entries.some(
-      (entry) => entry.path === key.outputPath && entry.state === 'written',
+      (entry) =>
+        entry.path === key.outputPath &&
+        // A replacement can come out the same as the file it replaces.
+        ['written', 'unchanged'].includes(entry.state),
     )
   )
     return {
@@ -76,31 +82,25 @@ export async function finalizeDocumentProduction(input: {
     turnId: context.turnId,
     signal: context.signal,
   })
+  const receiptWith = (verified: typeof verification) =>
+    productionReceipt({
+      data: input.data,
+      outputPath: key.outputPath,
+      sha256: file.sha256Expected,
+      preview: input.preview,
+      commitFingerprint: fingerprint,
+      verification: verified,
+      previous: input.previous,
+    })
   let receipt
   try {
-    receipt = productionReceipt({
-      data: input.data,
-      outputPath: key.outputPath,
-      sha256: file.sha256Expected,
-      preview: input.preview,
-      commitFingerprint: fingerprint,
-      verification,
-      previousSha256: input.previousSha256,
-    })
+    receipt = receiptWith(verification)
   } catch {
-    receipt = productionReceipt({
-      data: input.data,
-      outputPath: key.outputPath,
-      sha256: file.sha256Expected,
-      preview: input.preview,
-      commitFingerprint: fingerprint,
+    receipt = receiptWith({
       verification: {
-        verification: {
-          state: 'unavailable',
-          reason: 'verification_unavailable',
-        },
+        state: 'unavailable',
+        reason: 'verification_unavailable',
       },
-      previousSha256: input.previousSha256,
     })
   }
   Object.assign(
@@ -109,6 +109,7 @@ export async function finalizeDocumentProduction(input: {
       input.draftMarkdown ?? '',
       input.data.draftContract,
       input.data.rolePrefixes,
+      input.data.roleMarks,
     ),
   )
   try {
@@ -123,23 +124,16 @@ export async function finalizeDocumentProduction(input: {
   } catch {
     /* An expired job must not erase a confirmed write. */
   }
+  const { host, data, draftMarkdown } = input
+  const parts = await producedPartsFact(host, data, draftMarkdown)
   return {
     ...outcome,
-    displayText: JSON.stringify(receipt),
-    documentJobReceipt: {
-      jobId: key.jobId,
-      outputPath: key.outputPath,
-      sha256: file.sha256Expected,
-      verification:
-        receipt.verification &&
-        typeof receipt.verification === 'object' &&
-        !Array.isArray(receipt.verification) &&
-        receipt.verification.state === 'complete'
-          ? 'complete'
-          : 'unavailable',
-      previewMismatch: receipt.previewMismatch === true,
-      ...compactProductionFacts(input.data, input.preview, fingerprint),
-      ...decompositionReceiptFacts(input.data),
-    },
+    displayText: JSON.stringify(receipt) + (parts && `\n${parts}`),
+    documentJobReceipt: documentJobTurnReceipt(
+      input,
+      receipt,
+      file.sha256Expected,
+      fingerprint,
+    ),
   }
 }

@@ -21,6 +21,7 @@ import { rowValue } from './noteQueryRowValue'
 import { sortFact } from './noteQuerySortFact'
 import { tellingFields } from './noteQueryTellingFields'
 import * as modelText from './noteQueryToolsText'
+import { valueCounts } from './noteQueryValueCounts'
 import { taskResult } from './taskQueryResult'
 
 const abort = (ctx: ToolExecutionContext) => {
@@ -157,6 +158,8 @@ export async function executeNoteQuery(
     const groupPartial = grouped.partial
     text += grouped.text
     text += sortFact(result.notes, q.sort_by)
+    const fields = [...displayFields(q), ...tellingFields(result.notes, q)]
+    text += valueCounts(result.notes, fields, q)
     if (result.notes.length)
       text += modelText.page(
         q.offset + 1,
@@ -164,7 +167,6 @@ export async function executeNoteQuery(
         q.sort_by,
         q.order,
       )
-    const fields = [...displayFields(q), ...tellingFields(result.notes, q)]
     let returned = 0
     for (const n of result.notes.slice(q.offset, q.offset + q.limit)) {
       const line = `\n${n.path}${fields

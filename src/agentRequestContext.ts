@@ -21,6 +21,7 @@ import { addContinuationSections } from './context/continuationFacts'
 import { effectiveContextBudget } from './context/effectiveContextBudget'
 import { mergeUniqueByPath } from './context/fileCollections'
 import { modelInputBudget } from './context/modelContextBudgets'
+import { inheritNoteChecks } from './context/openNoteChecks'
 import { measureStaticPromptOverhead } from './context/promptOverhead'
 import { snapshotExecutionPlan } from './core/batch/contextPacker'
 import { resolveExecutionRoute } from './core/batch/executionRouter'
@@ -468,6 +469,7 @@ export async function assembleAgentContext({
   const { deferState: durableDeferState, turns } =
     await ports.runs.loadRunContextState(input.runId)
   turnRecord.bareContinuation = plan.bareContinuation
+  inheritNoteChecks(turnRecord, input.previousSubmittedTurnId, turns.at(-1))
   const pluginStateFact =
     (await ports.pluginStateFact?.({
       request: input.request,

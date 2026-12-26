@@ -5,6 +5,7 @@ import type {
   McpApprovalDecision,
   McpApprovalRequest,
 } from '../../provider/mcp/McpToolAdapter'
+import { trackApprovalWait } from '../../utils/approvalWait'
 
 class McpApprovalModal extends Modal {
   private settled = false
@@ -87,7 +88,9 @@ export function requestMcpApproval(
   signal?: AbortSignal,
 ): Promise<McpApprovalDecision> {
   if (signal?.aborted) return Promise.resolve('reject')
-  return new Promise((resolve) =>
-    new McpApprovalModal(app, request, resolve, signal).open(),
+  return trackApprovalWait(
+    new Promise((resolve) =>
+      new McpApprovalModal(app, request, resolve, signal).open(),
+    ),
   )
 }

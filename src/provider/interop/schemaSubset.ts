@@ -1,6 +1,7 @@
 import { suggestion } from '../../core/tools/argumentSuggestion'
 import { L } from '../../i18n/modelText'
 
+import { goesIn, placesFor } from './misplacedField'
 import type { JsonObject, JsonValue } from './protocol'
 
 const TYPES = new Set([
@@ -187,9 +188,12 @@ export function argumentProblems(
       for (const key of Object.keys(record))
         if (!has(properties, key)) {
           const valid = Object.keys(properties)
-          const near = suggestion(key, valid)
+          const places = placesFor(schema, key, record[key])
+          // The one place that takes this very name beats a similar name here.
+          const near = places.length === 1 ? undefined : suggestion(key, valid)
+          const goes = near ? '' : goesIn(places)
           emit(
-            `${at}: unknown field ${key.slice(0, 64)}${!listedKeys ? listed(valid) : ''}${near ? ` (suggestion: ${near})` : ''}`,
+            `${at}: unknown field ${key.slice(0, 64)}${goes}${!listedKeys ? listed(valid) : ''}${near ? ` (suggestion: ${near})` : ''}`,
           )
           listedKeys = true
         }

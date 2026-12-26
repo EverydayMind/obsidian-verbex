@@ -16,9 +16,15 @@ export const markdownBody = (text: string) =>
     /^\uFEFF?---[^\S\n]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[^\S\n]*(?:\r?\n|$)/,
     '',
   )
+/** Openers after the last closer are left alone; looking for theirs reads the rest of the text each time. */
+const withoutComments = (text: string) => {
+  const end = text.lastIndexOf('-->') + 3
+  return end < 3
+    ? text
+    : text.slice(0, end).replace(/<!--[^]*?-->/g, '') + text.slice(end)
+}
 export const plainInline = (text: string) =>
-  text
-    .replace(/<!--[^]*?-->/g, '')
+  withoutComments(text)
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
     .replace(/(?<!\\)([*_])(?=\S)(.+?)\1/g, '$2')
     .replace(/\\([\\`*{}[\]()#+.!_>~-])/g, '$1')
@@ -114,9 +120,11 @@ export function markdownParagraphs(markdown: string): MarkdownParagraph[] {
         : 0
     const key = level ? `H${level}` : 'BODY'
     if (!paragraph) {
+      // A level named above a block of that level says nothing more than the block itself.
+      if (role?.name === key) role = undefined
       paragraph = {
         text: heading
-          ? heading[2].replace(/[ \t]+#+\s*$/, '')
+          ? heading[2].replace(/(?<![ \t])[ \t]+#+\s*$/, '')
           : list
             ? list[1]
             : raw.trim(),

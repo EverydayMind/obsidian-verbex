@@ -1,8 +1,12 @@
 import { matchesRequestKeyword } from '../requestKeyword'
 
-import { requestedResourceTypes } from './documentTypeAliases'
+import { pointsAtOpenPage, requestedResourceTypes } from './documentTypeAliases'
 import type { NativeExposure } from './exposurePolicy'
-import { compareOptional, editorResourceDemotion } from './exposureRanking'
+import {
+  compareOptional,
+  editorResourceDemotion,
+  requestScore,
+} from './exposureRanking'
 import type { NativeToolEntry } from './NativeProviderHost'
 
 /** Rank explicit choices before automatic matches; exclusions win over pins. */
@@ -67,15 +71,26 @@ export function nativeExposureGroups(
         ),
       )
       const demotion = editorResourceDemotion(id, tools, entries, policy)
-      const preferred =
-        tools.some((entry) =>
-          entry.tool.resourceTypes.some((type) =>
-            preferredExtensions.has(type),
-          ),
-        ) && !demotion.demoted
       const minimum = tools.filter(
         (entry) => wanted(entry) || (entry.tool.group ?? 'core') === 'core',
       )
+      // The web tab submitted with the turn is its current document too, when
+      // the request speaks of it: its reads come before Skill reservations.
+      const aboutOpenPage =
+        policy.readyContextProviders?.includes(id) === true &&
+        (pointsAtOpenPage(policy.requestText) ||
+          requestScore(minimum, {
+            ...policy,
+            requestText: policy.requestText ?? '',
+          }) > 0)
+      const preferred =
+        (aboutOpenPage ||
+          tools.some((entry) =>
+            entry.tool.resourceTypes.some((type) =>
+              preferredExtensions.has(type),
+            ),
+          )) &&
+        !demotion.demoted
       const optional = new Map<string, NativeToolEntry[]>()
       for (const entry of tools) {
         if (minimum.includes(entry) || !keywordMatch(entry)) continue

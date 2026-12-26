@@ -43,7 +43,8 @@ export const produceParameters = {
     },
     output_path: {
       ...produceSchema.properties.output_path,
-      description: 'nextStep.arguments의 새 HWPX 경로.',
+      description:
+        '만들 HWPX 경로. nextStep.arguments의 값에 사용자가 정한 폴더와 이름을 반영합니다.',
     },
   },
 }

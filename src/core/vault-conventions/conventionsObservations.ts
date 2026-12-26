@@ -38,6 +38,9 @@ export type ObservedFolder = {
   nameFormat?: NameFormat
   properties: ObservedProperty[]
   dominantKeys: string[]
+  /** Values of the property `tags`. */
+  propertyTags: Count[]
+  /** Tags in the text of the notes. */
   tags: Count[]
   templates: string[]
   subfolders: string[]

@@ -32,6 +32,7 @@ export const UI_NATIVE_TOOL_TITLES: Record<string, string> = {
   write_file: t('ui.nativeToolTitles.writeFile'),
   update_file: t('ui.nativeToolTitles.updateFile'),
   replace_in_file: t('ui.nativeToolTitles.replaceContents'),
+  insert_in_note: t('ui.nativeToolTitles.insertContents'),
   patch_section: t('ui.nativeToolTitles.modifySection'),
   copy_file: t('ui.nativeToolTitles.copyFile'),
   combine_files: t('ui.nativeToolTitles.combineFiles'),

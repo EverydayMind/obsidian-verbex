@@ -1,6 +1,8 @@
 import type { ModelLocale } from '../../i18n/modelLocale'
 import { L } from '../../i18n/modelText'
 
+import { ROUNDING_NAMES } from './calculateFunctions'
+
 export function requirements(locale: ModelLocale): Record<string, string> {
   return {
     sum: L(
@@ -45,12 +47,17 @@ export function requirements(locale: ModelLocale): Record<string, string> {
       },
       locale,
     ),
-    round: L(
-      {
-        ko: 'round(x, n)의 n은 0~10 정수이며 인자는 1개 또는 2개입니다.',
-        en: 'round(x, n) requires one or two arguments; n must be an integer from 0 to 10.',
-      },
-      locale,
+    ...Object.fromEntries(
+      ROUNDING_NAMES.map((name) => [
+        name,
+        L(
+          {
+            ko: `${name}(x, n)의 n은 -12~10 정수(2=소수 둘째 자리, -1=십의 자리)이며 인자는 1개 또는 2개입니다.`,
+            en: `${name}(x, n) requires one or two arguments; n must be an integer from -12 to 10 (2 = two decimals, -1 = tens).`,
+          },
+          locale,
+        ),
+      ]),
     ),
     pct_change: L(
       {

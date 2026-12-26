@@ -2,6 +2,7 @@ import type { AgentToolOutcome } from '../../core/llm/toolOutcome'
 import type { TurnCommitFact } from '../../runstate/commitTurnFacts'
 import type { ProviderExecutionContext } from '../providerTurnTypes'
 
+import type { CommitCall } from './commitCall'
 import type { CommitPreparation } from './commitProtocol'
 import type { SavedOutputAnchorPage } from './outputAnchorRead'
 import type { SavedAnchorReference } from './resolveSavedAnchorRefs'
@@ -12,14 +13,15 @@ export type InternalCommitInput = {
   args: Record<string, unknown>
   expectedDigest: string
   expectedPolicyRevision: number
-  beforeCheckpoint?: (preparation: CommitPreparation) => Promise<void>
-  approvalFacts?: (preparation: CommitPreparation) => string[]
   context: ProviderExecutionContext & {
     conversationId: string
     runId: string
     turnId: string
   }
-}
+} & Pick<
+  CommitCall,
+  'approvalFacts' | 'acceptPreparation' | 'beforeCheckpoint' | 'replaceOutput'
+>
 
 export type InternalCommitFacts = {
   outcome: AgentToolOutcome

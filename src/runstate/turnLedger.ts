@@ -3,6 +3,7 @@ import type { AgentLoopDeps, AgentLoopResult } from '../core/llm/agentLoop'
 import { explicitlyNamedTools } from '../core/tools/explicitToolMentions'
 import { randomUUID } from '../platform/node/api'
 
+import type { LineRange } from './changedLines'
 import type { TurnCommitFact } from './commitTurnFacts'
 import { turnToolTracker } from './turnToolTracker'
 
@@ -32,6 +33,8 @@ export type TurnRecord = {
     notExecuted?: import('../core/llm/toolOutcome').AgentToolOutcome['notExecuted']
     sample?: { unit: 'notes'; shown: number; capability: string }
     target?: string
+    /** Checks named with this save; open until they run (context/openNoteChecks). */
+    savedNoteChecks?: import('../core/llm/toolOutcome').AgentToolOutcome['savedNoteChecks']
     commit?: TurnCommitFact
     binaryReceipt?: import('../core/llm/toolOutcome').AgentToolOutcome['binaryReceipt']
     reportStyleReceipt?: import('../core/llm/toolOutcome').AgentToolOutcome['reportStyleReceipt']
@@ -53,7 +56,13 @@ export type TurnRecord = {
     pageNotReturned?: true
   }[]
   documentJobPending?: import('../context/documentJobPendingFacts').DocumentJobPending[]
-  writes: { tool: string; path: string; mutation: string }[]
+  writes: {
+    tool: string
+    path: string
+    mutation: string
+    /** Where the new text stood right after this save. */
+    lines?: LineRange
+  }[]
   documentJobPreparation?: {
     retryOf?: string
     referenceSource?: import('../context/documentJobReferences').DocumentJobReferenceSource
@@ -63,6 +72,8 @@ export type TurnRecord = {
     samplePath: string
     result: Record<string, unknown>
   }
+  /** Checks that the turn before left open, when this one goes on with it (context/openNoteChecks). */
+  openNoteChecks?: { path: string; tools: string[] }[]
   documentReads?: import('../core/large-document/documentReadProgress').DocumentReadFact[]
   documentReadsDropped?: boolean
   stoppedReason: string

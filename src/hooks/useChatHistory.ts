@@ -23,6 +23,7 @@ import {
 import {
   AuditEvent,
   AuditTurnRecord,
+  ChatAssistantMessage,
   ChatMessage,
   SerializedChatMessage,
   SkillWorkflowSelectionMode,
@@ -391,6 +392,7 @@ export const serializeChatMessage = (
         providerMetadata: message.providerMetadata,
         verbexCallUsage: message.verbexCallUsage,
         verbexToolSummary: message.verbexToolSummary,
+        verbexReadCard: message.verbexReadCard,
         verbexCensusReport: message.verbexCensusReport,
         verbexChangeLedger: message.verbexChangeLedger,
         verbexLargeFileCard: message.verbexLargeFileCard,
@@ -402,6 +404,25 @@ export const serializeChatMessage = (
         toolCalls: message.toolCalls,
         id: message.id,
       }
+  }
+}
+
+function validReadCard(value: unknown): ChatAssistantMessage['verbexReadCard'] {
+  if (!value || typeof value !== 'object') return undefined
+  const card = value as Record<string, unknown>
+  if (
+    typeof card.summary !== 'string' ||
+    !Array.isArray(card.lines) ||
+    !card.lines.every((line) => typeof line === 'string') ||
+    !Number.isSafeInteger(card.count) ||
+    (card.count as number) < 0 ||
+    (card.count as number) > card.lines.length
+  )
+    return undefined
+  return {
+    summary: card.summary,
+    lines: card.lines,
+    count: card.count as number,
   }
 }
 
@@ -449,6 +470,7 @@ export const deserializeChatMessage = (
         providerMetadata: message.providerMetadata,
         verbexCallUsage: message.verbexCallUsage,
         verbexToolSummary: message.verbexToolSummary,
+        verbexReadCard: validReadCard(message.verbexReadCard),
         verbexCensusReport: message.verbexCensusReport,
         verbexChangeLedger: message.verbexChangeLedger,
         verbexLargeFileCard: message.verbexLargeFileCard,

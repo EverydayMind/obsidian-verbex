@@ -1,7 +1,4 @@
-import {
-  type ToolMetadataSource,
-  resolveToolMetadata,
-} from '../core/tools/toolMetadata'
+import type { ToolMetadataSource } from '../core/tools/toolMetadata'
 import { type ModelLocale, getModelLocale } from '../i18n/modelLocale'
 import { L } from '../i18n/modelText'
 import type { VerbexSettings } from '../settings/schema/setting.types'
@@ -11,6 +8,7 @@ import { tokenCount } from '../utils/llm/token'
 
 import { canonicalReadArgs } from './canonicalRead'
 import { effectiveContextBudget } from './effectiveContextBudget'
+import { type StoppedTurn, priorReadCandidates } from './priorReadCandidates'
 import { markPriorStructuredPriority } from './priorStructuredPriority'
 
 export type PriorToolResult = {
@@ -24,6 +22,8 @@ export type PriorToolResult = {
 
 const PRIOR_READ_BUDGET_RATIO = 0.3
 const PRIOR_READ_MAX_TOKENS = 32_000
+// The model had all of it a moment ago; what is missing is read once more.
+const STOPPED_TURN_MAX_TOKENS = 64_000
 const PRIOR_READ_NOTE = (locale: ModelLocale = getModelLocale()) =>
   L(
     {
@@ -38,6 +38,7 @@ export async function carryPriorReads(
   input: {
     priorToolResults?: readonly PriorToolResult[]
     workflowContext?: readonly { included: boolean }[]
+    stoppedTurn?: StoppedTurn
   },
   metadata: ToolMetadataSource | undefined,
   settings: VerbexSettings,
@@ -48,36 +49,12 @@ export async function carryPriorReads(
   if (input.workflowContext?.some((workflow) => workflow.included)) return []
   const results = input.priorToolResults ?? []
   const budget = Math.min(
-    PRIOR_READ_MAX_TOKENS,
+    input.stoppedTurn ? STOPPED_TURN_MAX_TOKENS : PRIOR_READ_MAX_TOKENS,
     Math.floor(
       effectiveContextBudget(settings, inputBudget) * PRIOR_READ_BUDGET_RATIO,
     ),
   )
-  const candidates: {
-    index: number
-    result: PriorToolResult
-    external: boolean
-    stale: boolean
-  }[] = []
-  let externalBarrier = false
-  for (let index = results.length - 1; index >= 0; index--) {
-    const result = results[index]
-    if (
-      (result.call.name.startsWith('evaluation_') ||
-        result.call.name.startsWith('rewrite_')) &&
-      !result.call.name.endsWith('_status')
-    )
-      break
-    const meta = resolveToolMetadata(result.call.name, metadata)
-    if (meta?.privateTranscript) break
-    const external = meta?.historicalResult === 'external_observation'
-    // An MCP response is a historical observation even when its effects are
-    // unknown. Never carry older document reads across that possible mutation.
-    if (external) externalBarrier = true
-    else if (meta?.category !== 'read' || externalBarrier) break
-    if (result.text === undefined) continue
-    candidates.push({ index, result, external, stale: false })
-  }
+  const candidates = priorReadCandidates(results, metadata, input.stoppedTurn)
   const noteTokens = await countTokens(PRIOR_READ_NOTE())
   const tokenCounts = new Map<number, number>()
   const select = async (ordered: typeof candidates) => {
@@ -115,6 +92,7 @@ export async function carryPriorReads(
       }
       if (used + tokens > budget) {
         overflow = true
+        if (input.stoppedTurn) continue // one large read does not cost the rest
         break
       }
       seen.add(key)

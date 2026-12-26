@@ -49,8 +49,8 @@ export function getDocumentJobToolDefinitions(
         name: 'produce_format_reuse',
         description: L(
           {
-            ko: '준비된 작업과 저장된 초안으로 새 HWPX를 생성합니다. 초안은 이 도구나 save_format_decomposition이 만들지 않습니다. 먼저 write_file로 nextStep.arguments.draft_path에 초안을 씁니다. 직전 결과 nextStep.arguments의 job_id, draft_path, output_path를 전달하세요(사용자가 문서 이름을 정했으면 두 경로의 파일 이름만 바꿉니다). 저장은 승인과 체크포인트를 거치며 검증된 사실과 미검증 항목을 구분합니다.',
-            en: 'Generate a new HWPX from a prepared job and saved draft. Neither this tool nor save_format_decomposition creates the draft. First write it to nextStep.arguments.draft_path with write_file. Pass job_id, draft_path, and output_path from the previous result’s nextStep.arguments (if the user chose a document name, change only the filenames in both paths). Saving goes through approval and checkpoints, and separates verified facts from unverified items.',
+            ko: '준비된 작업과 저장된 초안으로 새 HWPX를 생성합니다. 초안은 이 도구나 save_format_decomposition이 만들지 않습니다. 먼저 write_file로 nextStep.arguments.draft_path에 초안을 씁니다. 직전 결과 nextStep.arguments의 job_id, draft_path, output_path를 전달하세요(사용자가 저장할 폴더나 문서 이름을 정했으면 output_path를 그에 맞게 바꿉니다). 저장은 승인과 체크포인트를 거치며 검증된 사실과 미검증 항목을 구분합니다. 같은 작업으로 만든 파일이 만든 뒤 바뀌지 않았으면, 초안을 고치고 같은 output_path로 다시 부를 때 그 파일을 바꿔 씁니다. 앞서 만든 파일도 남기려면 다른 output_path를 줍니다.',
+            en: 'Generate a new HWPX from a prepared job and saved draft. Neither this tool nor save_format_decomposition creates the draft. First write it to nextStep.arguments.draft_path with write_file. Pass job_id, draft_path, and output_path from the previous result’s nextStep.arguments (if the user named a folder or a document name, change output_path accordingly). Saving goes through approval and checkpoints, and separates verified facts from unverified items. After correcting the draft, call again with the same output_path: a file made by the same job and unchanged since is replaced. To keep the earlier file as well, give another output_path.',
           },
           locale,
         ),

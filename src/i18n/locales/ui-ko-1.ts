@@ -62,6 +62,9 @@ export const ui1 = {
     saveTheWorkingCopyOfToIts: '{p0}의 편집 중인 사본을 그 파일에 저장합니다.',
     saveTheWorkingCopyOfToA:
       '편집 중인 사본을 새 파일로 저장합니다: {p0} (원본: {p1}). 원래 문서의 저장 안 한 변경은 그대로 남습니다.',
+    replaceEarlierDocument:
+      '이 작업에서 앞서 만든 문서를 새로 만든 문서로 바꿉니다: {p0}\n앞서 만든 뒤로 바뀌지 않은 파일입니다.',
+    earlierDraft: '바뀌는 문서는 다른 초안으로 만든 것입니다: {p0}',
     createANewDocument: '새 문서를 만듭니다: {p0}{p1}',
     itWillBeACopyOfTemplate:
       '\n사용하는 템플릿: {p0}. 템플릿은 바뀌지 않습니다.',
@@ -135,6 +138,8 @@ export const ui1 = {
       '수정을 더 시도하지 않고 현재 결과를 그대로 채택하시겠습니까?',
     applyAsIsY: '그대로 반영(Y)',
     sourcesRead: '읽은 자료 {p0}개',
+    partlyRead: '일부만 읽음',
+    unknownReadCoverage: '플러그인이 읽은 범위를 알려 주지 않은 문서 {p0}개',
     evidenceCandidates: ' · 도구로 찾은 후보 {p0}개',
     indexingNotice: '볼트를 색인하는 중입니다 ({p0}%).',
     indexingKeywordFallback: ' 끝날 때까지는 키워드 검색 위주로 답합니다.',

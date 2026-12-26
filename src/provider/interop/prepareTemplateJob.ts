@@ -1,5 +1,6 @@
 import { dialectProblem } from '../../core/document-jobs/decompose/dialectPolicy'
 import { decompositionDraftContract } from '../../core/document-jobs/decompose/draftContract'
+import { sampleMarks } from '../../core/document-jobs/decompose/sampleMarks'
 import { rolePrefixes } from '../../core/document-jobs/decompose/v2Guidance'
 import type { DocumentJobStore } from '../../core/document-jobs/jobStore'
 import { stripTemplateSuffix } from '../../i18n/noteFormats'
@@ -98,6 +99,7 @@ export async function prepareTemplateJob(input: {
     {
       bundle: {},
       rolePrefixes: rolePrefixes(pair.markers, pair.prefixes),
+      roleMarks: sampleMarks(pair.markdown, pair.prefixes),
       machine: null,
       draftContract: decompositionDraftContract({
         dialect: pair.record.dialect,

@@ -3,7 +3,6 @@ import type {
   FormatJob,
   ProductionKey,
 } from '../../core/document-jobs/jobTypes'
-import { clearPreviewFailure } from '../../core/document-jobs/previewFailure'
 import type { AgentToolOutcome } from '../../core/llm/toolOutcome'
 import type { ProviderExecutionContext } from '../providerTurnTypes'
 
@@ -11,20 +10,15 @@ import { currentTemplateIdentity } from './decompositionContractInput'
 import { documentJobApprovalFacts } from './documentJobApprovalFacts'
 import { blockJobDialect, inspectTemplateDialect } from './documentJobDialect'
 import { documentJobFileHash } from './documentJobFileHash'
+import { planDocumentOutput } from './documentJobOutputPlan'
 import {
   documentJobCommitFailure,
   runBeforeDocumentJobCheckpoint,
 } from './documentJobProduceFailure'
-import {
-  DocumentOutputBlocked,
-  assertNewDerivedOutput,
-  guardFact,
-  observedDocumentJob as observed,
-} from './documentJobProduceGuard'
+import { observedDocumentJob as observed } from './documentJobProduceGuard'
 import { finalizeDocumentProduction } from './documentJobProduceReceipt'
 import { templateProductionPreview } from './documentJobProductionPreview'
 import { assessDocumentJobReadiness } from './documentJobReadiness'
-import { guardDocumentOutput } from './documentOutputGuard'
 import { readBoundTemplateDraft } from './draftTemplateBinding'
 import type { HostContext } from './editorActions'
 import { withHostInternalCommit } from './hostInternalCommit'
@@ -72,37 +66,15 @@ export async function produceTemplateJob(input: {
       state: 'exporter_commit_not_ready',
       cause: 'commit_disabled',
     })
-  const guard = () =>
-    guardDocumentOutput({
-      app: host.app,
-      checkpoints: runtime.checkpoints,
-      vaultPath: host.vaultPath,
-      locks: runtime.locks,
-      providerBusy: host.busy.has('md-to-hwpx'),
-      conversationId: context.conversationId,
-      path: request.output_path,
-    })
-  let guarded = await guard()
-  if (guarded.state !== 'ready' && guarded.state !== 'output_exists')
-    return observed(guardFact(guarded))
-  const previous = await store.previousProduction(
-    context.conversationId,
-    job.sampleSha256,
+  const output = await planDocumentOutput({
+    host,
+    store,
+    runtime,
+    conversationId: context.conversationId,
+    sampleSha: job.sampleSha256,
     key,
-    async (path) =>
-      (await host.app.vault.adapter.stat(path)) === null
-        ? null
-        : documentJobFileHash(host, path),
-  )
-  if (previous.state === 'same') {
-    clearPreviewFailure(store, job.id)
-    return observed({
-      ...previous.receipt,
-      duplicate: true,
-      output: 'unchanged',
-    })
-  }
-  if (guarded.state !== 'ready') return observed(guardFact(guarded))
+  })
+  if ('answer' in output) return output.answer
   await host.refresh(context.signal)
   const readiness = assessDocumentJobReadiness(host, options, {
     descriptorDigest: data.descriptorDigest,
@@ -131,21 +103,16 @@ export async function produceTemplateJob(input: {
   const { preview } = result
   if (!preview.converts)
     return observed({ state: 'conversion_failed', failure: preview.failure })
-  const beforeCheckpoint = async (
-    preparation: Parameters<typeof assertNewDerivedOutput>[0],
-  ) => {
-    assertNewDerivedOutput(preparation, request.output_path)
+  const beforeCheckpoint = async () => {
     if (
       (await documentJobFileHash(host, template.path)) !== pair.sha256 ||
       (await documentJobFileHash(host, request.draft_path)) !== draft.sha256
     )
       throw new HostCommitNotStarted('input_changed')
-    guarded = await guard()
-    if (guarded.state !== 'ready')
-      throw new DocumentOutputBlocked(guardFact(guarded))
+    await output.recheck()
   }
   try {
-    return await withHostInternalCommit(
+    const outcome = await withHostInternalCommit(
       host,
       options,
       {
@@ -160,10 +127,14 @@ export async function produceTemplateJob(input: {
         expectedDigest: data.descriptorDigest,
         expectedPolicyRevision: data.policyRevision,
         context,
-        approvalFacts: (preparation) =>
-          documentJobApprovalFacts(data, draft.bytes, preview, preparation),
-        beforeCheckpoint: (preparation) =>
-          runBeforeDocumentJobCheckpoint(() => beforeCheckpoint(preparation)),
+        replaceOutput: output.replaceOutput,
+        acceptPreparation: output.acceptPreparation,
+        approvalFacts: (preparation) => [
+          ...output.notes,
+          ...documentJobApprovalFacts(data, draft.bytes, preview, preparation),
+        ],
+        beforeCheckpoint: () =>
+          runBeforeDocumentJobCheckpoint(beforeCheckpoint),
       },
       (facts) =>
         finalizeDocumentProduction({
@@ -176,10 +147,10 @@ export async function produceTemplateJob(input: {
           preview,
           draftMarkdown: new TextDecoder().decode(draft.bytes),
           context,
-          previousSha256:
-            previous.state === 'output_missing' ? previous.sha256 : undefined,
+          previous: output.previous,
         }),
     )
+    return await output.settle(outcome)
   } catch (error) {
     return documentJobCommitFailure(error)
   }

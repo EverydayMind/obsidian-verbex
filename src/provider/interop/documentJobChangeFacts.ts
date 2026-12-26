@@ -4,6 +4,7 @@ import type { LocalChangeFactProvider } from '../../core/tools/applyLocalChange'
 
 import { scopedNextStep } from './documentJobExplicitScope'
 import { documentJobHost } from './documentJobHost'
+import { staleOutputFact } from './documentJobStaleOutputFact'
 import type { NativeProviderHost } from './NativeProviderHost'
 
 /** Registration belongs to document jobs; the local mutation tail knows only a text port. */
@@ -30,7 +31,7 @@ export function documentJobChangeFacts(
         context.vaultPath(candidate.status.data.draftPath) === path &&
         !service.store.hasProduction(candidate.id),
     )
-    if (!job) return
+    if (!job) return staleOutputFact(context, service.store, jobs, path, signal)
     skipDecompositionSave(service.store, job)
     return scopedNextStep(job, trigger, explicitJobIds, input.observation)
   }

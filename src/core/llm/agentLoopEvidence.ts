@@ -1,14 +1,15 @@
 import { ToolCallRequest } from '../../types/tool-call.types'
 import { TOOL_REGISTRY } from '../tools/toolDefinitions'
 
-import type { AgentLoopResult } from './agentLoop'
 import { hasTextToolCallMarker } from './textToolCallMarkers'
 
 /** Evidence and response-text facts used by the agent loop (extracted unchanged). */
-type EvidenceProgress = {
+export type EvidenceProgress = {
   discoveredPaths: Map<string, string>
   /** Normalized key -> path as the tool reported it (original casing). */
   inspectedPaths: Map<string, string>
+  partialPaths: Map<string, string>
+  completePaths: Set<string>
   latestDiscoveryPaths: Set<string>
 }
 
@@ -36,18 +37,9 @@ export function emptyEvidenceProgress(): EvidenceProgress {
   return {
     discoveredPaths: new Map(),
     inspectedPaths: new Map(),
+    partialPaths: new Map(),
+    completePaths: new Set(),
     latestDiscoveryPaths: new Set(),
-  }
-}
-
-export function evidenceLedger(
-  progress: EvidenceProgress,
-): AgentLoopResult['evidence'] {
-  return {
-    discoveredPaths: [...progress.discoveredPaths.values()],
-    inspectedPaths: [...progress.inspectedPaths].map(
-      ([normalized, path]) => progress.discoveredPaths.get(normalized) ?? path,
-    ),
   }
 }
 

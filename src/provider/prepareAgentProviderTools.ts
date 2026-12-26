@@ -1,6 +1,7 @@
 import type { AgentExecutionPorts } from '../agentExecutionPorts'
 import { splitAgentHistory } from '../context/agentSourcePolicy'
 import { isBareContinuation } from '../context/bareContinuation'
+import { type StoppedTurn, stoppedTurn } from '../context/priorReadCandidates'
 import { RunArtifactStore } from '../runstate/RunArtifactStore'
 
 import { prepareProviderTools } from './prepareProviderTools'
@@ -9,10 +10,16 @@ import { prepareProviderTools } from './prepareProviderTools'
 export async function prepareAgentProviderTools(
   ports: Pick<AgentExecutionPorts, 'runs' | 'providerRegistry'> &
     Partial<Pick<AgentExecutionPorts, 'readNoteText'>>,
-  input: Parameters<typeof prepareProviderTools>[1],
+  input: Parameters<typeof prepareProviderTools>[1] & {
+    previousTurnToolResults?: number
+  },
   simple: boolean,
   toolsEnabled: boolean,
-) {
+): Promise<
+  Awaited<ReturnType<typeof prepareProviderTools>> & {
+    stoppedTurn?: StoppedTurn
+  }
+> {
   const { priorHistory } = splitAgentHistory(input.history ?? [], input.request)
   let previousTurnRecord
   if (
@@ -23,10 +30,11 @@ export async function prepareAgentProviderTools(
     const run = await ports.runs.loadRunForUpdate(input.runId, input.request)
     previousTurnRecord = RunArtifactStore.getTurnLedger(run).records.at(-1)
   }
-  return prepareProviderTools(
+  const prepared = await prepareProviderTools(
     ports.providerRegistry,
     { ...input, previousTurnRecord, readNoteText: ports.readNoteText },
     simple,
     toolsEnabled,
   )
+  return { ...prepared, stoppedTurn: stoppedTurn(previousTurnRecord, input) }
 }

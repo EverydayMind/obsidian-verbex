@@ -19,6 +19,7 @@ import {
   VERBEX_BASES_VIEW_TYPE,
   VerbexBasesReaderView,
 } from './basesEngineView'
+import { filterRuleBase, filterRuleFacts } from './basesFilterRules'
 import type { BaseSummarySpecItem } from './basesSummaries'
 
 export type {
@@ -41,6 +42,11 @@ export type BasesEvaluateRequest = {
   signal?: AbortSignal
   summaries?: readonly BaseSummarySpecItem[]
   viewSummaries?: ReadonlyMap<number, readonly BaseSummarySpecItem[]>
+  /**
+   * Computes each filter rule by itself for a view without rows. Each such view is computed once
+   * more, over all files: the bases of one call share the number that is left.
+   */
+  explainEmpty?: { left: number }
 }
 
 export type BasesEvaluateResult =
@@ -241,6 +247,7 @@ export class BasesEngine {
     }
 
     const evaluated: EvaluatedView[] = []
+    const explain = request.explainEmpty ?? { left: 0 }
     for (const { view, index } of targetViews) {
       if (request.signal?.aborted) return { kind: 'aborted' }
       const viewSummaries =
@@ -254,6 +261,23 @@ export class BasesEngine {
       )
       if (one.kind !== 'ok') return one
       evaluated.push(one.view)
+      const alone =
+        explain.left > 0 &&
+        !one.view.rows.length &&
+        one.view.limitApplied === undefined
+          ? filterRuleBase(baseObj, view)
+          : null
+      if (!alone) continue
+      explain.left -= 1
+      const each = await this.evaluateSingleView(
+        alone.base,
+        alone.view,
+        request.sourcePath,
+        request.signal,
+      )
+      if (each.kind === 'aborted') return each
+      if (each.kind === 'ok')
+        one.view.filterRules = filterRuleFacts(alone, each.view.rows)
     }
     return { kind: 'ok', views: evaluated }
   }

@@ -16,6 +16,7 @@ import {
   isConventionSource,
   nameFormats,
   observationKey,
+  propertyTagsFor,
   tagsFor,
 } from './conventionsNoteMetadata'
 import {
@@ -41,6 +42,7 @@ type FolderTally = {
   properties: PropertyTallies
   names: Map<NameFormat, number>
   tags: Map<string, number>
+  propertyTags: Map<string, number>
 }
 type TagTally = {
   count: number
@@ -98,13 +100,14 @@ function folderProfiles(
       .filter((prop) => atLeast80(prop.noteCount, tally.noteCount))
       .map(({ key }) => key)
     const nameFormat = commonNameFormat(tally.names, tally.noteCount)
-    const tags = ranked(tally.tags)
+    const listed = ranked(tally.tags)
       .filter(({ count }) => count * 2 >= tally.noteCount)
       .slice(0, 5)
+      .map((tag) => ({ ...tag, own: tally.propertyTags.get(tag.name) ?? 0 }))
     if (
       !nameFormat &&
       !dominantKeys.length &&
-      !tags.length &&
+      !listed.length &&
       !properties.some(
         (prop) =>
           prop.dominantValue !== undefined ||
@@ -120,7 +123,13 @@ function folderProfiles(
       nameFormat,
       properties,
       dominantKeys,
-      tags,
+      // Most notes with the tag have it in the property, or most have it in their text.
+      propertyTags: listed
+        .filter(({ own, count }) => own * 2 >= count)
+        .map(({ name, own }) => ({ name, count: own })),
+      tags: listed
+        .filter(({ own, count }) => own * 2 < count)
+        .map(({ name, count }) => ({ name, count })),
       templates: [],
       subfolders: [],
     })
@@ -177,7 +186,8 @@ export function analyzeVaultConventions(
     const parent = cleanObservation(
       file.path.slice(0, Math.max(0, file.path.lastIndexOf('/'))),
     )
-    const noteTags = tagsFor(cache)
+    const propertyTags = propertyTagsFor(cache)
+    const noteTags = tagsFor(cache, propertyTags)
     tallyTags(tags, noteTags, parent)
     const links = frontmatterLinks(app, settings, file, cache)
     const samples = Object.entries(cache?.frontmatter ?? {}).flatMap(
@@ -208,6 +218,7 @@ export function analyzeVaultConventions(
           properties: new Map(),
           names: new Map(),
           tags: new Map(),
+          propertyTags: new Map(),
         }),
       )
       folder.noteCount++
@@ -215,6 +226,7 @@ export function analyzeVaultConventions(
         tallyProperty(folder.properties, sample, noteCount)
       for (const name of names) increment(folder.names, name)
       for (const tag of noteTags) increment(folder.tags, tag)
+      for (const tag of propertyTags) increment(folder.propertyTags, tag)
     }
   }
   const commonProperties = findCommonProperties(properties, noteCount)

@@ -36,6 +36,8 @@ type BaseEmbed = {
 }
 
 const THIS_REF_RE = /\bthis\./
+/** Views of one call that may be computed once more to tell why they are empty. */
+const EXPLAINED_VIEWS = 3
 
 function listViewNames(definition: string): string[] {
   try {
@@ -147,6 +149,7 @@ async function renderOneBase(
   embed: BaseEmbed,
   ctx: ToolExecutionContext,
   summariesArg: unknown,
+  explainEmpty = { left: EXPLAINED_VIEWS },
 ): Promise<Extract<ToolResult, { kind: 'read' | 'error' }>> {
   const viewLabel = embed.view ? `#${embed.view}` : ''
   if (embed.error) {
@@ -179,6 +182,7 @@ async function renderOneBase(
       view: embed.view,
       sourcePath: embed.sourcePath,
       signal: ctx.signal,
+      explainEmpty,
       ...(summaryPlan.explicitItems !== undefined
         ? { summaries: summaryPlan.explicitItems }
         : summaryPlan.viewSummaries !== undefined
@@ -365,8 +369,9 @@ export async function executeRenderBaseTool(
   const baseEmbeds = await collectBaseEmbeds(content, resolvedPath, ctx)
   if (baseEmbeds.length > 0) {
     const results: Extract<ToolResult, { kind: 'read' }>[] = []
+    const explain = { left: EXPLAINED_VIEWS }
     for (const embed of baseEmbeds) {
-      const rendered = await renderOneBase(embed, ctx, args.summaries)
+      const rendered = await renderOneBase(embed, ctx, args.summaries, explain)
       if (rendered.kind === 'error') return rendered
       results.push(rendered)
     }

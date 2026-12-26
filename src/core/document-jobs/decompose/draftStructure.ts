@@ -7,19 +7,23 @@ import {
   headingObservationGuidance,
   observeUnavailableHeadings,
 } from './headingObservations'
+import { levelsAsRoles, levelsAsRolesGuidance } from './levelsAsRoles'
 import { codePoints, markdownParagraphs, plainInline } from './markdownFacts'
+import { withoutSampleMarks } from './sampleMarks'
 
 /** Receipt observations never affect generation or trigger a retry. */
 export function draftStructure(
   markdown: string,
   contract: JsonObject,
   prefixes?: Record<string, string>,
+  own?: Record<string, string[]>,
 ): Partial<ReturnType<typeof observeDraftStructure>> {
   return contract.dialect === MD_DIALECT_V2
     ? observeDraftStructure(
         markdown,
         Object.keys(contract.roles ?? {}),
         prefixes,
+        own,
       )
     : {}
 }
@@ -28,10 +32,14 @@ function observeDraftStructure(
   markdown: string,
   roles: string[],
   prefixes?: Record<string, string>,
+  own?: Record<string, string[]>,
 ) {
   const keys = roles.filter((k) => /^(H[1-6]|BODY)(:|$)/.test(k))
   const paragraphs = markdownParagraphs(markdown)
-  const glyphs = glyphObservations(paragraphs, prefixes)
+  const glyphs = withoutSampleMarks(
+    glyphObservations(paragraphs, prefixes),
+    own,
+  )
   const lists = paragraphs.filter((p) => p.list)
   const unknown = paragraphs.flatMap((p) => {
     const role = p.role
@@ -56,8 +64,12 @@ function observeDraftStructure(
     ...glyphs.filter((g) => g.kind !== 'unprefixed').map((g) => g.paragraph),
     ...lists,
   ]).size
+  const levels = levelsAsRoles(paragraphs, keys)
   const guidance = [
-    count || unknown.length ? modelText.draftStructureGuidance(count) : '',
+    count || unknown.length > levels.length
+      ? modelText.draftStructureGuidance(count)
+      : '',
+    levelsAsRolesGuidance(levels),
     headingObservationGuidance(headingKeysWithoutTemplate),
   ]
     .filter(Boolean)

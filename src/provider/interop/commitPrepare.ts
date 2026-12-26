@@ -9,11 +9,13 @@ import { assertNewFileNames } from '../../security/newFileName'
 import { canonicalDigest } from '../../security/promptInjectionBoundary'
 import { ownershipRetryable } from '../ownershipTypes'
 
+import type { CommitApprovalHandler } from './commitApproval'
 import type { CommitCall } from './commitCall'
 import {
   copyCommitArguments,
   deliverCommitPreparation,
   preparedReportLines,
+  replacementContext,
 } from './commitCallHelpers'
 import { changedSincePrepared } from './commitDisk'
 import { errorText, preparationRefusal } from './commitError'
@@ -33,37 +35,16 @@ import {
 } from './outputAnchorRead'
 import type { Caller } from './protocol'
 import { callProvider } from './providerCall'
-import { RESOLVE_TIMEOUT_MS } from './sessionExecution'
 import { type ResolvedTarget, parseResolvedTarget } from './sessionProtocol'
+import { COMMIT_RESOLVE_TIMEOUT_MS } from './sessionTimeouts'
 import { copyTurnScope, turnScopeFor } from './turnScope'
 
 export const COMMIT_CALL_TIMEOUT_MS = 120_000
 
-export type CommitApprovalRequest = {
-  providerId: string
-  providerName: string
-  pluginVersion: string
-  toolTitle: string
-  mode: CommitPreparation['mode']
-  source?: string
-  template?: string
-  destination: string
-  writeSet: {
-    path: string
-    kind: 'file' | 'folder'
-    op: 'modify' | 'create'
-    sizeBytes?: number
-  }[]
-  /** Provider-reported wording. Shown as the provider's statement, not as a host fact. */
-  internalWrites: string[]
-  notes: string[]
-  hostNotes?: string[]
-  expiresAt: string
-}
-export type CommitApprovalHandler = (
-  request: CommitApprovalRequest,
-  signal?: AbortSignal,
-) => Promise<'allow' | 'reject'>
+export type {
+  CommitApprovalHandler,
+  CommitApprovalRequest,
+} from './commitApproval'
 
 /** What the host needs besides the call itself. Without it every commit fails closed. */
 export type CommitRuntime = import('./outputAnchorRead').OutputAnchorRuntime & {
@@ -144,6 +125,14 @@ export async function prepareCommit(
     call.generation,
   )
   const stopped = () => !!ctx.signal?.aborted || !call.current()
+  const unresolved = (error: unknown, failure: string) =>
+    stopped()
+      ? notWritten(wording.cancelled(), false)
+      : notWritten(
+          errorText(error, failure),
+          ownershipRetryable(error, true),
+          error,
+        )
   const resolve = async (): Promise<ResolvedTarget> => {
     const resolved = parseResolvedTarget(
       await withTimeout(
@@ -156,11 +145,13 @@ export async function prepareCommit(
               scope: copyTurnScope(scope),
               requestId,
               signal,
+              ...replacementContext(call),
             },
           ]),
         ),
-        call.resolveTimeoutMs ?? RESOLVE_TIMEOUT_MS,
+        call.resolveTimeoutMs ?? COMMIT_RESOLVE_TIMEOUT_MS,
         wording.resolveTimeout(),
+        ctx.signal,
       ),
     )
     const paths =
@@ -184,11 +175,7 @@ export async function prepareCommit(
         : target.destination
     call.trace?.mark('resolve.end', { path: destination })
   } catch (error) {
-    return notWritten(
-      errorText(error, wording.resolveFailed()),
-      ownershipRetryable(error, true),
-      error,
-    )
+    return unresolved(error, wording.resolveFailed())
   }
   if (stopped()) return notWritten(wording.cancelled(), false)
   if (call.busy.has(providerId)) return notWritten(wording.busy(), true)
@@ -199,6 +186,7 @@ export async function prepareCommit(
     actor: { kind: 'agent', label: 'Verbex' },
     scope: copyTurnScope(scope),
     target: parseResolvedTarget(target),
+    ...replacementContext(call),
   })
 
   // 2. The provider prepares the exact bytes in memory. It must not write user files.
@@ -238,6 +226,7 @@ export async function prepareCommit(
     return notWritten(...preparationRefusal(error, wording.prepareFailed()))
   }
   if (stopped()) return notWritten(wording.cancelled(), false)
+  call.acceptPreparation?.(preparation)
   const changed = async (): Promise<AgentToolOutcome | undefined> => {
     try {
       await assertPreparedOwnership(call, target, preparation)
@@ -293,7 +282,7 @@ export async function prepareCommit(
           ...preparedReportLines(preparation.report.warnings),
         ],
         expiresAt: preparation.expiresAt,
-        ...hostApprovalNotes(call.approvalFacts, preparation),
+        ...hostApprovalNotes(call, preparation),
       },
       ctx.signal,
     )
@@ -316,11 +305,7 @@ export async function prepareCommit(
     if (again !== (await canonicalDigest(target)))
       return notWritten(wording.changedDuringApproval(), true)
   } catch (error) {
-    return notWritten(
-      errorText(error, wording.recheckFailed()),
-      ownershipRetryable(error, true),
-      error,
-    )
+    return unresolved(error, wording.recheckFailed())
   }
   if ((stale = await changed())) return stale
   deliverCommitPreparation(call, preparation)

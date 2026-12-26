@@ -22,7 +22,8 @@ export function createFormatJob(
     ...input,
     kind: input.kind ?? 'sample',
     ...newJobBase(input),
-    id: `fr-${runtimeGlobal().crypto.randomUUID()}`,
+    // Models copy this id by hand; a whole UUID was copied with a part missing.
+    id: `fr-${runtimeGlobal().crypto.randomUUID().slice(0, 8)}`,
     expiresAt,
     measurement: null,
     status: { state: 'measuring' },

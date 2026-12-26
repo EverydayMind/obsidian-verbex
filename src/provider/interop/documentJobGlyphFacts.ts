@@ -1,5 +1,6 @@
 import { glyphObservations } from '../../core/document-jobs/decompose/glyphObservations'
 import { markdownParagraphs } from '../../core/document-jobs/decompose/markdownFacts'
+import { withoutSampleMarks } from '../../core/document-jobs/decompose/sampleMarks'
 import { L } from '../../i18n/modelText'
 
 import { unknownGlyphFact } from './unknownGlyphFact'
@@ -7,8 +8,12 @@ import { unknownGlyphFact } from './unknownGlyphFact'
 export function documentJobGlyphFacts(
   text: string,
   prefixes?: Record<string, string>,
+  own?: Record<string, string[]>,
 ): string[] {
-  const glyphs = glyphObservations(markdownParagraphs(text), prefixes)
+  const glyphs = withoutSampleMarks(
+    glyphObservations(markdownParagraphs(text), prefixes),
+    own,
+  )
   const lines: string[] = []
   for (const kind of ['prefixed', 'unprefixed', 'unknown'] as const) {
     const group = glyphs.filter((g) => g.kind === kind)

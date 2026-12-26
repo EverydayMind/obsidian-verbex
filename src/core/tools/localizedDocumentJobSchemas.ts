@@ -66,7 +66,7 @@ export function getProduceParameters(locale: ModelLocale = getModelLocale()) {
       ),
       output_path: describe(
         ko.output_path,
-        'New HWPX path from nextStep.arguments.',
+        'HWPX path to write: the value from nextStep.arguments with the folder and name the user chose.',
         locale,
       ),
     },

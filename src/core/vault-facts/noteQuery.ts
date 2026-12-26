@@ -22,13 +22,14 @@ export function matches(n: Note, c: Condition): boolean {
         : a === target
     if (c.op === 'eq' || c.op === 'ne') return eq
     if (c.op === 'contains') return a.includes(target)
+    // October 15 is within "up to 2026-10" and "up to 2026", and a time is within its day.
     const left =
-      /^\d{4}-\d{2}-\d{2}$/.test(target) && /^\d{4}-\d{2}-\d{2}/.test(a)
-        ? a.slice(0, 10)
+      /^\d{4}(?:-\d{2}){0,2}$/.test(target) && /^\d{4}-\d{2}-\d{2}/.test(a)
+        ? a.slice(0, target.length)
         : a
     const targetNumber = numberOf(target)
     const leftNumber = numberOf(left)
-    // A date value against a bare number target (e.g. 2024) keeps text order.
+    // A date value against another bare number target keeps text order.
     if (
       targetNumber !== undefined &&
       leftNumber === undefined &&

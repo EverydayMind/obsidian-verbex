@@ -11,6 +11,7 @@ import { documentJobReceiptHeader } from './documentJobReceiptText'
 export function formatDocumentJobs(
   turns: readonly TurnRecord[],
   currentTurn?: TurnRecord,
+  exposedTools: readonly string[] = [],
 ): string | null {
   turns = currentTurn ? [...turns, currentTurn] : turns
   const receipts = documentJobReceipts(turns)
@@ -22,7 +23,9 @@ export function formatDocumentJobs(
       ...pending,
       ...(preparation ? formatDocumentJobPreparation(preparation) : []),
       ...pendingContracts(currentTurn),
-      ...(receipts.length ? [documentJobReceiptHeader()] : []),
+      ...(receipts.length
+        ? [documentJobReceiptHeader(receipts, exposedTools)]
+        : []),
       ...receipts.map((receipt) => `- ${JSON.stringify(receipt)}`),
       ...decompositions.map((receipt) =>
         L({

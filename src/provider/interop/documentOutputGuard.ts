@@ -6,28 +6,12 @@ import type {
 } from '../../checkpoint/ProviderCheckpointStore'
 
 import { observeCommit } from './commitDisk'
-import {
-  type PathProblem,
-  outputPathKey,
-  probeOutputPath,
-} from './documentOutputPath'
-
-type Unreadable = {
-  runId: string
-  id: string
-  reason: 'read_failed' | 'parse_failed' | 'schema_unsupported' | 'invalid_path'
-}
-export type OutputGuardResult =
-  | { state: 'ready'; path: string }
-  | { state: 'save_in_progress'; path: string }
-  | { state: 'unresolved_commit'; path: string; sameConversation: boolean }
-  | {
-      state: 'checkpoint_records_unreadable'
-      records: Unreadable[]
-      listingFailed: boolean
-    }
-  | { state: 'output_path_unreadable'; path: string; reason: PathProblem }
-  | { state: 'output_exists'; path: string; suggestedOutputPath: string }
+import type {
+  OutputGuardResult,
+  UnreadableCheckpoint,
+} from './documentOutputGuardTypes'
+import { outputPathKey, probeOutputPath } from './documentOutputPath'
+export type { OutputGuardResult } from './documentOutputGuardTypes'
 
 type Input = {
   app: App
@@ -54,7 +38,7 @@ export async function guardDocumentOutput(
       listingFailed: true,
     }
   }
-  const invalid: Unreadable[] = []
+  const invalid: UnreadableCheckpoint[] = []
   for (const record of scan.records) {
     try {
       for (const entry of record.entries) input.vaultPath(entry.path)
@@ -83,6 +67,7 @@ export async function guardDocumentOutput(
       [...input.locks].some((lock) => outputPathKey(lock) === candidateKey)
     )
       return { state: 'save_in_progress', path: candidate }
+    let unsettled = false
     for (const record of scan.records) {
       if (!['pending', 'partial', 'unknown'].includes(record.state)) continue
       const matches = record.entries
@@ -94,6 +79,7 @@ export async function guardDocumentOutput(
             key(entry.path) === candidateKey,
         )
       if (!matches.length) continue
+      unsettled = true
       const observed: ProviderCheckpointRecord = structuredClone(record)
       try {
         await observeCommit(input.app, observed)
@@ -125,7 +111,7 @@ export async function guardDocumentOutput(
     return {
       state: 'ready',
       path: candidate,
-      ...(probe.kind === 'occupied' ? { occupied: true } : {}),
+      ...(probe.kind === 'occupied' ? { occupied: true, unsettled } : {}),
     }
   }
 
@@ -143,7 +129,14 @@ export async function guardDocumentOutput(
     )
       return next
     if (next.state === 'ready' && !('occupied' in next))
-      return { state: 'output_exists', path, suggestedOutputPath: suggested }
+      return {
+        state: 'output_exists',
+        path,
+        suggestedOutputPath: suggested,
+        ...('unsettled' in result && result.unsettled
+          ? { unsettled: true as const }
+          : {}),
+      }
   }
   throw new Error('No available output name within the safety limit.')
 }

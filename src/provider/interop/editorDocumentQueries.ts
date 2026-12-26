@@ -10,6 +10,7 @@ import type { HostContext } from './editorActions'
 import { invokeEditor } from './editorCapabilityCall'
 import { recordOwnershipQueryFailure } from './ownershipDiagnostics'
 import { parseOpenDocuments } from './sessionProtocol'
+import { whenIdle } from './whenIdle'
 
 const documentQueries = new WeakMap<object, Map<string, Promise<unknown>>>()
 
@@ -70,9 +71,10 @@ export async function queryAllOpenDocuments(
           found.handle.provider,
           (queries = new Map<string, Promise<unknown>>()),
         )
-      let pending = queries.get(conversationId)
-      if (!pending) {
-        pending = invokeEditor(
+      const ask = () => {
+        const running = queries.get(conversationId)
+        if (running) return running
+        const pending = invokeEditor(
           host,
           providerId,
           conversationId,
@@ -87,9 +89,10 @@ export async function queryAllOpenDocuments(
           },
         ).finally(() => queries.delete(conversationId))
         queries.set(conversationId, pending)
+        return pending
       }
       category = 'invocation_failed'
-      const raw = await pending
+      const raw = await (strict ? whenIdle(host, providerId, ask) : ask())
       if (!host.isCurrent(providerId)) {
         unavailable(providerId)
         continue

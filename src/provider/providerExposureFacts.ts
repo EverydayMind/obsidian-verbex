@@ -3,7 +3,9 @@ import { tokenCountPlainText } from '../utils/llm/token'
 
 import { budgetExposureFacts } from './interop/budgetExposureFacts'
 import type { selectNativeTools } from './interop/exposurePolicy'
+import { reservationNote } from './interop/exposureReservations'
 import type { NativeToolEntry } from './interop/NativeProviderHost'
+import { reexposeNative } from './interop/reexposeNative'
 import {
   renderUnselectedToolFacts,
   unselectedToolFacts,
@@ -13,7 +15,7 @@ import { assembleProviderNotes } from './providerNoteAssembly'
 import { requestToolsDefinition } from './requestTools'
 import type { ProviderRuntime } from './ToolProviderHub'
 
-export function providerExposureFacts(
+export async function providerExposureFacts(
   entries: readonly NativeToolEntry[],
   selection: Awaited<ReturnType<typeof selectNativeTools>>,
   reserved: string[],
@@ -21,23 +23,60 @@ export function providerExposureFacts(
   decision: ProviderBudgetDecision,
   budgets: ContextBudgets | undefined,
   otherTokens: number,
+  excluded: readonly string[],
   failed: readonly string[] = [],
 ) {
   const providerName = (id: string) =>
     host?.getStatuses?.().find((s) => s.providerId === id)?.descriptor?.provider
       .name ?? id
+  const sent = new Set(selection.definitions.map((d) => d.function.name))
+  const active = new Set(
+    entries.filter((entry) => sent.has(entry.name)).map((e) => e.providerId),
+  )
+  const automatic = new Set(selection.automaticProviderIds)
+  const blocked = new Set([...excluded, ...decision.demotedTools, ...failed])
+  const reasons = new Map(
+    selection.availableReasons.map((r) => [r.name, r.reason]),
+  )
+  const addable = new Set<string>()
+  for (const { name, providerId } of entries) {
+    if (sent.has(name) || blocked.has(name)) continue
+    const reason = reasons.get(name)
+    if (
+      reason !== 'budget' &&
+      reason !== 'budget_blocked' &&
+      !(
+        reason === 'not_selected' &&
+        automatic.has(providerId) &&
+        !active.has(providerId)
+      )
+    )
+      continue
+    const addition = await reexposeNative(
+      entries,
+      [name],
+      blocked,
+      selection.definitions,
+      selection.tokens,
+      budgets?.input,
+    )
+    if (addition.names.includes(name)) addable.add(name)
+  }
   const facts = budgetExposureFacts(
     entries,
     selection.availableReasons,
     selection.automaticProviderIds,
     reserved,
     providerName,
+    sent,
+    addable,
   )
   const groups = unselectedToolFacts(
     entries,
     selection,
-    [...decision.demotedTools, ...failed],
+    [...blocked],
     providerName,
+    addable,
   )
   const limit = budgets
     ? Math.min(
@@ -55,21 +94,26 @@ export function providerExposureFacts(
         }))
         .filter((g) => g.tools.length)
       async function renderFacts(
-        fits: (text: string, names: string[]) => Promise<boolean>,
+        fits: Parameters<typeof renderUnselectedToolFacts>[1],
       ) {
-        return renderUnselectedToolFacts(remaining, async (text, names) => {
-          if (
-            limit !== Infinity &&
-            (limit <= 0 ||
-              (await tokenCountPlainText(assembleProviderNotes([base, text]))) +
+        return renderUnselectedToolFacts(
+          remaining,
+          async (text, names, complete) => {
+            if (
+              limit !== Infinity &&
+              (limit <= 0 ||
                 (await tokenCountPlainText(
-                  JSON.stringify(requestToolsDefinition(names)),
-                )) >
-                limit)
-          )
-            return false
-          return fits(text, names)
-        })
+                  assembleProviderNotes([base, text]),
+                )) +
+                  (await tokenCountPlainText(
+                    JSON.stringify(requestToolsDefinition(names, complete)),
+                  )) >
+                  limit)
+            )
+              return false
+            return fits(text, names, complete)
+          },
+        )
       }
       const { text: toolFacts, visibleNames } = await renderFacts(
         async () => true,
@@ -87,5 +131,14 @@ export function providerExposureFacts(
       withoutFailedTools,
     }
   }
-  return { ...facts, notes }
+  return {
+    ...facts,
+    reservation: reservationNote(
+      selection.reservations,
+      [...sent],
+      selection.availableReasons,
+      addable,
+    ),
+    notes,
+  }
 }

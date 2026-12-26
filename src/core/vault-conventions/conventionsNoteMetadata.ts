@@ -91,23 +91,26 @@ export function frontmatterLinks(
   return links
 }
 
-export function tagsFor(cache: CachedMetadata | null): string[] {
-  const yaml: unknown = cache?.frontmatter?.tags
-  const tags: unknown[] = Array.isArray(yaml)
-    ? yaml
-    : typeof yaml === 'string' && !yaml.includes('{{') && !isLiteralLink(yaml)
-      ? yaml.split(/[,\s]+/)
-      : []
-  const clean = [...(cache?.tags ?? []).map(({ tag }) => tag), ...tags].flatMap(
-    (tag) => {
-      if (typeof tag !== 'string' || tag.includes('{{') || isLiteralLink(tag))
-        return []
-      const label = cleanObservation(tag.trim().replace(/^#/, ''))
-      return label ? [label] : []
-    },
+function tagLabels(tags: readonly unknown[]): string[] {
+  const labels = tags.flatMap((tag) =>
+    typeof tag !== 'string' || tag.includes('{{') || isLiteralLink(tag)
+      ? []
+      : (cleanObservation(tag.trim().replace(/^#/, '')) ?? []),
   )
-  return [...new Set(clean)]
+  return [...new Set(labels.filter(Boolean))]
 }
+
+/** The tags a note carries in its `tags` property, not in its text. */
+export function propertyTagsFor(cache: CachedMetadata | null): string[] {
+  const yaml: unknown = cache?.frontmatter?.tags
+  if (Array.isArray(yaml)) return tagLabels(yaml)
+  if (typeof yaml !== 'string' || yaml.includes('{{') || isLiteralLink(yaml))
+    return []
+  return tagLabels(yaml.split(/[,\s]+/))
+}
+
+export const tagsFor = (cache: CachedMetadata | null, inProperty: string[]) =>
+  tagLabels([...(cache?.tags ?? []).map(({ tag }) => tag), ...inProperty])
 
 export function collectTemplate(
   path: string,

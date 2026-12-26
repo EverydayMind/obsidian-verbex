@@ -8,6 +8,7 @@ import type { FormatJob } from '../../core/document-jobs/jobTypes'
 import { getStyleApi } from '../../core/report-style/kordocStyleApi'
 import { validateProfile } from '../../core/report-style/schema'
 import type { ProfileMachine } from '../../core/report-style/types'
+import { runtimeGlobal } from '../../platform/runtime'
 
 import { documentJobExporterGate } from './documentJobExporterGate'
 import { prepareOutputPaths } from './documentJobOutput'
@@ -105,7 +106,7 @@ export async function finishDocumentJob(input: {
   const now = new Date().toISOString()
   const machine: ProfileMachine = {
     schema: 'report-style-profile/1',
-    id: job.id.slice(3),
+    id: runtimeGlobal().crypto.randomUUID(),
     revision: 1,
     created: now,
     updated: now,
@@ -162,6 +163,7 @@ export async function finishDocumentJob(input: {
       bundle: derivation.bundle,
       fixedCopy: derivation.fixedCopy,
       rolePrefixes: derivation.rolePrefixes,
+      roleMarks: derivation.roleMarks,
       machine: validated,
       draftContract: derivation.extendContract(contract),
       ...(derivation.decomposition

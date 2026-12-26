@@ -35,6 +35,7 @@ export const NATIVE_TOOL_TITLES: Record<string, string> = {
   write_file: ko.ui.nativeToolTitles.writeFile,
   update_file: ko.ui.nativeToolTitles.updateFile,
   replace_in_file: ko.ui.nativeToolTitles.replaceContents,
+  insert_in_note: ko.ui.nativeToolTitles.insertContents,
   patch_section: ko.ui.nativeToolTitles.modifySection,
   copy_file: ko.ui.nativeToolTitles.copyFile,
   combine_files: ko.ui.nativeToolTitles.combineFiles,

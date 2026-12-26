@@ -2,6 +2,7 @@ import { L } from '../../i18n/modelText'
 import { isAiPrivatePath } from '../../security/aiPrivatePaths'
 
 import type { RawViewSnapshot } from './basesEngineView'
+import { type FilterRuleFacts, filterRuleLines } from './basesFilterRules'
 import {
   type EvaluatedSummarySet,
   summaryExamplePropertyKey,
@@ -40,6 +41,8 @@ export type EvaluatedView = {
   limitApplied?: number
   wholeSummary?: EvaluatedSummarySet
   summaryApiUnavailable?: boolean
+  /** Of a view without rows, when the caller asked for it. */
+  filterRules?: FilterRuleFacts
 }
 
 export function buildEvaluatedView(
@@ -200,6 +203,7 @@ export function formatEvaluatedViewMarkdown(
           ko: '(조건에 맞는 파일 없음 — 필터·속성 이름을 확인하세요)',
           en: '(No matching files — check filter and property names)',
         }),
+        ...filterRuleLines(view.filterRules),
       )
       return lines.join('\n')
     }
@@ -210,6 +214,7 @@ export function formatEvaluatedViewMarkdown(
           ko: '(조건에 맞는 파일 없음 — 필터·속성 이름을 확인하세요)',
           en: '(No matching files — check filter and property names)',
         }),
+        ...filterRuleLines(view.filterRules),
       )
       if (hasWholeSummary && view.wholeSummary) {
         lines.push('')

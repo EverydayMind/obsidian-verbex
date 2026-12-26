@@ -1,4 +1,5 @@
 import type { TemplateBinding } from '../../core/document-jobs/decompose/jobDecomposition'
+import { sampleMarks } from '../../core/document-jobs/decompose/sampleMarks'
 import { rolePrefixes } from '../../core/document-jobs/decompose/v2Guidance'
 
 import type { analyzeJobDecomposition } from './analyzeJobDecomposition'
@@ -43,10 +44,12 @@ export function decompositionContractInput({
   const prefixes =
     pair?.prefixes ??
     Object.fromEntries(bundle.bindings.map((b) => [b.marker, b.prefix]))
+  const text = pair?.markdown ?? markdown
   return {
     rolePrefixes: rolePrefixes(markers, prefixes),
+    roleMarks: sampleMarks(text, prefixes),
     markers,
     prefixes,
-    markdown: pair?.markdown ?? markdown,
+    markdown: text,
   }
 }

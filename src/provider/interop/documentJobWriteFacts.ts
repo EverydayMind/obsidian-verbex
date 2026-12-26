@@ -1,44 +1,19 @@
-import type { App } from 'obsidian'
-
 import { draftStructure } from '../../core/document-jobs/decompose/draftStructure'
 import { headingObservationGuidance } from '../../core/document-jobs/decompose/headingObservations'
-import type { DocumentJobStore } from '../../core/document-jobs/jobStore'
+import {
+  levelsAsRoles,
+  levelsAsRolesGuidance,
+} from '../../core/document-jobs/decompose/levelsAsRoles'
+import { markdownParagraphs } from '../../core/document-jobs/decompose/markdownFacts'
 import type { FormatJob } from '../../core/document-jobs/jobTypes'
 import type { AfterApplyResult } from '../../core/tools/localChangePreparation'
 import { L } from '../../i18n/modelText'
 
 import { documentJobFileBytes } from './documentJobFileHash'
 import { documentJobGlyphFacts } from './documentJobGlyphFacts'
-import { renamedDraftArguments } from './documentJobRenamedDraft'
 import type { HostContext } from './editorActions'
 
-export async function otherDraftFact(
-  app: App,
-  store: DocumentJobStore,
-  jobs: FormatJob[],
-  path: string,
-  signal?: AbortSignal,
-): Promise<string | undefined> {
-  const candidates: FormatJob[] = []
-  for (const job of jobs) {
-    signal?.throwIfAborted()
-    if (job.status.state !== 'ready' || store.hasProduction(job.id)) continue
-    try {
-      if ((await app.vault.adapter.stat(job.status.data.draftPath)) === null)
-        candidates.push(job)
-    } catch {
-      signal?.throwIfAborted()
-    }
-  }
-  signal?.throwIfAborted()
-  if (candidates.length !== 1) return
-  const job = candidates[0]
-  const next = renamedDraftArguments(job, path)
-  return L({
-    ko: `[서식 작업] 방금 쓴 \`${path}\`는 서식 작업 ${job.id}의 초안 경로가 아닙니다. 이 문서가 그 작업의 초안이라면 다시 쓰지 말고 produce_format_reuse의 draft_path에 이 경로를 넘기세요. output_path의 파일 이름도 같은 이름으로 맞춥니다: ${JSON.stringify(next)}`,
-    en: `[Format job] The file just written, \`${path}\`, is not the draft path for format job ${job.id}. If this is that job's draft, do not write it again; pass this path as draft_path to produce_format_reuse. Match the output_path file name to the same name: ${JSON.stringify(next)}`,
-  })
-}
+const SHOWN = 10
 
 export async function structureFact(
   context: HostContext,
@@ -57,10 +32,15 @@ export async function structureFact(
       text,
       job.status.data.draftContract,
       job.status.data.rolePrefixes,
+      job.status.data.roleMarks,
     )
     const result = structure.draft_structure
     if (!result) return { text: '', observation: { structure: 'unavailable' } }
-    const lines = documentJobGlyphFacts(text, job.status.data.rolePrefixes)
+    const lines = documentJobGlyphFacts(
+      text,
+      job.status.data.rolePrefixes,
+      job.status.data.roleMarks,
+    )
     const headingGuidance = headingObservationGuidance(
       result.headingKeysWithoutTemplate,
     )
@@ -73,13 +53,24 @@ export async function structureFact(
           en: `${result.markdownListItems} Markdown list items. Use heading levels and role directives instead of lists in v2 drafts.`,
         }),
       )
-    if (result.unknownRoleDirectives.length)
+    const levels = levelsAsRoles(
+      markdownParagraphs(text),
+      Object.keys(job.status.data.draftContract.roles ?? {}),
+    )
+    if (levels.length) lines.push(levelsAsRolesGuidance(levels))
+    const unknown = result.unknownRoleDirectives.filter(
+      (e) => !levels.some((m) => m.line === e.line),
+    )
+    if (unknown.length) {
+      const shown = unknown.slice(0, SHOWN)
+      const more = unknown.length > SHOWN ? ' …' : ''
       lines.push(
         L({
-          ko: `이 작업에 없는 역할 지시 ${result.unknownRoleDirectives.length}개(${result.unknownRoleDirectives.map((e) => `${e.name}·${e.line}행`).join(', ')}). roles에 있는 역할만 씁니다.`,
-          en: `${result.unknownRoleDirectives.length} role directives absent from this job (${result.unknownRoleDirectives.map((e) => `${e.name}·line ${e.line}`).join(', ')}). Use only roles listed in roles.`,
+          ko: `이 작업에 없는 역할 지시 ${unknown.length}개(${shown.map((e) => `${e.name}·${e.line}행`).join(', ')}${more}). roles에 있는 역할만 씁니다.`,
+          en: `${unknown.length} role directives absent from this job (${shown.map((e) => `${e.name}·line ${e.line}`).join(', ')}${more}). Use only roles listed in roles.`,
         }),
       )
+    }
     const factText = lines.length
       ? [
           L({
@@ -106,4 +97,3 @@ export async function structureFact(
     return { text: '', observation: { structure: 'unavailable' } }
   }
 }
-export { findDraftJob } from './findDraftJob'

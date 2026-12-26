@@ -88,6 +88,8 @@ export type DisclosureSegment = {
   canonicalVaultPaths: readonly string[]
   measuredBytes: number
   unattributedFiles?: number
+  /** Digest of the message that brought the unattributed files. */
+  unattributedKey?: string
   content: string
 }
 
@@ -565,6 +567,14 @@ function returnReservedBudget(record: BrokerRecord): void {
   }
 }
 
+/** The turn has sent as much to the model service as one turn may. */
+export class DisclosureBudgetError extends Error {
+  constructor(readonly budget: Budget) {
+    super('ReadGrant cumulative budget exceeded.')
+    this.name = 'DisclosureBudgetError'
+  }
+}
+
 /** Stateful in-memory capability broker. No await occurs in the critical section. */
 export class CapabilityBroker {
   private readonly records = new Map<string, BrokerRecord>()
@@ -680,24 +690,25 @@ export class CapabilityBroker {
       )
     )
       throw new Error('Invalid unattributed file count.')
-    const files = new Set(
-      descriptor.segments.flatMap((segment) =>
-        segment.canonicalVaultPaths.map(normalizePath),
-      ),
-    )
+    // Every request repeats the earlier results. A path is counted once, and so is
+    // a result without a path, which is known again by the message it came in.
+    const files = new Map<string, number>()
+    let unnamedFiles = 0
+    for (const segment of descriptor.segments) {
+      for (const path of segment.canonicalVaultPaths)
+        files.set(normalizePath(path), 1)
+      const count = segment.unattributedFiles ?? 0
+      if (segment.unattributedKey === undefined) unnamedFiles += count
+      else if (count) files.set(`\0${segment.unattributedKey}`, count)
+    }
     const disclosed = this.disclosedPaths.get(grant)
-    let newFiles = 0
-    for (const path of files) {
-      if (!disclosed?.has(path)) newFiles += 1
+    let newFiles = unnamedFiles
+    for (const [name, count] of files) {
+      if (!disclosed?.has(name)) newFiles += count
     }
     const budget = {
       maxCalls: 1,
-      maxFiles:
-        newFiles +
-        descriptor.segments.reduce(
-          (sum, segment) => sum + (segment.unattributedFiles ?? 0),
-          0,
-        ),
+      maxFiles: newFiles,
       maxBytes: Math.max(measured, wireBytes),
       maxCost: descriptor.costUpperBound,
     }
@@ -705,11 +716,11 @@ export class CapabilityBroker {
     assertValidUsedBudget(budget)
     const next = addBudget(grant.used, budget)
     assertValidUsedBudget(next)
-    if (!withinBudget(next, grant.budget))
-      throw new Error('ReadGrant cumulative budget exceeded.')
     if (ctx.runId !== grant.runId || ctx.turnId !== grant.turnId)
       throw new Error('Disclosure context mismatch.')
     if (Date.now() >= grant.expiresAt) throw new Error('ReadGrant expired.')
+    if (!withinBudget(next, grant.budget))
+      throw new DisclosureBudgetError(grant.budget)
     grant.used = next
     const capabilityId = `disclosure-${++this.sequence}`
     this.records.set(capabilityId, {
@@ -722,7 +733,7 @@ export class CapabilityBroker {
       expiresAt: grant.expiresAt,
       reservedBudget: budget,
       descriptor,
-      disclosedPaths: files,
+      disclosedPaths: new Set(files.keys()),
     })
     return capabilityId
   }
@@ -844,14 +855,22 @@ export async function authorizeProviderRequest(
   const turnId =
     ctx.turnId ?? `turn-${Date.now()}-${Math.random().toString(36).slice(2)}`
   const runId = ctx.runId ?? 'adhoc'
-  const segments = (
-    ctx.segments?.length
-      ? ctx.segments
-      : (connectorDisclosureSegments(messages) ?? [])
-  ).map((segment) => ({
-    ...segment,
-    canonicalVaultPaths: segment.canonicalVaultPaths.map(normalizePath),
-  }))
+  const messageSegments = await Promise.all(
+    (connectorDisclosureSegments(messages) ?? []).map(async (segment) =>
+      segment.unattributedFiles
+        ? {
+            ...segment,
+            unattributedKey: await canonicalDigest(segment.content),
+          }
+        : segment,
+    ),
+  )
+  const segments = (ctx.segments?.length ? ctx.segments : messageSegments).map(
+    (segment) => ({
+      ...segment,
+      canonicalVaultPaths: segment.canonicalVaultPaths.map(normalizePath),
+    }),
+  )
   const messageBytes = new TextEncoder().encode(
     JSON.stringify(messages),
   ).byteLength
@@ -870,7 +889,7 @@ export async function authorizeProviderRequest(
   // here too; connector-derived segments already contain each full message.
   if (ctx.segments?.length) {
     effectiveSegments.push(
-      ...(connectorDisclosureSegments(messages) ?? []).flatMap((segment, i) => {
+      ...messageSegments.flatMap((segment, i) => {
         const message = messages[i]
         if (message.role === 'user' && 'toolImageSource' in message)
           return [segment]

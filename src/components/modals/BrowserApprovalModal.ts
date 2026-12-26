@@ -2,6 +2,7 @@ import { App, Modal } from 'obsidian'
 
 import { t } from '../../i18n'
 import type { BrowserApproval } from '../../provider/interop/browserExecution'
+import { trackApprovalWait } from '../../utils/approvalWait'
 
 import { renderBrowserApprovalBody } from './browserApprovalBody'
 import { notifyBrowserApprovalExpired } from './browserApprovalNotice'
@@ -90,7 +91,9 @@ export function requestBrowserApproval(
   signal?: AbortSignal,
 ): Promise<Decision> {
   if (signal?.aborted) return Promise.resolve('reject')
-  return new Promise((resolve) =>
-    new BrowserApprovalModal(app, request, resolve, signal).open(),
+  return trackApprovalWait(
+    new Promise((resolve) =>
+      new BrowserApprovalModal(app, request, resolve, signal).open(),
+    ),
   )
 }

@@ -12,13 +12,14 @@ import {
 } from './documentJobExplicitScope'
 import { documentJobFileBytes } from './documentJobFileHash'
 import { documentJobHost } from './documentJobHost'
+import { otherDraftFact } from './documentJobOtherDraftFact'
 import { documentJobOverlapFact } from './documentJobOverlapFact'
-import { findDraftJob, otherDraftFact } from './documentJobWriteFacts'
 import * as wording from './documentJobWritePreparerText'
 import {
   expectedDraftBinding,
   inspectDraftTemplateBinding,
 } from './draftTemplateBinding'
+import { findDraftJob } from './findDraftJob'
 import type { NativeProviderHost } from './NativeProviderHost'
 
 export function documentJobWritePreparer(
@@ -57,7 +58,7 @@ export function documentJobWritePreparer(
             afterApply: async (status) =>
               status === 'applied'
                 ? otherDraftFact(
-                    context.app,
+                    context,
                     service.store,
                     explicitCandidates(jobs, trigger, explicitJobIds),
                     change.path,

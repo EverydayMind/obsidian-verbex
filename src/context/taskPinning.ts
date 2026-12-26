@@ -47,12 +47,12 @@ export function isSubstantiveUserText(text: string): boolean {
   )
     return false
   if (
-    /^(?:(?:ok|okay|yes|yep|sure|all right|alright)[ ,]+)*(?:please )?(?:go ahead|continue|proceed|carry on|keep going|next|do it|approved|approve|accept|agreed|understood|got it|thanks|thank you|sure|all right|alright)(?: please)?$/i.test(
+    /^(?:(?:ok|okay|yes|yep|sure|all right|alright)[ ,]+)*(?:please )?(?:go ahead|go on|continue|proceed|carry on|keep going|next|do it|approved|approve|accept|agreed|understood|got it|thanks|thank you|sure|all right|alright)(?: please)?$/i.test(
       normalized,
     )
   )
     return false
-  return !/^(?:(?:네|예|응|어|좋아|좋아요|알겠어|알겠습니다|알았어)\s+)*(?:진행|진행하세요|진행해|진행해\s*주세요|계속|계속하세요|계속해|계속해\s*주세요|다음|수락|승인|해줘|네|예|응|어|좋아|좋아요|알겠어|알겠습니다|알았어|고마워|고마워요|고맙습니다|감사합니다|감사해요|ok|okay|yes|yep|y|no|nope|n|go ahead|continue|next|proceed|thanks|thank you|done)$/i.test(
+  return !/^(?:(?:네|예|응|어|좋아|좋아요|알겠어|알겠습니다|알았어)\s+)*(?:진행|진행하세요|진행해|진행해\s*주세요|계속|계속하세요|계속해|계속해\s*주세요|다음|수락|승인|해줘|네|예|응|어|좋아|좋아요|알겠어|알겠습니다|알았어|고마워|고마워요|고맙습니다|감사합니다|감사해요|ok|okay|yes|yep|y|no|nope|n|go ahead|go on|continue|next|proceed|thanks|thank you|done)$/i.test(
     normalized,
   )
 }

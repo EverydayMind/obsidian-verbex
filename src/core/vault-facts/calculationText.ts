@@ -1,6 +1,5 @@
 import { L } from '../../i18n/modelText'
 
-import { round } from './calculateErrors'
 export function endMarker() {
   return L({ ko: '끝', en: 'end' })
 }
@@ -28,6 +27,13 @@ export function trailingError() {
 
 export function nonfiniteError() {
   return L({ ko: '유한하지 않은 결과입니다.', en: 'The result is not finite.' })
+}
+
+export function exponentError() {
+  return L({
+    ko: '수의 지수가 계산할 수 있는 범위를 넘습니다.',
+    en: 'The exponent of a number is out of range.',
+  })
 }
 
 export function zeroDivisorError() {
@@ -59,10 +65,10 @@ export function unclosedFunctionError() {
   })
 }
 
-export function displayValue(value: number) {
+export function displayValue(value: string | number) {
   return L({
-    ko: ` (표시용: ${round(value, 2)})`,
-    en: ` (display: ${round(value, 2)})`,
+    ko: ` (표시용: ${value})`,
+    en: ` (display: ${value})`,
   })
 }
 

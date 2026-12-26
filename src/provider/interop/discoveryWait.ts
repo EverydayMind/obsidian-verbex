@@ -5,14 +5,22 @@ export function withTimeout<T>(
   work: Promise<T>,
   ms: number,
   label: string,
+  signal?: AbortSignal,
 ): Promise<T> {
   let timer: ReturnType<typeof runtimeTimers.setTimeout> | undefined
+  let stop: (() => void) | undefined
   return Promise.race([
     work,
     new Promise<never>((_, reject) => {
       timer = runtimeTimers.setTimeout(() => reject(new Error(label)), ms)
+      stop = () => forwardRejection(reject, signal?.reason)
+      signal?.addEventListener('abort', stop, { once: true })
+      if (signal?.aborted) stop()
     }),
-  ]).finally(() => runtimeTimers.clearTimeout(timer))
+  ]).finally(() => {
+    runtimeTimers.clearTimeout(timer)
+    if (stop) signal?.removeEventListener('abort', stop)
+  })
 }
 
 /** Cancel this caller's wait without cancelling discovery shared by other callers. */

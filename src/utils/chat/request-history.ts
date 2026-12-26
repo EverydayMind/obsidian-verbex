@@ -27,6 +27,19 @@ export function chatMessagesToPriorDocumentPaths(
   return []
 }
 
+/** The prior tool results and how many of them belong to the turn right before this one. */
+export function priorToolResultInput(messages: ChatMessage[]) {
+  const [latest, previous] = messages
+    .flatMap((message, index) => (message.role === 'user' ? [index] : []))
+    .reverse()
+  return {
+    priorToolResults: chatMessagesToPriorToolResults(messages),
+    previousTurnToolResults: chatMessagesToPriorToolResults(
+      previous === undefined ? [] : messages.slice(previous, latest),
+    ).length,
+  }
+}
+
 /** Tool results and unsuccessful-call barriers, in order, for `carryPriorReads`. */
 export function chatMessagesToPriorToolResults(
   messages: ChatMessage[],
@@ -111,6 +124,7 @@ export function chatMessagesToRequestHistory(
     if (message.role === 'assistant') {
       if (
         message.verbexToolSummary ||
+        message.verbexReadCard ||
         message.verbexCensusReport ||
         message.verbexLargeFileCard ||
         message.verbexRunState

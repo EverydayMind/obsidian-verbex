@@ -73,6 +73,8 @@ export const ui10 = {
       '요청이 이 모델의 한도를 넘어 멈췄습니다(약 {p0} / {p1} 토큰). 요청 범위를 줄이거나 필요한 구간만 읽으세요.',
     unknownContextWindow:
       ' 이 모델의 콘텍스트 크기를 몰라 {count}토큰으로 계산했습니다. 설정 → Verbex → 시작하기의 채팅 모델 목록에서 톱니바퀴를 눌러 "콘텍스트 윈도우"를 넣으세요.',
+    turnUsedUpWhatMayBeSent:
+      '한 번의 요청에서 AI 서비스로 보낼 수 있는 양(모델 호출 {calls}번, 파일 {files}개, {megabytes}MB)을 다 써서 멈췄습니다. 이미 저장된 내용은 그대로 있습니다. 이어서 하려면 "계속"이라고 보내세요.',
     modelIsNotConfiguredToSupportTool:
       '모델 "{p0}"은(는) 도구 호출을 지원하도록 설정되지 않았습니다. 도구 호출을 활성화하거나 지원 모델을 선택하세요.',
     anUnknownErrorOccurredWhileGeneratingThe:

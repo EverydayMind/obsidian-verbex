@@ -40,6 +40,8 @@ export type NativeExposure = {
   turnScope?: NativeTurnScope
   turnResourcePaths?: readonly string[]
   contextProviders?: readonly string[]
+  /** Context providers with a web tab pinned for this turn. */
+  readyContextProviders?: readonly string[]
   /** Fenced code block languages in the turn's current Markdown note. */
   codeBlockLanguages?: readonly string[]
   /** Active Skills' `preferred-tools`, in active order (WP8(a)). */

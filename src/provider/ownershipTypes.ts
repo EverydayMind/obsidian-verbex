@@ -12,7 +12,7 @@ export type OwnershipQueryResult = {
   documents: DocumentOwner[]
   unverifiable: UnverifiableProvider[]
 }
-export type OwnershipOptions = { newOutput?: true }
+export type OwnershipOptions = { newOutput?: true; ownOutput?: true }
 export const ownershipKey = (path: string) =>
   path.replace(/\\/g, '/').toLowerCase().normalize('NFC')
 

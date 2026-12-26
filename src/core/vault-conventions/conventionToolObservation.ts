@@ -12,6 +12,8 @@ const counted = (items: Count[], prefix = '') =>
   items.map(({ name, count }) => `${code(prefix + name)} ${count}`).join(', ')
 const notes = (count: number) =>
   L({ ko: `노트 ${count}개`, en: `${count} notes` })
+const some = (label: string, items: Count[], prefix = '') =>
+  items.length ? [label + counted(items, prefix)] : []
 const line = (name: string, ...facts: string[]) =>
   '- ' + [name, ...facts.filter(Boolean)].join(' · ')
 
@@ -87,15 +89,16 @@ export function observedFolderDetails(
           })
         : '',
     ),
-    ...(folder.tags.length
-      ? [
-          line(
-            path,
-            L({ ko: '흔한 태그 ', en: 'common tags ' }) +
-              counted(folder.tags, '#'),
-          ),
-        ]
-      : []),
+    ...[
+      ...some(
+        L({
+          ko: '속성 `tags`에 흔한 값 ',
+          en: 'common values of the property `tags` ',
+        }),
+        folder.propertyTags,
+      ),
+      ...some(L({ ko: '흔한 태그 ', en: 'common tags ' }), folder.tags, '#'),
+    ].map((fact) => line(path, fact)),
     ...folder.templates.map((template) =>
       line(path, L({ ko: '템플릿 ', en: 'template ' }) + code(template)),
     ),

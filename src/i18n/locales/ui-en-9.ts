@@ -34,6 +34,7 @@ export const ui9 = {
     writeFile: 'Write file',
     updateFile: 'Update file',
     replaceContents: 'Replace contents',
+    insertContents: 'Insert contents',
     modifySection: 'Modify section',
     copyFile: 'Copy file',
     combineFiles: 'Combine files',

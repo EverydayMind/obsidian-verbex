@@ -1,5 +1,6 @@
 import { modelMarker } from '../../i18n/modelMarkers'
 import { L } from '../../i18n/modelText'
+import { type LineRange, changedLines } from '../../runstate/changedLines'
 import { ChangeOutcome } from '../../workflow/StepExecutor'
 
 export type AgentToolOutcome = {
@@ -17,6 +18,10 @@ export type AgentToolOutcome = {
   mutation: 'none' | 'applied' | 'partial' | 'unknown'
   /** Vault path an applied change actually wrote, even when the tool args name none. */
   changedPath?: string
+  /** Where the new text stands in that file. */
+  changedLines?: LineRange
+  /** Tools that the host named to the model to check the note it saved. */
+  savedNoteChecks?: { path: string; tools: string[] }
   /** Template that create_from_template/daily_note refused because it still holds commands. */
   refusedTemplatePath?: string
   /** 이름 사전 점검 실패 — 같은 도구가 이 폴더에 나중에 적용하면 A13 해소. */
@@ -33,6 +38,8 @@ export type AgentToolOutcome = {
   /** Host-confirmed saved document facts, separate from provider text. */
   documentJobReceipt?: {
     jobId: string
+    /** The Markdown it was made from. Records from before 2026-12-26 have none. */
+    draftPath?: string
     outputPath: string
     sha256: string
     verification: 'complete' | 'unavailable'
@@ -270,6 +277,9 @@ function baseToolOutcomeFromChange(
           terminal,
           mutation: outcome.status === 'applied' ? 'applied' : 'partial',
           changedPath: outcome.change.path,
+          changedLines: outcome.change.composite
+            ? undefined
+            : changedLines(outcome.change.before, outcome.appliedContent),
           links: outcome.links,
         },
       )

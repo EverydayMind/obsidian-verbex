@@ -3,6 +3,10 @@ import type { ChangeOutcome } from '../../workflow/StepExecutor'
 
 export type StructureObservation = {
   structure: 'issues' | 'clean' | 'unavailable'
+  /** The draft lacks parts that the sample has. */
+  lacksParts?: true
+  /** A title of the sample stands in the draft with a character or two wrong. */
+  slips?: true
 }
 export type AfterApplyResult =
   | string

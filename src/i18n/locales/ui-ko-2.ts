@@ -144,6 +144,7 @@ export const ui2 = {
       '답이 나오기 전에 출력 한도가 찼습니다. 한도를 {p0} 토큰으로 올려 다시 요청합니다...',
     runningToolAttempt: "도구 '{p0}' 실행 중... (단계 {p1})",
     waitingForApproval: "승인을 기다리는 중: '{p0}'",
+    waitingForAnswer: '확인 창에서 답을 기다리는 중',
     largeDocumentConversion: '대용량 문서 변환',
     wholeDocumentAnalysis: '전체 문서 분석',
     reviewBySection: '구간별 검토',
