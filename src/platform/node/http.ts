@@ -19,7 +19,13 @@ export type IncomingMessage = NodeReadable & {
   resume(): void
 }
 
-type ClientRequest = {
+type ClientSocket = {
+  connecting: boolean
+  once(event: 'connect', listener: () => void): void
+}
+
+export type ClientRequest = {
+  on(event: 'socket', listener: (socket: ClientSocket) => void): ClientRequest
   on(event: 'error', listener: (error: Error) => void): ClientRequest
   on(event: 'close', listener: () => void): ClientRequest
   once(event: 'error', listener: (error: Error) => void): ClientRequest

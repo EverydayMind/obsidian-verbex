@@ -46,7 +46,7 @@ const QUOTE = 34
 const LF = 10
 const CR = 13
 
-function splitRows(text: string, delimiter: string) {
+function splitRows(text: string, delimiter: string, stopAtBlank = false) {
   const rows: string[][] = []
   let emptyRows = 0
   const between = delimiter.charCodeAt(0)
@@ -65,6 +65,7 @@ function splitRows(text: string, delimiter: string) {
     row = []
   }
   let i = 0
+  let rowStart = 0
   while (i <= text.length) {
     let cell = ''
     if (text.charCodeAt(i) === QUOTE) {
@@ -84,11 +85,19 @@ function splitRows(text: string, delimiter: string) {
     i = end + 1
     if (end >= text.length) break
     if (text.charCodeAt(end) === between) continue
+    if (stopAtBlank && row.length === 1 && !text.slice(rowStart, end).trim())
+      break
     if (text.charCodeAt(end) === CR && text.charCodeAt(i) === LF) i++
     endRow()
+    rowStart = i
   }
   endRow()
   return { rows, emptyRows }
+}
+
+export function delimitedRows(text: string, path: string): string[][] {
+  return splitRows(text.replace(/^\uFEFF/, ''), delimiterOf(text, path), true)
+    .rows
 }
 
 function uniqueHeaders(row: string[]): {

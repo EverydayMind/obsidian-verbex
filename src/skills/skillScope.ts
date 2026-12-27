@@ -1,17 +1,20 @@
-import { canonicalToolName } from '../core/tools/toolDefinitions'
+import {
+  TOOL_REGISTRY,
+  canonicalToolName,
+} from '../core/tools/toolCatalogRegistry'
 import { type ModelLocale, getModelLocale } from '../i18n/modelLocale'
 import { L } from '../i18n/modelText'
 
 /**
- * Enforcement of the skill frontmatter scoping fields that were previously
- * parsed but never applied (B-3): `applies_to` (which editor contexts the skill
- * is written for) and `allowed-tools` (which tools the skill may use).
+ * Enforcement of skill frontmatter scoping fields: `applies_to` (which editor
+ * contexts the skill is written for) and `allowed-tools` (in Agent Skills, a
+ * list of pre-approved tools the skill may use without asking).
  *
- * Both are author declarations on a SKILL.md. Until now they were loaded into
- * the skill summary and dropped, so a markdown-only skill would still inject its
- * body while the user edited a `.canvas`, and a tool-scoped skill imposed no
- * scope at all. These helpers make the declarations take effect at the point the
- * skill is injected into the prompt.
+ * `applies_to` filters out a skill when the active editor context is known and
+ * excluded. For `allowed-tools`, Verbex keeps the restriction directive only
+ * when every listed name is a Verbex tool; treating a list that includes
+ * another app's tool names as a restriction prevents the skill from saving its
+ * output.
  */
 
 /**
@@ -73,13 +76,24 @@ export function skillAppliesToContext(
   return appliesTo.some((type) => normalize(type) === normalized)
 }
 
+/** Plugin, MCP and connector tools are `server__tool`; `mcp__…` is another app's form. */
+const SERVER_TOOL = /^(?!mcp__)[\w-]+__[\w-]+$/
+
+function isVerbexToolName(name: string): boolean {
+  return (
+    (Object.hasOwn(TOOL_REGISTRY, name) && TOOL_REGISTRY[name].agentCallable) ||
+    SERVER_TOOL.test(name)
+  )
+}
+
 /**
  * A model-visible directive limiting a skill's own procedure to its declared
- * `allowed-tools`, or null when the skill declares no
- * restriction (absent or empty list). This enforces the declaration as an
- * explicit instruction rather than by stripping tool schemas — an empty list is
- * treated as "unspecified" (no restriction), so a writing skill that omits a
- * tool list is never accidentally blocked from saving its output.
+ * `allowed-tools`, or null when the list is absent, empty, or includes any
+ * non-Verbex tool name. In Agent Skills, `allowed-tools` names tools that may
+ * run without asking rather than an exclusive limit, so reading a list with
+ * another app's tool names as a restriction stops the skill from saving its
+ * output. Recognizing plugins and connectors by name shape keeps the result
+ * unchanged when a plugin is disabled.
  */
 export function allowedToolsDirective(
   allowedTools: string[] | undefined,
@@ -92,7 +106,7 @@ export function allowedToolsDirective(
         .filter(Boolean),
     ),
   ]
-  if (tools.length === 0) {
+  if (tools.length === 0 || !tools.every(isVerbexToolName)) {
     return null
   }
   return L(

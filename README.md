@@ -11,6 +11,7 @@ Desktop only. The interface and the agent follow the app language: Korean when O
 - **Chat grounded in the vault.** Ask in plain language. The agent searches and reads notes, frontmatter properties, tasks, links, Bases and CSV files, and cites the notes it used.
 - **Edits with approval.** Creating, rewriting, moving, renaming and deleting notes go through a diff review. Every applied change gets a checkpoint, so you can restore the previous state.
 - **Counts, totals and dates.** Ask how many notes match, the sum, average or median of a number property, the days between two dates, or which links are broken. Amounts are calculated in decimal numbers, right to the last digit.
+- **Tables compared for you.** When the agent reads a large table from two different files in one question, Verbex compares them cell by cell and hands the agent the differences: the rows that are in only one of them and the values that are not the same.
 - **Script calculations.** When a question needs a rule on every row, such as exchanging each expense and dropping the fractions, finding the day a running total passes a limit, or comparing two files, the agent writes a short script. It runs in a sandbox on your computer (see [Disclosures](#disclosures)), and the chat shows the script and the files it read.
 - **Obsidian core plugins.** The agent reads Bases through Obsidian's own Bases engine, so formulas, grouping and `this` give the same rows you see. It also works with Daily notes, Templates, Bookmarks, Canvas, Note composer and Obsidian search syntax, and can open the graph view or a search for you. See [Working with core plugins](#working-with-core-plugins).
 - **Charts from your data.** With Chart Hands, the agent builds checked Plotly charts from CSV files, tables in notes and counts of your notes, compares charts with their data and redraws them when the data changes. See [Charts and data with Chart Hands](#charts-and-data-with-chart-hands).
@@ -67,7 +68,7 @@ Notes:
 - Charts of your notes can count two keys together, such as month × kind, for stacked bars.
 - Edits to notes with Windows line endings (CRLF) now work: text the agent quotes with LF line breaks is matched against CRLF lines.
 - For a note you will export to HWPX, say so. The agent inserts the static version of the chart that HWPX Exporter can render.
-- Chart Hands 0.12.0 or later is recommended (0.15.0 or later to put charts into HWPX documents, with HWPX Exporter 0.9.36 or later; 0.16.0 or later to check the figures of a document); Verbex shows a notice when an older version is installed.
+- Chart Hands 0.12.0 or later is recommended (0.15.0 or later to put charts into HWPX documents, with HWPX Exporter 0.9.36 or later; 0.16.0 or later to check the figures of a document; 0.18.0 or later to leave codes for "no answer" out of survey averages); Verbex shows a notice when an older version is installed.
 
 ## Working with Obsidian Connectors
 
@@ -93,6 +94,8 @@ Installing from Community plugins gives you keyword (BM25) search. Semantic sear
 4. Run **Open chat** from the command palette and ask something about your vault, for example: `Which meeting notes from October still have unchecked action items?`
 
 Verbex was developed and tested mostly with open-weight models with tool calling (Gemma 4 31B). Gemma 4 was tested mostly on OpenRouter with Inworld as the provider. Larger models work as well. On OpenRouter, the upstream provider that serves an open-weight model affects how reliably it calls tools; if a model often announces a tool call and stops, restrict the upstream providers in your OpenRouter account's routing settings.
+
+**A context window of 262,144 tokens or more is recommended.** Verbex is tuned for Gemma 4 31B (262,144 tokens) and was also tested with Qwen4 35B A3B (500,000 to 1,048,576 tokens, depending on the provider). With all companion plugins on, the first request holds 30,000 to 35,000 tokens of tool descriptions, instructions and conversation, and a request in a task over several documents can pass 70,000. The smaller the window, the less material fits into one request; at 32,000 tokens the tool descriptions and instructions alone nearly fill it.
 
 ### Manual installation
 
@@ -122,7 +125,7 @@ These are separate community plugins. Verbex works without them; install the one
 | Plugin | Adds |
 | --- | --- |
 | Chart Hands | CSV analysis and Plotly charts in notes |
-| KorDoc Transform | Reading HWP, HWPX, PDF and Office files |
+| KorDoc Transform | Reading HWP, HWPX, PDF and Office files. Scanned PDF files need 4.25.82 or later and its OCR add-on (Windows x64) |
 | HWP Hands | Opening and editing Hangul HWP/HWPX documents |
 | HWPX Exporter | Exporting notes to HWPX and reusing an existing document's formatting |
 

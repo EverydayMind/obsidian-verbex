@@ -78,6 +78,15 @@ export const ui10 = {
       'This request used up what one request may send to the AI service ({calls} model calls, {files} files, {megabytes} MB), so it stopped. What was already saved stays. To go on, send "continue".',
     modelIsNotConfiguredToSupportTool:
       'Model "{p0}" is not configured to support tool calling. Enable tool calling or choose a supported model.',
+    serverNotReached:
+      'Could not connect to {host} ({reason}). Check your network connection and try again.',
+    ownServerNotReached:
+      'Could not connect to {host} ({reason}). Check that the server at this address is running.',
+    noConnectionWithin: 'no connection within {seconds} seconds',
+    noAnswerWithin:
+      'The answer did not arrive within {seconds} seconds, so the request was stopped. Try again in a moment.',
+    connectionCut:
+      'The connection to the AI service was cut ({reason}). Check your network connection and try again.',
     anUnknownErrorOccurredWhileGeneratingThe:
       'An unknown error occurred while generating the response.',
   },

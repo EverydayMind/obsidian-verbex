@@ -77,6 +77,15 @@ export const ui10 = {
       '한 번의 요청에서 AI 서비스로 보낼 수 있는 양(모델 호출 {calls}번, 파일 {files}개, {megabytes}MB)을 다 써서 멈췄습니다. 이미 저장된 내용은 그대로 있습니다. 이어서 하려면 "계속"이라고 보내세요.',
     modelIsNotConfiguredToSupportTool:
       '모델 "{p0}"은(는) 도구 호출을 지원하도록 설정되지 않았습니다. 도구 호출을 활성화하거나 지원 모델을 선택하세요.',
+    serverNotReached:
+      '{host}에 연결하지 못했습니다({reason}). 네트워크 연결을 확인한 뒤 다시 시도하세요.',
+    ownServerNotReached:
+      '{host}에 연결하지 못했습니다({reason}). 이 주소의 서버가 켜져 있는지 확인하세요.',
+    noConnectionWithin: '{seconds}초 안에 연결되지 않음',
+    noAnswerWithin:
+      '{seconds}초 안에 답을 받지 못해 요청을 멈췄습니다. 잠시 뒤 다시 시도하세요.',
+    connectionCut:
+      'AI 서비스와의 연결이 끊겼습니다({reason}). 네트워크 연결을 확인한 뒤 다시 시도하세요.',
     anUnknownErrorOccurredWhileGeneratingThe:
       '응답 생성 중 알 수 없는 오류가 발생했습니다.',
   },

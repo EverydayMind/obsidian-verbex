@@ -59,6 +59,11 @@ export class ObservationLedger {
       this.results.delete(this.results.keys().next().value as string)
   }
 
+  extend(callId: string, text: string): void {
+    const result = this.results.get(callId)
+    if (result && text.startsWith(result.text)) result.text = text
+  }
+
   /** Called with the final message array of every model request. */
   sent = (messages: readonly SentMessage[]): void => {
     const tokens: string[] = []

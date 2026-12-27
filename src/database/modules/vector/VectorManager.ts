@@ -53,7 +53,10 @@ import {
 import { IndexProgress } from '../../../types/queryProgress'
 import { coerceString } from '../../../utils/coerceString'
 import { chunkArray } from '../../../utils/common/chunk-array'
-import { RequestTimeoutError } from '../../../utils/llm/httpTransport'
+import {
+  ConnectionFailedError,
+  RequestTimeoutError,
+} from '../../../utils/llm/httpTransport'
 import { mapWithConcurrency } from '../../../utils/mapWithConcurrency'
 import { StartupDiagnostics } from '../../../utils/startupDiagnostics'
 import { DatabaseErrorReporter, logDatabaseError } from '../../errorReporter'
@@ -281,6 +284,7 @@ export function classifyEmbeddingError(error: unknown): EmbeddingErrorKind {
   ) {
     return 'rate_limit'
   }
+  if (error instanceof ConnectionFailedError) return 'connectivity'
   if (
     error instanceof RequestTimeoutError ||
     errorName(error) === 'TimeoutError' ||

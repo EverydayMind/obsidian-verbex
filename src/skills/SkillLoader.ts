@@ -42,6 +42,40 @@ function parseFrontmatter(markdown: string): {
   }
 }
 
+function splitAllowedTools(value: string): string[] {
+  const items: string[] = []
+  let current = ''
+  let depth = 0
+  for (const ch of value) {
+    if (ch === '(') {
+      depth += 1
+      current += ch
+    } else if (ch === ')') {
+      if (depth > 0) depth -= 1
+      current += ch
+    } else if (depth === 0 && (ch === ',' || /\s/.test(ch))) {
+      if (current) {
+        items.push(current)
+        current = ''
+      }
+    } else {
+      current += ch
+    }
+  }
+  if (current) items.push(current)
+  return items
+}
+
+/**
+ * Agent Skills allows space-separated tool patterns with arguments inside
+ * parentheses (e.g. `Bash(git add *)`), while legacy entries use commas.
+ */
+function parseAllowedTools(value: unknown): string[] {
+  return typeof value === 'string'
+    ? splitAllowedTools(value)
+    : toStringArray(value)
+}
+
 function toStringArray(value: unknown): string[] {
   if (Array.isArray(value)) {
     return value
@@ -99,7 +133,7 @@ function normalizeSkillFrontmatter(
     // Claude Code uses the hyphenated `allowed-tools`; accept the camelCase
     // form too for convenience.
     allowedTools: migrateStoredToolNames(
-      toStringArray(data['allowed-tools'] ?? data.allowedTools),
+      parseAllowedTools(data['allowed-tools'] ?? data.allowedTools),
     ),
     tools: migrateStoredToolNames(toStringArray(data.tools)),
     requiredPlugins: toStringArray(

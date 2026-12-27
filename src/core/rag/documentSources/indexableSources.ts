@@ -61,6 +61,10 @@ export function hasExcludedType(
   )
 }
 
+export const isInternalPath = (path: string) =>
+  path.split('/').some((part) => part.startsWith('.')) ||
+  /^Verbex(?:\/|$)/.test(path)
+
 export function shouldIndexSource(
   file: Pick<TFile, 'path' | 'extension'>,
   settings?: VerbexSettings,
@@ -70,11 +74,7 @@ export function shouldIndexSource(
   const path = file.path
   if (isAiPrivatePath(path)) return false
   if (hasExcludedType(app, file, settings)) return false
-  if (
-    path.split('/').some((part) => part.startsWith('.')) ||
-    /^Verbex(?:\/|$)/.test(path)
-  )
-    return false
+  if (isInternalPath(path)) return false
   const docs = documentSettings(settings)
   const binary = isDocumentPath(path)
   if (isTextFilePath(path)) {

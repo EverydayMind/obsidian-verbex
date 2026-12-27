@@ -59,6 +59,53 @@ export function matchSkillsByTriggers<
   return [...matched]
 }
 
+/** What stands after, or before, a name that the request uses as a folder or as the start of a file path. */
+const FOLDER_AFTER =
+  /^["'`\])」』*]*(?:\s*폴더|\s+folder\b|\/[^\n]*?\.[a-z][a-z0-9]{1,4}(?![a-z0-9]))/
+const FOLDER_BEFORE = /\bfolder\s+["'`[(「『*]*$/
+/** Longer text is pasted material, not a request that names a folder. */
+const MAX_REQUEST = 10_000
+
+/**
+ * The request without the names of the vault folders it speaks of. "Save it in
+ * the 60 Reports folder" says where a text goes, not that it is a report. Only
+ * a name that is a folder of the vault and is called one is taken out.
+ */
+export function withoutFolderNames(
+  query: string,
+  folderPaths: Iterable<string>,
+): string {
+  if (query.length > MAX_REQUEST) return query
+  const text = query.normalize('NFC').toLowerCase()
+  const names = new Set<string>()
+  for (const path of folderPaths) {
+    const full = path.normalize('NFC').toLowerCase()
+    for (const name of [full, full.slice(full.lastIndexOf('/') + 1)])
+      if (name && text.includes(name)) names.add(name)
+  }
+  const cuts: [number, number][] = []
+  // The longest name first, so that a folder's path goes as a whole.
+  for (const name of [...names].sort((a, b) => b.length - a.length)) {
+    let at = text.indexOf(name)
+    for (; at >= 0; at = text.indexOf(name, at + name.length)) {
+      const end = at + name.length
+      const before = text.slice(0, at)
+      if (
+        !/[\p{L}\p{N}]$/u.test(before) &&
+        !cuts.some(([from, to]) => at < to && end > from) &&
+        (FOLDER_AFTER.test(text.slice(end)) || FOLDER_BEFORE.test(before))
+      )
+        cuts.push([at, end])
+    }
+  }
+  return cuts
+    .sort(([a], [b]) => b - a)
+    .reduce(
+      (rest, [from, to]) => `${rest.slice(0, from)} ${rest.slice(to)}`,
+      text,
+    )
+}
+
 function keywordMatches(normalizedQuery: string, rawKeyword: string): boolean {
   if (!/[&|]/.test(rawKeyword) && !rawKeyword.trim().startsWith('!'))
     return termMatches(normalizedQuery, rawKeyword)

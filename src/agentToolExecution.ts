@@ -32,6 +32,7 @@ import {
 } from './core/tools/unknownToolArgs'
 import * as toolBatches from './provider/executeSelectedCalls'
 import { withSavedNoteHints } from './provider/interop/savedNoteHint'
+import { withTableComparisons } from './provider/interop/tableComparisonFact'
 import {
   REQUEST_TOOLS,
   executeRequestTools,
@@ -128,7 +129,7 @@ export function createAgentToolExecution(ctx: Context): Required<
     }
     return outcome
   }
-  return withSavedNoteHints(ctx, {
+  const execution = withSavedNoteHints(ctx, {
     repeats,
     executeHumanSeed: createCensusSeedExecutor(ctx, tracker, record, refuse),
     executeTool: async (call) => {
@@ -281,4 +282,5 @@ export function createAgentToolExecution(ctx: Context): Required<
       return observed
     },
   })
+  return withTableComparisons(ctx, execution)
 }

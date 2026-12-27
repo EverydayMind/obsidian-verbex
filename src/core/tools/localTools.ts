@@ -36,8 +36,8 @@ import {
 import { executeNoteTool } from './noteLocalTools'
 import { assertQueryWorkflow, queryExports } from './queryExportDispatch'
 import { getReportStyleToolDefinitions } from './reportStyleTools'
-import { executeSearchTool } from './searchLocalTools'
 import { readerProviders } from './sourceReadHint'
+import { executeVaultSearch } from './unsearchedFiles'
 
 export { DEFAULT_TOOL_REQUEST_LOG, extractLinks, formatToolRequestEntry }
 export type { ToolResult, ToolArgs, ToolExecutionContext }
@@ -181,7 +181,7 @@ export class LocalToolRegistry {
       if (FILE_LOCAL_TOOL_NAMES.includes(tool))
         return await executeFileToolWithMentions(tool, args, ctx)
       if (SEARCH_LOCAL_NAMES.includes(tool))
-        return await executeSearchTool(tool, args, ctx)
+        return await executeVaultSearch(tool, args, ctx)
       if (NOTE_LOCAL_NAMES.includes(tool))
         return await executeNoteTool(tool, args, ctx)
       if (['checklist_next', 'verify_wiki_links', 'audit_index'].includes(tool))

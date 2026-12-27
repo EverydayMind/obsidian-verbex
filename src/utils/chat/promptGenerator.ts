@@ -18,7 +18,10 @@ import { skillAvailability } from '../../skills/skillAvailability'
 import { SkillLoader } from '../../skills/SkillLoader'
 import { SkillRouter } from '../../skills/SkillRouter'
 import { contextTypeFromExtension } from '../../skills/skillScope'
-import { matchSkillsByTriggers } from '../../skills/skillTriggerMatching'
+import {
+  matchSkillsByTriggers,
+  withoutFolderNames,
+} from '../../skills/skillTriggerMatching'
 import { ChatSkillContextItem, ChatWorkflowContextItem } from '../../types/chat'
 import { RequestMessage, ResponseFormat } from '../../types/llm/request'
 import {
@@ -268,8 +271,12 @@ export class PromptGenerator {
    */
   public async selectSkillsByTriggers(query: string): Promise<string[]> {
     const skills = await this.loadSkills()
+    const folders = this.app.vault.getAllFolders?.() ?? []
     return matchSkillsByTriggers(
-      query,
+      withoutFolderNames(
+        query,
+        folders.map(({ path }) => path),
+      ),
       skills.filter(isSelectorCandidate),
       (skill) => skill.id,
     )

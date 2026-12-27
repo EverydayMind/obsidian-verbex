@@ -45,18 +45,9 @@ export function readerProviders(
   }))
 }
 
-/** Hints describe only readers actually exposed in this turn; never dispatch. */
-export async function sourceReadHint(
-  path: string,
-  ctx: ToolExecutionContext,
-): Promise<string> {
-  if (isAiPrivatePath(path)) return aiPrivateRefusalTextFor(path)
+/** Tools of this turn that read the file's format, and the state of the providers whose tools are not in it. */
+export function exposedReaders(path: string, ctx: ToolExecutionContext) {
   const extension = path.split('.').pop()?.toLowerCase()
-  if (extension && READABLE_TEXT_EXTENSIONS.includes(extension))
-    return 'note_outline/read_note_section/read_note_lines'
-  const status = await new SourceTextReader(ctx.app).inspectDocument(path)
-  if (status.state === 'ready')
-    return `note_outline/search_in_file/read_note_lines (disk_projection, version=${status.version})`
   // Descriptors spell types as ".pdf" or "pdf"; match either, never by id.
   const accepts = (types: readonly string[]) =>
     types.some((type) => type.replace(/^\./, '').toLowerCase() === extension)
@@ -84,5 +75,24 @@ export async function sourceReadHint(
         `${providerId}:${state === 'active' ? 'not_exposed_this_turn' : state}`,
     )
     .join(',')
-  return `source_state=${status.state}; ${readers.length ? `available_reader=${readers.join('/')}` : modelText.noReader(states || 'reader_installation_or_activation_unconfirmed')}${status.state === 'needs_ocr' ? modelText.ocr() : ''}`
+  return { readers, states }
+}
+
+/**
+ * Hints describe only readers actually exposed in this turn; never dispatch.
+ * `needs_ocr` is the state of the search index. A reader can recognize the text itself.
+ */
+export async function sourceReadHint(
+  path: string,
+  ctx: ToolExecutionContext,
+): Promise<string> {
+  if (isAiPrivatePath(path)) return aiPrivateRefusalTextFor(path)
+  const extension = path.split('.').pop()?.toLowerCase()
+  if (extension && READABLE_TEXT_EXTENSIONS.includes(extension))
+    return 'note_outline/read_note_section/read_note_lines'
+  const status = await new SourceTextReader(ctx.app).inspectDocument(path)
+  if (status.state === 'ready')
+    return `note_outline/search_in_file/read_note_lines (disk_projection, version=${status.version})`
+  const { readers, states } = exposedReaders(path, ctx)
+  return `source_state=${status.state}; ${readers.length ? `available_reader=${readers.join('/')}` : modelText.noReader(states || 'reader_installation_or_activation_unconfirmed')}${status.state === 'needs_ocr' && !readers.length ? modelText.ocr() : ''}`
 }

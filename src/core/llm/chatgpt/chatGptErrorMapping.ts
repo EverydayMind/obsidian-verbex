@@ -1,4 +1,5 @@
 import {
+  ConnectionFailedError,
   HttpRequestError,
   RequestTimeoutError,
 } from '../../../utils/llm/httpTransport'
@@ -106,6 +107,7 @@ export function mapChatGptError(
     error instanceof ChatGptPlanError ||
     error instanceof ContextLengthExceededError ||
     error instanceof ResponsesProtocolError ||
+    error instanceof ConnectionFailedError ||
     error instanceof RequestTimeoutError ||
     (error instanceof Error && isAbortError(error))
   )

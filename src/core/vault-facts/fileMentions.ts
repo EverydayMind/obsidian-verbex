@@ -30,7 +30,11 @@ export async function appendFileMentions(
         )
       : null
   return mention && result.kind === 'read'
-    ? { ...result, text: `${result.text}\n${mention.text}` }
+    ? {
+        ...result,
+        // Without the blank line a table at the end of the file would go on into it.
+        text: `${result.text}${result.text.endsWith('\n') ? '' : '\n'}\n${mention.text}`,
+      }
     : result
 }
 

@@ -6,7 +6,11 @@ import {
   nodeHttps,
   nodeTls,
 } from '../../platform/node/api'
-import type { IncomingMessage, NodeReadable } from '../../platform/node/http'
+import type {
+  ClientRequest,
+  IncomingMessage,
+  NodeReadable,
+} from '../../platform/node/http'
 import { runtimeTimers } from '../../platform/runtime'
 /*
  * Transport selection:
@@ -43,10 +47,39 @@ export class HttpRequestError extends Error {
 }
 
 export class RequestTimeoutError extends Error {
-  constructor(timeoutMs: number) {
+  constructor(readonly timeoutMs: number) {
     super(`Request timed out after ${timeoutMs}ms`)
     this.name = 'RequestTimeoutError'
   }
+}
+
+/** The connection to the server was never made, so nothing was sent. */
+export class ConnectionFailedError extends Error {
+  readonly code: string
+
+  constructor(
+    readonly host: string,
+    readonly cause?: Error,
+    /** Set when the connection was given up because it took too long. */
+    readonly waitedMs?: number,
+  ) {
+    const { code = 'ETIMEDOUT' } = (cause ?? {}) as { code?: string }
+    super(
+      waitedMs === undefined
+        ? `Could not connect to ${host} (${code})`
+        : `Could not connect to ${host} within ${Math.round(waitedMs / 1000)} seconds`,
+    )
+    this.name = 'ConnectionFailedError'
+    this.code = code
+  }
+}
+
+/** Node names the system call that failed; a name with several addresses gives one error for each. */
+function failedToConnect(error: Error): boolean {
+  const { syscall, errors } = error as { syscall?: string; errors?: Error[] }
+  return errors?.length
+    ? errors.every(failedToConnect)
+    : syscall === 'connect' || syscall === 'getaddrinfo'
 }
 
 export type TlsOptions = {
@@ -349,44 +382,58 @@ async function nodeGet(
       },
     )
 
-    let settled = false
-    const rejectOnce = (error: Error) => {
-      if (settled) {
-        return
-      }
-      settled = true
-      reject(error)
-    }
-
-    request.on('error', (error) => {
-      rejectOnce(error)
-    })
-
-    request.setTimeout(timeoutMs, () => {
-      const timeoutError = new RequestTimeoutError(timeoutMs)
-      rejectOnce(timeoutError)
-      request.destroy(timeoutError)
-    })
-
-    if (signal) {
-      const abortError = new Error('Request aborted')
-      if (signal.aborted) {
-        rejectOnce(abortError)
-        request.destroy(abortError)
-        return
-      }
-      const abortHandler = () => {
-        rejectOnce(abortError)
-        request.destroy(abortError)
-      }
-      signal.addEventListener('abort', abortHandler, { once: true })
-      request.on('close', () => {
-        signal.removeEventListener('abort', abortHandler)
-      })
-    }
-
+    if (!watchRequest(request, url.host, timeoutMs, reject, signal)) return
     request.end()
   })
+}
+
+/**
+ * Rejects a request that ends before its response. Only the first reason
+ * counts, because a promise settles once. Returns false when the caller had
+ * already stopped the request.
+ */
+function watchRequest(
+  request: ClientRequest,
+  host: string,
+  timeoutMs: number,
+  reject: (error: Error) => void,
+  signal?: AbortSignal,
+): boolean {
+  const startedAt = Date.now()
+  let connected = false
+  request.on('socket', (socket) => {
+    if (socket.connecting) socket.once('connect', () => (connected = true))
+    else connected = true
+  })
+  request.on('error', (error) =>
+    reject(
+      failedToConnect(error) ? new ConnectionFailedError(host, error) : error,
+    ),
+  )
+
+  const stop = (error: Error) => {
+    reject(error)
+    request.destroy(error)
+  }
+  // Until the connection is made, Node applies the limit of its own agent
+  // (5 seconds) and reports it here too. timeoutMs counts from then on.
+  request.setTimeout(timeoutMs, () =>
+    stop(
+      connected
+        ? new RequestTimeoutError(timeoutMs)
+        : new ConnectionFailedError(host, undefined, Date.now() - startedAt),
+    ),
+  )
+
+  if (!signal) return true
+  const abort = () => stop(new Error('Request aborted'))
+  if (signal.aborted) {
+    abort()
+    return false
+  }
+  signal.addEventListener('abort', abort, { once: true })
+  request.on('close', () => signal.removeEventListener('abort', abort))
+  return true
 }
 
 function hasTlsOptions(tls?: TlsOptions): tls is TlsOptions {
@@ -509,42 +556,7 @@ async function nodePost(
       },
     )
 
-    let settled = false
-    const rejectOnce = (error: Error) => {
-      if (settled) {
-        return
-      }
-      settled = true
-      reject(error)
-    }
-
-    request.on('error', (error) => {
-      rejectOnce(error)
-    })
-
-    request.setTimeout(timeoutMs, () => {
-      const timeoutError = new RequestTimeoutError(timeoutMs)
-      rejectOnce(timeoutError)
-      request.destroy(timeoutError)
-    })
-
-    if (signal) {
-      const abortError = new Error('Request aborted')
-      if (signal.aborted) {
-        rejectOnce(abortError)
-        request.destroy(abortError)
-        return
-      }
-      const abortHandler = () => {
-        rejectOnce(abortError)
-        request.destroy(abortError)
-      }
-      signal.addEventListener('abort', abortHandler, { once: true })
-      request.on('close', () => {
-        signal.removeEventListener('abort', abortHandler)
-      })
-    }
-
+    if (!watchRequest(request, url.host, timeoutMs, reject, signal)) return
     request.write(body)
     request.end()
   })

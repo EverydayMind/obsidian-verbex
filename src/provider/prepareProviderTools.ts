@@ -1,8 +1,7 @@
-import { splitAgentHistory } from '../context/agentSourcePolicy'
 import type { ContextBudgets } from '../context/contextBudgets'
 import type { DocumentJobPending } from '../context/documentJobPendingFacts'
 import { openCheckReservations } from '../context/openNoteChecks'
-import { extractUserRequest, requestMessageText } from '../context/taskPinning'
+import { requestMessageText } from '../context/taskPinning'
 import { rememberRewriteRequest } from '../core/rewrite/rewriteTools'
 import { jobTurnTools } from '../core/tools/jobToolDispatch'
 import {
@@ -35,6 +34,7 @@ import {
   nativeExposureTrace,
   snapshotNativeExposure,
 } from './interop/exposureGates'
+import { exposureRequest } from './interop/exposureRequest'
 import { skillReservations } from './interop/exposureReservations'
 import { hiddenToolsNote } from './interop/hostCapabilities/toolAvailabilityText'
 import { NATIVE_TOOL_PREFIX } from './interop/protocol'
@@ -152,9 +152,10 @@ export async function prepareProviderTools(
     input.workflowContext ?? [],
   )
 
+  const exposureTexts = exposureRequest(input)
   const jobExposure = documentJobExposure({
     policy: jobTurn.policy,
-    request: input.request,
+    request: exposureTexts.requestText,
     required,
     entries: registry?.native?.getEntries() ?? [],
     definitions: [...getAgentToolDefinitions(), ...all],
@@ -199,12 +200,6 @@ export async function prepareProviderTools(
     .filter((message) => message.role === 'user' && !message.toolImageSource)
     .map(requestMessageText)
     .join('\n')
-  const priorUserText = splitAgentHistory(input.history ?? [], input.request)
-    .priorHistory.filter(
-      (message) => message.role === 'user' && !message.toolImageSource,
-    )
-    .map((message) => extractUserRequest(requestMessageText(message)))
-    .join('\n')
   const turnPaths = turnResourcePaths(input)
   const reservations = [
     ...skillReservations(input.activeSkills),
@@ -236,8 +231,7 @@ export async function prepareProviderTools(
       input.currentFile?.path,
       input.readNoteText,
     ),
-    requestText: input.request,
-    priorUserText,
+    ...exposureTexts,
     turnScope: scopeUncertain ? undefined : turnScope,
     turnResourcePaths: turnPaths,
     assistantChoiceText: assistantChoiceFromHistory(

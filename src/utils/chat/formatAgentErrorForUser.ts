@@ -10,6 +10,10 @@ import { ToolSupportRequiredError } from '../../core/llm/ToolSupportRequiredErro
 import { t } from '../../i18n'
 import { DisclosureBudgetError } from '../../security/promptInjectionBoundary'
 import type { ChatModel } from '../../types/chat-model.types'
+import {
+  ConnectionFailedError,
+  RequestTimeoutError,
+} from '../llm/httpTransport'
 
 function unknownContextWindowNotice(model?: ChatModel): string {
   return model && contextWindowSource(model) === 'unknown'
@@ -17,6 +21,40 @@ function unknownContextWindowNotice(model?: ChatModel): string {
         count: DEFAULT_CONTEXT_WINDOW.toLocaleString(),
       })
     : ''
+}
+
+const inSeconds = (ms: number): number => Math.round(ms / 1000)
+
+/** An address without a domain name is a server of one's own (Ollama, LM Studio). */
+const isOwnServer = (host: string): boolean =>
+  /^(\[|[^.]+$|[\d.:]+$)/.test(host)
+
+function connectionErrorText(error: Error): string | undefined {
+  if (error instanceof ConnectionFailedError) {
+    return t(
+      isOwnServer(error.host)
+        ? 'ui.formatAgentErrorForUser.ownServerNotReached'
+        : 'ui.formatAgentErrorForUser.serverNotReached',
+      {
+        host: error.host,
+        reason:
+          error.waitedMs === undefined
+            ? error.code
+            : t('ui.formatAgentErrorForUser.noConnectionWithin', {
+                seconds: inSeconds(error.waitedMs),
+              }),
+      },
+    )
+  }
+  if (error instanceof RequestTimeoutError) {
+    return t('ui.formatAgentErrorForUser.noAnswerWithin', {
+      seconds: inSeconds(error.timeoutMs),
+    })
+  }
+  const { code } = error as { code?: unknown }
+  return code === 'ECONNRESET' || code === 'EPIPE'
+    ? t('ui.formatAgentErrorForUser.connectionCut', { reason: code })
+    : undefined
 }
 
 export function formatAgentErrorForUser(
@@ -55,6 +93,6 @@ export function formatAgentErrorForUser(
     return formatChatModelReadinessMessage(error.readiness)
   }
   return error instanceof Error
-    ? error.message
+    ? (connectionErrorText(error) ?? error.message)
     : t('ui.formatAgentErrorForUser.anUnknownErrorOccurredWhileGeneratingThe')
 }
