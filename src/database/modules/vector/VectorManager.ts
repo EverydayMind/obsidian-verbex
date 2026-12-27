@@ -54,6 +54,7 @@ import { IndexProgress } from '../../../types/queryProgress'
 import { coerceString } from '../../../utils/coerceString'
 import { chunkArray } from '../../../utils/common/chunk-array'
 import { RequestTimeoutError } from '../../../utils/llm/httpTransport'
+import { mapWithConcurrency } from '../../../utils/mapWithConcurrency'
 import { StartupDiagnostics } from '../../../utils/startupDiagnostics'
 import { DatabaseErrorReporter, logDatabaseError } from '../../errorReporter'
 
@@ -107,7 +108,6 @@ type FileReadResult =
 const INSERT_ROWS = 100
 const INDEX_SAVE_INTERVAL_MS = 5 * 60 * 1000
 const FILE_READ_CONCURRENCY = 8
-const COOPERATIVE_YIELD_EVERY = 8
 
 /** Maximum time without completed embedding progress during a full rebuild. */
 export const DEFAULT_EMBEDDING_REBUILD_TIMEOUT_MS = 30 * 60 * 1000
@@ -752,6 +752,7 @@ export class VectorManager {
           options,
           isTimedOut,
         ),
+      yieldToMainThread,
     )
 
     throwIfIndexAborted(options.signal, isTimedOut())
@@ -1477,6 +1478,7 @@ export class VectorManager {
           ? file
           : null
       },
+      yieldToMainThread,
     ).then((files) => files.filter(Boolean) as TFile[])
 
     const openStale = filesToIndex.filter((file) =>
@@ -1551,30 +1553,6 @@ function batchesOfWholeFiles<T extends { path: string }>(
   }
   if (batch.length) batches.push(batch)
   return batches
-}
-
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  concurrency: number,
-  mapper: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length)
-  let cursor = 0
-  let completed = 0
-  const workerCount = Math.min(Math.max(concurrency, 1), items.length)
-  const workers = Array.from({ length: workerCount }, async () => {
-    while (cursor < items.length) {
-      const index = cursor
-      cursor += 1
-      results[index] = await mapper(items[index], index)
-      completed += 1
-      if (completed % COOPERATIVE_YIELD_EVERY === 0) {
-        await yieldToMainThread()
-      }
-    }
-  })
-  await Promise.all(workers)
-  return results
 }
 
 function yieldToMainThread(): Promise<void> {

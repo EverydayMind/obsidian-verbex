@@ -12,6 +12,7 @@ import {
   isPlainObject,
 } from '../recordCodec'
 
+import { chatMetadataOf } from './chatMetadata'
 import {
   CHAT_SCHEMA_VERSION,
   ChatConversation,
@@ -29,6 +30,13 @@ export class ChatManager extends AbstractJsonRepository<
   // Renames legacy files (whose names embedded title/updatedAt) to the
   // canonical id-only form. Memoized so it runs at most once per instance.
   private legacyMigration: Promise<void> | null = null
+
+  // What the last listing found in each file, with the size and time the file
+  // had. All conversations together can be hundreds of megabytes.
+  private listedFiles: ReadonlyMap<
+    string,
+    { size: number; mtime: number; metadata: ChatConversationMetadata }
+  > = new Map()
 
   constructor(app: App, root: string) {
     super(app, `${root}/${CHAT_DIR}`)
@@ -84,26 +92,65 @@ export class ChatManager extends AbstractJsonRepository<
   }
 
   // Title and updatedAt are no longer part of the file name, so metadata is read
-  // from each file's content rather than parsed from its name.
+  // from each file's content rather than parsed from its name. Only files that
+  // changed since the last listing are read.
   public async listMetadata(): Promise<
     (ChatConversationMetadata & { fileName: string })[]
   > {
     await this.ensureLegacyMigration()
 
-    const listed = await this.app.vault.adapter.list(this.dataDir)
-    const fileNames = listed.files
-      .map((filePath) => path.basename(filePath))
-      .filter((fileName) => fileName.endsWith('.json'))
+    const { adapter } = this.app.vault
+    const listed = await adapter.list(this.dataDir)
+    // The size and time are taken before the content is read: a file that
+    // changes in between differs from them and is read again next time.
+    const files = await Promise.all(
+      listed.files
+        .map((filePath) => path.basename(filePath))
+        .filter((fileName) => fileName.endsWith('.json'))
+        .map(async (fileName) => {
+          const filePath = normalizePath(path.join(this.dataDir, fileName))
+          try {
+            return { fileName, stat: await adapter.stat(filePath) }
+          } catch {
+            return { fileName, stat: null }
+          }
+        }),
+    )
 
+    const before = this.listedFiles
+    const unchanged = files.filter(({ fileName, stat }) => {
+      const entry = before.get(fileName)
+      return !!stat && entry?.size === stat.size && entry.mtime === stat.mtime
+    })
+    const kept = new Set(unchanged.map(({ fileName }) => fileName))
     // One corrupt file must not hide every other conversation.
-    const chats = await this.readIsolated(fileNames)
-    return chats.map(({ fileName, record: chat }) => ({
-      id: chat.id,
-      title: chat.title,
-      updatedAt: chat.updatedAt,
-      schemaVersion: chat.schemaVersion,
-      fileName,
-    }))
+    const read = await this.readIsolated(
+      files.map(({ fileName }) => fileName).filter((name) => !kept.has(name)),
+      async (fileName) => {
+        const chat = await this.read(fileName)
+        return chat && chatMetadataOf(chat)
+      },
+    )
+
+    const metadata = new Map(read.map((item) => [item.fileName, item.record]))
+    for (const fileName of kept) {
+      const entry = before.get(fileName)
+      if (entry) metadata.set(fileName, entry.metadata)
+    }
+    this.listedFiles = new Map(
+      files.flatMap(({ fileName, stat }) => {
+        const entry = metadata.get(fileName)
+        return stat && entry
+          ? [
+              [
+                fileName,
+                { size: stat.size, mtime: stat.mtime, metadata: entry },
+              ],
+            ]
+          : []
+      }),
+    )
+    return [...metadata].map(([fileName, entry]) => ({ ...entry, fileName }))
   }
 
   public async createChat(

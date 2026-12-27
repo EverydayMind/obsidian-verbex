@@ -23,7 +23,7 @@ export default function QueryProgress({
     subscribeApprovalWait,
     isAwaitingApproval,
   )
-  if (awaitingApproval && state.type !== 'idle') {
+  if (awaitingApproval && state.type !== 'idle' && state.type !== 'preparing') {
     return (
       <div className="verbex-query-progress">
         <p>
@@ -47,6 +47,15 @@ export default function QueryProgress({
       )
     case 'idle':
       return null
+    case 'preparing':
+      return (
+        <div className="verbex-query-progress">
+          <p>
+            {t('ui.QueryProgress.preparing')}
+            <DotLoader />
+          </p>
+        </div>
+      )
     case 'reading-mentionables':
       return (
         <div className="verbex-query-progress">

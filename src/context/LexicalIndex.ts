@@ -34,6 +34,7 @@ import { SourceTextReader } from '../core/rag/sourceTextReader'
 import { runtimeTimers, yieldToWindow } from '../platform/runtime'
 import { isAiPrivatePath } from '../security/aiPrivatePaths'
 import { VerbexSettings } from '../settings/schema/setting.types'
+import { mapWithConcurrency } from '../utils/mapWithConcurrency'
 import { StartupDiagnostics } from '../utils/startupDiagnostics'
 import { ensureVaultDir, nowIso } from '../verbex/vault'
 
@@ -50,7 +51,6 @@ const LEXICAL_INDEX_PATH = `${VERBEX_DIR}/index/bm25.json`
 // that need a snippet).
 const LEXICAL_SCHEMA_VERSION = 3
 const FILE_READ_CONCURRENCY = 8
-const COOPERATIVE_YIELD_EVERY = 8
 const FRONTMATTER_RE = /^---\s*\n([\s\S]*?)\n---\s*\n?/
 // Inline `#tag`: a hash immediately followed by tag chars (so `# Heading` and
 // bare `#` are excluded). Validated afterwards to reject pure-numeric tags.
@@ -958,6 +958,7 @@ export class LexicalIndexRepository {
           ),
         ]
       },
+      yieldToMainThread,
     )
     return documents.flat()
   }
@@ -991,30 +992,6 @@ function throwIfAborted(signal?: AbortSignal): void {
 
 function matchesPathPrefix(path: string, prefix?: string): boolean {
   return !prefix || path === prefix || path.startsWith(`${prefix}/`)
-}
-
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  concurrency: number,
-  mapper: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length)
-  let cursor = 0
-  let completed = 0
-  const workerCount = Math.min(Math.max(concurrency, 1), items.length)
-  const workers = Array.from({ length: workerCount }, async () => {
-    while (cursor < items.length) {
-      const index = cursor
-      cursor += 1
-      results[index] = await mapper(items[index], index)
-      completed += 1
-      if (completed % COOPERATIVE_YIELD_EVERY === 0) {
-        await yieldToMainThread()
-      }
-    }
-  })
-  await Promise.all(workers)
-  return results
 }
 
 function yieldToMainThread(): Promise<void> {

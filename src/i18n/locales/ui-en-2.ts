@@ -24,6 +24,7 @@ export const ui2 = {
     allow: 'Allow',
     abort: 'Abort',
     parameters: 'Parameters:',
+    script: 'Script:',
     result: 'Result:',
     error: 'Error:',
     noParameters: 'No parameters',
@@ -134,6 +135,7 @@ export const ui2 = {
       'Model suggestion · No workflow selected',
   },
   QueryProgress: {
+    preparing: 'Preparing your question',
     readingMentioned: 'Reading mentioned files',
     indexingFiles: 'Indexing {p0} file',
     chunksIndexed: '{p0}/{p1} chunks indexed',

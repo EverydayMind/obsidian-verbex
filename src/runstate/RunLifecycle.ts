@@ -111,14 +111,17 @@ export class RunLifecycle {
     return existing ?? this.freshRun(runId, fallbackTitle)
   }
 
-  private async refreshSnapshot(saved: VerbexRunState): Promise<void> {
+  private refreshSnapshot(saved: VerbexRunState): void {
+    // Only this run changed. Reading every run file again took longer with
+    // each run a vault keeps, and a turn saves its run many times.
+    const others = this.snapshot.pausedRuns.filter((run) => run.id !== saved.id)
     this.snapshot = {
       ...this.snapshot,
       activeRun:
         this.snapshot.activeRun?.id === saved.id || !this.snapshot.activeRun
           ? saved
           : this.snapshot.activeRun,
-      pausedRuns: await this.repository.findLatestPaused(),
+      pausedRuns: saved.status === 'paused' ? [saved, ...others] : others,
       lastError: null,
     }
     this.emit()
@@ -142,12 +145,12 @@ export class RunLifecycle {
             : this.freshRun(runId, fallbackTitle)),
       ),
     )
-    if (saved) await this.refreshSnapshot(saved)
+    if (saved) this.refreshSnapshot(saved)
     return saved
   }
 
   async saveRunAndUpdateSnapshot(run: VerbexRunState): Promise<void> {
-    await this.refreshSnapshot(await this.repository.saveRun(run))
+    this.refreshSnapshot(await this.repository.saveRun(run))
   }
 
   /**
@@ -161,7 +164,7 @@ export class RunLifecycle {
     const saved = await this.repository.updateRun(updated.id, (latest) =>
       latest ? rebaseRun(base, updated, latest) : updated,
     )
-    if (saved) await this.refreshSnapshot(saved)
+    if (saved) this.refreshSnapshot(saved)
   }
 
   /** Append only to a live persisted run; never revive a deleted run on abort. */
@@ -178,7 +181,7 @@ export class RunLifecycle {
               : false,
           }),
     )
-    if (saved) await this.refreshSnapshot(saved)
+    if (saved) this.refreshSnapshot(saved)
   }
 
   /** Save completion artifacts even if this execution's abort was already recorded. */
@@ -205,7 +208,7 @@ export class RunLifecycle {
           : false,
       })
     })
-    if (saved) await this.refreshSnapshot(saved)
+    if (saved) this.refreshSnapshot(saved)
   }
 
   async updateRunArtifacts(

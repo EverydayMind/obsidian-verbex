@@ -247,10 +247,10 @@ export async function prepareProviderTools(
     preferredResourcePaths: turnPaths.length
       ? turnPaths
       : (input.priorDocumentPaths ?? []),
-    // Historical paths discover tools only; scope and active-path notes below
-    // still use this turn's actual files.
+    // Historical paths only discover tools; the notes below use this turn's.
     resourcePaths: [...turnPaths, ...(input.priorDocumentPaths ?? [])],
     reservations,
+    inputBudget: input.contextBudgets?.input,
   }
   const notesFor = providerNoteRenderer({
     registry,

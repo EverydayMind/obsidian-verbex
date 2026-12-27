@@ -98,6 +98,10 @@ export const ui3 = {
     newChat: '새 채팅',
     promptTemplates: '프롬프트 템플릿',
     selecting: 'Skill/Workflow 선택 중...',
+    stillWorking:
+      "아직 앞 요청을 처리하고 있습니다. 끝난 뒤 다시 보내거나 '생성 중단'을 누르세요.",
+    reviewFirst:
+      "먼저 추천 Skill/Workflow 검토에서 '진행'이나 '취소'를 누르세요.",
     reviewRecommended: '추천 Skill/Workflow 검토',
     proceed: '진행',
     workflow: 'Workflow: {p0}',

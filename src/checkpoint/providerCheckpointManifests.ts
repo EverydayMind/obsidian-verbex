@@ -7,7 +7,7 @@ export type ManifestReadReason =
   | 'read_failed'
   | 'parse_failed'
   | 'schema_unsupported'
-type ReadResult =
+export type ReadResult =
   | {
       kind: 'ok'
       record: ProviderCheckpointRecord
@@ -17,7 +17,7 @@ type ReadResult =
   | { kind: 'missing' }
   | { kind: 'unreadable'; reason: ManifestReadReason }
 
-type Adapter = App['vault']['adapter']
+export type Adapter = App['vault']['adapter']
 const locks = new WeakMap<App, Map<string, Promise<void>>>()
 
 async function readOne(

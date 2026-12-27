@@ -153,6 +153,13 @@ type PendingSelection = {
   workflowContext: ChatWorkflowContextItem[]
 }
 
+type UserMessageSubmission = {
+  inputChatMessages: ChatMessage[]
+  resetSubmittedInput?: boolean
+  confirmedSelection?: boolean
+  unavailableSkillIds?: string[]
+}
+
 const seenSkillDiagnosticKeys = new Set<string>()
 
 const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
@@ -517,18 +524,13 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
     [promptGenerator],
   )
 
-  const handleUserMessageSubmit = useCallback(
+  const submitUserMessage = useCallback(
     async ({
       inputChatMessages,
       resetSubmittedInput = false,
       confirmedSelection = false,
       unavailableSkillIds,
-    }: {
-      inputChatMessages: ChatMessage[]
-      resetSubmittedInput?: boolean
-      confirmedSelection?: boolean
-      unavailableSkillIds?: string[]
-    }): Promise<ChatSubmissionResult> => {
+    }: UserMessageSubmission): Promise<ChatSubmissionResult> => {
       const submitted = inputChatMessages.at(-1)
       if (submitted?.role === 'user') {
         if (!isWebHandsEnabled(app)) delete submitted.browserContext
@@ -570,9 +572,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
 
       cancelLegacyResolution()
       abortActiveStreams()
-      setQueryProgress({
-        type: 'idle',
-      })
+      setQueryProgress({ type: 'preparing' })
 
       const lastMessage = inputChatMessages.at(-1)
       if (lastMessage?.role !== 'user') {
@@ -701,7 +701,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
                 selection,
                 false,
               )
-              return await handleUserMessageSubmit({
+              return await submitUserMessage({
                 inputChatMessages: [...inputChatMessages.slice(0, -1), message],
                 resetSubmittedInput: true,
                 confirmedSelection: true,
@@ -899,6 +899,22 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
     ],
   )
 
+  // Says at once that the question was taken: the steps before the first
+  // request (plugin discovery, Skills) take seconds on a busy computer.
+  const handleUserMessageSubmit = useCallback(
+    async (submission: UserMessageSubmission) => {
+      setQueryProgress({ type: 'preparing' })
+      try {
+        return await submitUserMessage(submission)
+      } finally {
+        setQueryProgress((now) =>
+          now.type === 'preparing' ? { type: 'idle' } : now,
+        )
+      }
+    },
+    [submitUserMessage],
+  )
+
   // The agentic loop / tool execution is in flight whenever the submit
   // mutation is pending or we are still picking skills for the first turn.
   const isAgentBusy =
@@ -906,6 +922,14 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
     isSelectingSkills ||
     isPreparingSelection ||
     pendingSelection !== null
+  const tellBusy = () =>
+    new Notice(
+      t(
+        pendingSelection === null
+          ? 'ui.Chat.stillWorking'
+          : 'ui.Chat.reviewFirst',
+      ),
+    )
 
   /**
    * Companion plugins use the same path as the visible chat input. This keeps
@@ -1402,6 +1426,7 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
           <ChatListDropdown
             chatList={chatList}
             currentConversationId={currentConversationId}
+            onOpen={() => void refreshChatList()}
             onSelect={async (conversationId) => {
               if (conversationId === currentConversationId) return
               await handleLoadConversation(conversationId)
@@ -1573,8 +1598,8 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
                 )
               }}
               onSubmit={(content) => {
-                if (isAgentBusy) return
                 if (editorStateToPlainText(content).trim() === '') return
+                if (isAgentBusy) return void tellBusy()
                 void handleUserMessageSubmit({
                   inputChatMessages: [
                     ...groupedChatMessages
@@ -1751,8 +1776,8 @@ const Chat = forwardRef<ChatRef, ChatProps>((props, ref) => {
           }))
         }}
         onSubmit={(content) => {
-          if (isAgentBusy) return
           if (editorStateToPlainText(content).trim() === '') return
+          if (isAgentBusy) return void tellBusy()
           void handleUserMessageSubmit({
             inputChatMessages: [...chatMessages, { ...inputMessage, content }],
             resetSubmittedInput: true,

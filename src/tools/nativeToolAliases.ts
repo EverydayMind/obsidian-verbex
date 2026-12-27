@@ -64,6 +64,7 @@ export const NATIVE_TOOL_TITLES: Record<string, string> = {
   open_in_obsidian: ko.ui.nativeToolTitles.openInObsidian,
   read_canvas: ko.ui.nativeToolTitles.readCanvas,
   edit_canvas: ko.ui.nativeToolTitles.editCanvas,
+  run_script: ko.ui.nativeToolTitles.runScript,
 }
 
 /** Titles are input aliases in both languages, independent of the UI locale. */

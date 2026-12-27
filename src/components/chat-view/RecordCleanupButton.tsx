@@ -62,6 +62,9 @@ export function RecordCleanupButton({
                 plugin.nativeProviderHost.releaseDocuments(chat),
               ).catch(() => undefined)
             if (chats.size > 0) await onChatsDeleted()
+            // The status counts the paused runs from what it read last.
+            if (result.deleted.some((item) => item.target === 'runs'))
+              await plugin.verbexController.refresh()
           },
         }).open()
       }

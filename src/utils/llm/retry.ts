@@ -71,10 +71,15 @@ export function isToolChoiceGrammarLimitError(error: unknown): boolean {
   )
 }
 
+const ABORTED = 'Request aborted'
+
+/** The error of a request that was stopped on purpose. */
+export const requestAborted = (): Error => new Error(ABORTED)
+
 export function isAbortError(error: unknown): boolean {
   return (
     error instanceof Error &&
-    (error.name === 'AbortError' || error.message === 'Request aborted')
+    (error.name === 'AbortError' || error.message === ABORTED)
   )
 }
 

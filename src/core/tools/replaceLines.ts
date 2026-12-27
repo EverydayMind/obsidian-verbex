@@ -3,10 +3,13 @@
  * copied to be found. The first line is given as text too: it shows that the
  * numbers still point at the same block.
  */
+import { L } from '../../i18n/modelText'
+
 import { blockAt } from './markdownLines'
 
 export type LineRange = { from: number; to: number }
-type Replaced = { after: string } | { error: string }
+/** `note` is for the caller when the range was not taken as it was given. */
+type Replaced = { after: string; note?: string } | { error: string }
 
 /** The range, undefined when no line is given, or null when the two do not make a range. */
 export function lineRange(
@@ -40,15 +43,25 @@ function sameAs(wanted: string, lines: string[]): (line: string) => boolean {
   return () => false
 }
 
+/** A caller that counts its own text is easily off by the empty line at its end. */
+const LOOSE_END = 2
+
 export function replaceLines(
   text: string,
-  { from, to }: LineRange,
+  range: LineRange,
   first: string,
   added: string,
 ): Replaced {
   const raw = text.split('\n')
   const count = raw.at(-1) === '' ? raw.length - 1 : raw.length
-  if (to > count) return { error: `The file has ${count} lines.` }
+  const { from } = range
+  if (from > count) return { error: `The file has ${count} lines.` }
+  // Farther behind the end, the numbers can be those of an older, longer file.
+  if (range.to > count + LOOSE_END)
+    return {
+      error: `The file has ${count} lines. To replace everything from line ${from} on, give end_line ${count}.`,
+    }
+  const to = Math.min(range.to, count)
   const plain = raw.map((line) => line.replace(/\r$/, ''))
 
   const old = first.split(/\r?\n/)
@@ -106,5 +119,19 @@ export function replaceLines(
   ]
   if (to === raw.length && out.length)
     out[out.length - 1] = out[out.length - 1].replace(/\r$/, '')
-  return { after: out.join('\n') }
+  const after = out.join('\n')
+  if (range.to === to) return { after }
+  // Should the file have become shorter meanwhile, the line that went last tells it.
+  const last =
+    plain
+      .slice(from - 1, to)
+      .filter((line) => line.trim())
+      .at(-1) ?? ''
+  return {
+    after,
+    note: L({
+      ko: `파일이 ${to}번째 줄에서 끝나서 end_line ${range.to} 대신 거기까지 바꿨습니다. 바꾼 부분의 마지막 줄: ${shown(last)}`,
+      en: `The file ends at line ${to}, so the block was replaced up to there instead of end_line ${range.to}. The last line replaced: ${shown(last)}`,
+    }),
+  }
 }

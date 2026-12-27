@@ -65,13 +65,20 @@ export async function prepareOutputPaths(input: {
 }): Promise<Result> {
   const name = outputBaseName(input.samplePath, input.outputName)
   const requested = input.vaultPath(`Outputs/${name}.hwpx`)
+  // One look over the save records serves every name tried below.
+  let scanned: ReturnType<ProviderCheckpointStore['scan']> | undefined
+  const checkpoints = { scan: () => (scanned ??= input.checkpoints.scan()) }
   for (let number = 1; number <= 10000; number++) {
     const base = `Outputs/${name}${number === 1 ? '' : `-${number}`}`
     if (`${name}${number === 1 ? '' : `-${number}`}.hwpx`.length > 255)
       throw new Error('Output name is too long to add a collision suffix.')
     const outputPath = input.vaultPath(`${base}.hwpx`)
     const draftPath = input.vaultPath(`${base}.md`)
-    const guard = await guardDocumentOutput({ ...input, path: outputPath })
+    const guard = await guardDocumentOutput({
+      ...input,
+      checkpoints,
+      path: outputPath,
+    })
     if (guard.state === 'checkpoint_records_unreadable')
       return {
         state: 'blocked' as const,

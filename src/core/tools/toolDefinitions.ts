@@ -7,6 +7,8 @@ import {
   isVerbatimOperationIntent,
   isWholeTransformIntent,
 } from '../routing/scopeDecision'
+import { SCRIPT_ROUTE } from '../script/scriptRoute'
+import { RUN_SCRIPT } from '../script/scriptSwitch'
 
 import { ENGLISH_FORMAT_REUSE, ENGLISH_TOOL_ROUTES } from './englishToolRoutes'
 import { explicitlyNamedTools } from './explicitToolMentions'
@@ -114,6 +116,7 @@ const SIMPLE_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
     pattern: /합계|총합|합산|누계|평균|중앙값|표준편차|최[댓대]값|최[솟소]값/,
     names: ['query_notes'],
   },
+  { pattern: SCRIPT_ROUTE, names: [RUN_SCRIPT] },
   { pattern: DELETE_FILE_ROUTE, names: ['delete_file'] },
   { pattern: MOVE_FILE_ROUTE, names: ['move_file'] },
   { pattern: RENAME_FILE_ROUTE, names: ['rename_file'] },

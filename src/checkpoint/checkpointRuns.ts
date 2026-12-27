@@ -1,6 +1,9 @@
+import { mapWithConcurrency } from '../utils/mapWithConcurrency'
+
 import type { BinaryCheckpointManager } from './BinaryCheckpointManager'
 import type { CheckpointManager } from './CheckpointManager'
 import { listCheckpointItems } from './listCheckpointItems'
+import { RECORD_LANES } from './providerCheckpointScan'
 import type { ProviderCheckpointStore } from './ProviderCheckpointStore'
 import {
   isRestorableBinary,
@@ -23,25 +26,23 @@ export async function listRestorableRuns(
   limit = 30,
 ): Promise<RestorableRun[]> {
   const { text, provider, binary } = deps
-  const ids = new Set(
-    (
-      await Promise.all([
-        text.listRunIds(),
-        provider.listRunIds(),
-        binary.listRunIds(),
-      ])
-    ).flat(),
+  const ids = [
+    ...new Set(
+      (
+        await Promise.all([
+          text.listRunIds(),
+          provider.listRunIds(),
+          binary.listRunIds(),
+        ])
+      ).flat(),
+    ),
+  ]
+  const itemsOfRuns = await mapWithConcurrency(ids, RECORD_LANES, (runId) =>
+    listCheckpointItems(text, provider, binary, runId, false),
   )
   const runs: RestorableRun[] = []
-  for (const runId of ids) {
-    const items = await listCheckpointItems(
-      text,
-      provider,
-      binary,
-      runId,
-      false,
-    )
-    const remaining = items.flatMap((item) => {
+  for (const [index, runId] of ids.entries()) {
+    const remaining = itemsOfRuns[index].flatMap((item) => {
       if (item.kind === 'text')
         return item.record.applyTracking === 1 && !item.paths.length
           ? []

@@ -4,6 +4,10 @@ import {
   CORE_TOOL_REGISTRY,
   getCoreToolDefinitions,
 } from '../obsidian-core/coreTools'
+import {
+  SCRIPT_TOOL_REGISTRY,
+  getScriptToolDefinitions,
+} from '../script/scriptDefinition'
 import { TIDY_TOOL_REGISTRY, getTidyToolDefinitions } from '../tidy/tidyTools'
 import {
   CONVENTION_TOOL_REGISTRY,
@@ -21,6 +25,7 @@ export const FAMILY_TOOL_REGISTRY: Record<
   ...vaultFacts.VAULT_FACT_TOOL_REGISTRY,
   ...CONVENTION_TOOL_REGISTRY,
   ...CORE_TOOL_REGISTRY,
+  ...SCRIPT_TOOL_REGISTRY,
 }
 
 export function getFamilyToolDefinitions(
@@ -31,5 +36,6 @@ export function getFamilyToolDefinitions(
     ...vaultFacts.getVaultFactToolDefinitions(locale),
     ...getConventionToolDefinitions(locale),
     ...getCoreToolDefinitions(locale),
+    ...getScriptToolDefinitions(locale),
   ]
 }

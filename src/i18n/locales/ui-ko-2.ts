@@ -24,6 +24,7 @@ export const ui2 = {
     allow: '허용',
     abort: '중단',
     parameters: '매개변수:',
+    script: '스크립트:',
     result: '결과:',
     error: '오류:',
     noParameters: '매개변수 없음',
@@ -130,6 +131,7 @@ export const ui2 = {
     modelSuggestionNoWorkflowSelected: '모델 제안 · 워크플로가 선택되지 않음',
   },
   QueryProgress: {
+    preparing: '질문을 준비하는 중',
     readingMentioned: '언급된 파일 읽는 중',
     indexingFiles: '파일 {p0}개 색인 중',
     chunksIndexed: '청크 {p0}/{p1}개 색인 완료',

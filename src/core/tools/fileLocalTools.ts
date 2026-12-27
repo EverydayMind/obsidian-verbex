@@ -961,19 +961,20 @@ export async function executeFileTool(
       const { path, before } = target
       if (before === null)
         return { kind: 'error', message: `File not found: ${requestedPath}` }
-      const modify = (after: string) =>
+      const modify = (after: string, resultSummary?: string) =>
         changeHelper('replace_in_file', {
           op: 'modify',
           kind: 'body',
           path,
           before,
           after,
+          ...(resultSummary ? { resultSummary } : {}),
         })
       if (range) {
         const done = replaceLines(before, range, oldString, newString)
         return 'error' in done
           ? { kind: 'error', message: `replace_in_file: ${done.error}` }
-          : modify(done.after)
+          : modify(done.after, done.note)
       }
 
       const replaceAll = args.replace_all === true

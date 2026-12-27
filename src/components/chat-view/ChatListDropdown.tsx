@@ -114,6 +114,7 @@ function ChatListItem({
 export function ChatListDropdown({
   chatList,
   currentConversationId,
+  onOpen,
   onSelect,
   onDelete,
   onUpdateTitle,
@@ -121,41 +122,54 @@ export function ChatListDropdown({
 }: {
   chatList: ChatConversationMetadata[]
   currentConversationId: string
+  /** The list is about to be seen: conversations may have been added elsewhere. */
+  onOpen: () => void
   onSelect: (conversationId: string) => Promise<void>
   onDelete: (conversationId: string) => Promise<void>
   onUpdateTitle: (conversationId: string, newTitle: string) => Promise<void>
   children: React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  const [focusedIndex, setFocusedIndex] = useState<number>(0)
+  // By id: the list changes while it is open, each time an answer that runs is
+  // saved. That must not move the focus or end the typing of a title.
+  const [focusedId, setFocusedId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const focusedIndex = Math.max(
+    0,
+    chatList.findIndex(
+      (chat) => chat.id === (focusedId ?? currentConversationId),
+    ),
+  )
 
   useEffect(() => {
     if (open) {
-      const currentIndex = chatList.findIndex(
-        (chat) => chat.id === currentConversationId,
-      )
-      setFocusedIndex(currentIndex === -1 ? 0 : currentIndex)
+      setFocusedId(null)
       setEditingId(null)
     }
-  }, [open, chatList, currentConversationId])
+  }, [open, currentConversationId])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === 'ArrowUp') {
-        setFocusedIndex(Math.max(0, focusedIndex - 1))
-      } else if (e.key === 'ArrowDown') {
-        setFocusedIndex(Math.min(chatList.length - 1, focusedIndex + 1))
-      } else if (e.key === 'Enter') {
+      const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+      if (step) {
+        const next = chatList[focusedIndex + step]
+        if (next) setFocusedId(next.id)
+      } else if (e.key === 'Enter' && chatList[focusedIndex]) {
         void onSelect(chatList[focusedIndex].id)
         setOpen(false)
       }
     },
-    [chatList, focusedIndex, setFocusedIndex, onSelect],
+    [chatList, focusedIndex, onSelect],
   )
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) onOpen()
+      }}
+    >
       <Popover.Trigger asChild>
         <button
           className="clickable-icon"
@@ -183,7 +197,7 @@ export function ChatListDropdown({
                   isFocused={focusedIndex === index}
                   isEditing={editingId === chat.id}
                   onMouseEnter={() => {
-                    setFocusedIndex(index)
+                    setFocusedId(chat.id)
                   }}
                   onSelect={async () => {
                     await onSelect(chat.id)

@@ -2,6 +2,8 @@ import type { SelectEmbedding } from '../database/schema'
 
 export type QueryProgressState =
   | { type: 'census-report' }
+  /** Between Enter and the first request: plugins are asked again, Skills are read. */
+  | { type: 'preparing' }
   | {
       type: 'reading-mentionables'
     }

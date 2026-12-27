@@ -306,6 +306,21 @@ export function VerbexPermissionsSection() {
         />
       </ObsidianSetting>
 
+      <ObsidianSetting
+        name={t('settings.permissionsSection.scriptCalculations.name')}
+        desc={t('settings.permissionsSection.scriptCalculations.desc')}
+      >
+        <ObsidianToggle
+          value={settings.verbex.script.enabled}
+          onChange={(enabled) => {
+            void setSettings({
+              ...settings,
+              verbex: { ...settings.verbex, script: { enabled } },
+            })
+          }}
+        />
+      </ObsidianSetting>
+
       <SettingsAdvanced>
         <ObsidianSetting
           name={t('settings.permissionsSection.alwaysRequireApproval.name')}

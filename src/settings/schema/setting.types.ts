@@ -415,6 +415,9 @@ export const verbexSettingsSchema = z.object({
           observed: z.boolean().catch(true),
         })
         .catch({ enabled: true, observed: true }),
+      script: z
+        .object({ enabled: z.boolean().catch(true) })
+        .catch({ enabled: true }),
     })
     .catch({
       search: verbexSearchSchema.parse({}),
@@ -426,6 +429,7 @@ export const verbexSettingsSchema = z.object({
       linkSuggestions: linkSuggestionsSchema.parse({}),
       cli: { searchEnabled: false },
       conventions: { enabled: true, observed: true },
+      script: { enabled: true },
     }),
 
   // RAG Options

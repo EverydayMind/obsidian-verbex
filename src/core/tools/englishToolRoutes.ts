@@ -1,3 +1,6 @@
+import { ENGLISH_SCRIPT_ROUTE } from '../script/scriptRoute'
+import { RUN_SCRIPT } from '../script/scriptSwitch'
+
 import {
   DELETE_FILE_ROUTE,
   MOVE_FILE_ROUTE,
@@ -67,6 +70,7 @@ export const ENGLISH_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
     pattern: /\b(?:sum|total|average|mean|median|standard deviation)\b/i,
     names: ['query_notes'],
   },
+  { pattern: ENGLISH_SCRIPT_ROUTE, names: [RUN_SCRIPT] },
   {
     pattern:
       /\b(?:undo|revert|rollback|roll back|put it back|(?:cancel|discard) (?:the )?(?:last|latest|recent) (?:change|edit)|restore)\b/i,

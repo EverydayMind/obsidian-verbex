@@ -116,6 +116,9 @@ import {
 } from './core/rag/semanticPreparation'
 import { SourceTextReader } from './core/rag/sourceTextReader'
 import { installRewrite } from './core/rewrite/rewriteRuntime'
+import { SCRIPT_SANDBOX } from './core/script/assets'
+import { configureScriptSandbox } from './core/script/runScript'
+import { setScriptSwitch } from './core/script/scriptSwitch'
 import { registerVaultConventionsEvents } from './core/vault-conventions/VaultConventionsService'
 import { DatabaseManager } from './database/DatabaseManager'
 import { PGLiteAbortedException } from './database/exception'
@@ -415,6 +418,8 @@ export default class VerbexPlugin extends Plugin {
     await this.startupDiagnostics.measure('settings:load', () =>
       this.loadSettings(),
     )
+    configureScriptSandbox(SCRIPT_SANDBOX)
+    setScriptSwitch(() => this.settings.verbex.script.enabled)
     this.startupDiagnostics.mark('settings:loaded', {
       searchMode: this.settings.verbex.search.mode,
       providerCount: this.settings.providers.length,

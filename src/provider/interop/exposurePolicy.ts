@@ -8,19 +8,32 @@ import type { NativeToolEntry } from './NativeProviderHost'
 import { isHostOnlyTool } from './protocol'
 import { NativeTurnScope } from './turnScope'
 
-export const MAX_NATIVE_DEFINITION_TOKENS = 8000
-const REEXPOSURE_INPUT_SHARE = 0.1
-const MAX_REEXPOSURE_DEFINITION_TOKENS = 16000
+/** Plugin tool definitions of one request, for a small or unknown model too. */
+export const MIN_NATIVE_DEFINITION_LIMIT = 8000
+const FIRST_REQUEST_CEILING = 10000
+const REEXPOSURE_CEILING = 16000
 
-/** D14: only model-requested additions can raise the total native limit. */
-export function reexposureDefinitionLimit(inputBudget = 0): number {
-  if (!Number.isFinite(inputBudget)) return MAX_NATIVE_DEFINITION_TOKENS
-  return Math.max(
-    MAX_NATIVE_DEFINITION_TOKENS,
-    Math.min(
-      Math.floor(inputBudget * REEXPOSURE_INPUT_SHARE),
-      MAX_REEXPOSURE_DEFINITION_TOKENS,
-    ),
+/** D14: a tenth of the input budget of the model that receives the request. */
+function definitionShare(inputBudget = 0): number {
+  const share = Number.isFinite(inputBudget) ? inputBudget * 0.1 : 0
+  return Math.max(MIN_NATIVE_DEFINITION_LIMIT, Math.floor(share))
+}
+
+export function firstRequestDefinitionLimit(inputBudget?: number): number {
+  return Math.min(definitionShare(inputBudget), FIRST_REQUEST_CEILING)
+}
+
+/**
+ * D14: the total with the tools a model asks for in the same turn. What the
+ * first request may take beyond the minimum is added here, so that it does not
+ * use up the room for those tools.
+ */
+export function reexposureDefinitionLimit(inputBudget?: number): number {
+  return Math.min(
+    definitionShare(inputBudget) +
+      firstRequestDefinitionLimit(inputBudget) -
+      MIN_NATIVE_DEFINITION_LIMIT,
+    REEXPOSURE_CEILING,
   )
 }
 
@@ -48,6 +61,8 @@ export type NativeExposure = {
   reservations?: readonly SkillReservation[]
   /** B4: leave out optional groups the current request does not match. */
   demoteUnmatchedOptional?: boolean
+  /** Input budget of the model that receives the request (D14). */
+  inputBudget?: number
 }
 
 /**
@@ -71,7 +86,7 @@ export async function selectNativeTools(
   const groups = nativeExposureGroups(entries, policy)
   const allocation = await allocateNativeGroups(
     groups,
-    MAX_NATIVE_DEFINITION_TOKENS,
+    firstRequestDefinitionLimit(policy.inputBudget),
     {
       reservations: policy.reservations ?? [],
       entries,

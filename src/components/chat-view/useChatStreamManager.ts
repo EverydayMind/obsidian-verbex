@@ -29,6 +29,7 @@ import { markRunStateOnError } from '../../utils/chat/runStateOnError'
 import { summarizeToolCall } from '../../utils/chat/toolCallSummary'
 import { toolOutcomeResponse } from '../../utils/chat/toolOutcomeResponse'
 import { inlineCode } from '../../utils/inlineCode'
+import { isAbortError, requestAborted } from '../../utils/llm/retry'
 import { uuidv4 } from '../../utils/uuid'
 import { ConfirmModal } from '../modals/ConfirmModal'
 import { ErrorModal } from '../modals/ErrorModal'
@@ -713,11 +714,12 @@ export function useChatStreamManager({
         }
       } catch (error) {
         streamUpdates.flush()
-        // Ignore AbortError
-        if (error instanceof Error && error.name === 'AbortError') {
+        // The user stopped the answer. A connection that is cut while the
+        // answer arrives ends with an error of its own.
+        if (abortController.signal.aborted || isAbortError(error)) {
           finalizeActiveLargeFileCards('cancelled')
           setChatMessages((previous) =>
-            markRunStateOnError(previous, responseId, error),
+            markRunStateOnError(previous, responseId, requestAborted()),
           )
           return
         }

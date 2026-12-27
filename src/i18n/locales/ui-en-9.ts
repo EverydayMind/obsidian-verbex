@@ -63,14 +63,17 @@ export const ui9 = {
     openInObsidian: 'Open in Obsidian',
     readCanvas: 'Read canvas',
     editCanvas: 'Edit canvas',
+    runScript: 'Script calculation',
   },
   nativeCatalog: {
     pluginNotInstalledDisabled: 'Plugin not installed / disabled',
+    switchedOff: 'Off',
     available: 'Available',
     workflowOnly: 'Workflow only',
     settingsCorePluginsEnableNoteComposer:
       'Settings → Core plugins → enable Note Composer',
     settingsCorePluginsEnable: 'Settings → Core plugins → enable {plugin}',
+    settingsEnableScript: 'Turn on "Script calculations" below',
   },
   catalogView: {
     notInstalled: ' (not installed)',

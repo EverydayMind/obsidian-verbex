@@ -1,6 +1,8 @@
 import { L } from '../../i18n/modelText'
 import type { VerbexSettings } from '../../settings/schema/setting.types'
 import { executeCoreTool, isCoreTool } from '../obsidian-core/coreLocalTools'
+import { RUN_SCRIPT } from '../script/scriptSwitch'
+import { executeRunScript } from '../script/scriptTool'
 import { TidyLedger, executeTidyTool, isTidyTool } from '../tidy/tidyLocalTools'
 import { executeConventionTool } from '../vault-conventions/conventionLocalTools'
 import { isConventionTool } from '../vault-conventions/conventionTools'
@@ -28,6 +30,7 @@ export function executeFamilyTool(
   if (isTidyTool(tool)) return executeTidyTool(tool, args, ctx, tidyLedger)
   if (isVaultFactTool(tool)) return executeVaultFactTool(tool, args, ctx)
   if (isCoreTool(tool)) return executeCoreTool(tool, args, ctx)
+  if (tool === RUN_SCRIPT) return executeRunScript(args, ctx)
   if (isConventionTool(tool)) {
     if (workflow)
       return Promise.resolve({

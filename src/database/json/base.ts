@@ -198,18 +198,19 @@ export abstract class AbstractJsonRepository<T, M> {
 
   /**
    * Reads many records, isolating per-file failures: healthy records are
-   * returned, each unreadable file is recorded in getListDiagnostics().
+   * returned, each unreadable file is recorded in getListDiagnostics(). `read`
+   * can return a part of the record, so that not all of them are kept in memory.
    */
-  protected async readIsolated(
+  protected async readIsolated<R = T>(
     fileNames: string[],
-    read: (fileName: string) => Promise<T | null> = (fileName) =>
-      this.read(fileName),
-  ): Promise<{ fileName: string; record: T }[]> {
+    read: (fileName: string) => Promise<R | null> = (fileName) =>
+      this.read(fileName) as Promise<R | null>,
+  ): Promise<{ fileName: string; record: R }[]> {
     const diagnostics: RecordDiagnostic[] = []
     let omitted = 0
     const results = await Promise.all(
       fileNames.map(
-        async (fileName): Promise<{ fileName: string; record: T } | null> => {
+        async (fileName): Promise<{ fileName: string; record: R } | null> => {
           try {
             const record = await read(fileName)
             return record ? { fileName, record } : null
@@ -234,7 +235,7 @@ export abstract class AbstractJsonRepository<T, M> {
       )
     }
     return results.filter(
-      (item): item is { fileName: string; record: T } => item !== null,
+      (item): item is { fileName: string; record: R } => item !== null,
     )
   }
 

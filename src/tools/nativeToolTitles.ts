@@ -61,6 +61,7 @@ export const UI_NATIVE_TOOL_TITLES: Record<string, string> = {
   open_in_obsidian: t('ui.nativeToolTitles.openInObsidian'),
   read_canvas: t('ui.nativeToolTitles.readCanvas'),
   edit_canvas: t('ui.nativeToolTitles.editCanvas'),
+  run_script: t('ui.nativeToolTitles.runScript'),
 }
 
 export { NATIVE_TOOL_TITLES } from './nativeToolAliases'

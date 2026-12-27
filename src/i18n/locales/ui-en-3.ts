@@ -101,6 +101,10 @@ export const ui3 = {
     newChat: 'New Chat',
     promptTemplates: 'Prompt Templates',
     selecting: 'Selecting skills/workflows...',
+    stillWorking:
+      'Still working on the previous request. Send this again when it has finished, or press Stop Generation.',
+    reviewFirst:
+      'First press Proceed or Cancel in the review of recommended skills/workflow.',
     reviewRecommended: 'Review recommended skills/workflow',
     proceed: 'Proceed',
     workflow: 'Workflow: {p0}',

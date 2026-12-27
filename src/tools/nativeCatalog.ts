@@ -2,6 +2,7 @@ import type { App } from 'obsidian'
 
 import { corePluginProviderId } from '../core/obsidian-core/corePluginMeta'
 import { enabledCorePlugin } from '../core/obsidian-core/internalPlugins'
+import { RUN_SCRIPT, scriptToolReady } from '../core/script/scriptSwitch'
 import { noteComposer } from '../core/tidy/noteComposerPort'
 import { TOOL_REGISTRY, getToolCatalog } from '../core/tools/toolDefinitions'
 import { t } from '../i18n'
@@ -10,6 +11,7 @@ import type { CatalogTool } from './catalogTypes'
 import { UI_NATIVE_TOOL_TITLES } from './nativeToolTitles'
 
 export function nativeToolReady(app: App, name: string): boolean {
+  if (name === RUN_SCRIPT) return scriptToolReady()
   const pluginId = TOOL_REGISTRY[name]?.requiresCorePlugin
   if (!pluginId) return true
   if (pluginId === 'note-composer') return noteComposer(app) !== null
@@ -40,16 +42,20 @@ export function nativeCatalog(app: App, toolsEnabled: boolean): CatalogTool[] {
           agentCallable: metadata.agentCallable,
           approval: 'notRequired',
           status: !ready
-            ? t('ui.nativeCatalog.pluginNotInstalledDisabled')
+            ? core
+              ? t('ui.nativeCatalog.pluginNotInstalledDisabled')
+              : t('ui.nativeCatalog.switchedOff')
             : metadata.agentCallable
               ? t('ui.nativeCatalog.available')
               : t('ui.nativeCatalog.workflowOnly'),
           action: !ready
-            ? pluginId === 'note-composer'
-              ? t('ui.nativeCatalog.settingsCorePluginsEnableNoteComposer')
-              : t('ui.nativeCatalog.settingsCorePluginsEnable', {
-                  plugin: providerId,
-                })
+            ? !core
+              ? t('ui.nativeCatalog.settingsEnableScript')
+              : pluginId === 'note-composer'
+                ? t('ui.nativeCatalog.settingsCorePluginsEnableNoteComposer')
+                : t('ui.nativeCatalog.settingsCorePluginsEnable', {
+                    plugin: providerId,
+                  })
             : undefined,
           definition: metadata.definition,
         },

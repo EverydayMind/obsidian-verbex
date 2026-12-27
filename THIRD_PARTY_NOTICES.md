@@ -64,6 +64,19 @@ MIT License, with the same permission notice as above.
 
 Copyright (c) 2025 Michael Mclaughlin
 
+## QuickJS and quickjs-emscripten
+
+Source: <https://github.com/bellard/quickjs> (2025-09-13, as WebAssembly) and
+<https://github.com/justjake/quickjs-emscripten> (0.32.0). Both are bundled in
+`main.js`.
+
+MIT License, with the same permission notice as above.
+
+quickjs-emscripten copyright (c) 2019-2024 Jake Teton-Landis
+
+QuickJS: Copyright (c) 2017-2021 Fabrice Bellard, Copyright (c) 2017-2021
+Charlie Gordon
+
 ## Local embedding model and inference runtime
 
 - multilingual-e5-small FP16 model and tokenizer: MIT; converted model

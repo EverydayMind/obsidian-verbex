@@ -1052,6 +1052,10 @@ export const en = {
         name: 'Allow external API tools',
         desc: 'Allow Local Tools categorized as external_api. Dangerous categories still require explicit approval.',
       },
+      scriptCalculations: {
+        name: 'Script calculations',
+        desc: 'Let the model write a short JavaScript program for a calculation that no other tool does in one call, such as a rule for every row, running totals or a comparison of two files. The program runs in a sandbox: it reads only the CSV, TSV, TXT, MD and JSON files that the call names, and it cannot change files or reach the internet.',
+      },
     },
     context: {
       title: 'Context Budget',

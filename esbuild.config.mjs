@@ -13,6 +13,7 @@ import { pgliteShimPlugin } from './scripts/pglite-shim.mjs'
 import { checkPgliteWasm } from './scripts/check-pglite-wasm.mjs'
 import { zodIsolationPlugin, checkBundleIsolation } from './scripts/zod-isolation.mjs'
 import { reactNestedRootPlugin, checkReactNestedRootPatch } from './scripts/react-nested-root.mjs'
+import { scriptSandboxPlugin } from './scripts/script-sandbox-plugin.mjs'
 
 await checkPgliteWasm()
 
@@ -144,6 +145,7 @@ const context = await esbuild.context({
   plugins: [
     pgliteShimPlugin({ mainThread: true }),
     zodIsolationPlugin(),
+    scriptSandboxPlugin(),
     reactNestedRoot,
   ],
 })

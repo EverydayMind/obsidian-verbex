@@ -63,14 +63,18 @@ export const ui9 = {
     openInObsidian: 'Obsidian 화면 열기',
     readCanvas: '캔버스 읽기',
     editCanvas: '캔버스 편집',
+    runScript: '스크립트 계산',
   },
   nativeCatalog: {
     pluginNotInstalledDisabled: '플러그인 미설치 / 꺼짐',
+    switchedOff: '꺼짐',
     available: '사용 가능',
     workflowOnly: '워크플로 전용',
     settingsCorePluginsEnableNoteComposer:
       '설정 → 코어 플러그인 → 노트 작성기 켜기',
     settingsCorePluginsEnable: '설정 → 코어 플러그인 → {plugin} 켜기',
+    settingsEnableScript:
+      "아래 '도구 실행 권한과 자동 모드'에서 '스크립트 계산' 켜기",
   },
   catalogView: {
     notInstalled: ' (미설치)',

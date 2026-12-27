@@ -5,6 +5,7 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { useApp } from '../../contexts/app-context'
 import { useMcp } from '../../contexts/mcp-context'
 import { usePlugin } from '../../contexts/plugin-context'
+import { RUN_SCRIPT } from '../../core/script/scriptSwitch'
 import { t } from '../../i18n'
 import type { CommitFact } from '../../provider/interop/commitStatus'
 import { toolCardLabel } from '../../provider/interop/pluginDisplayName'
@@ -23,6 +24,7 @@ import { summarizeToolCall } from '../../utils/chat/toolCallSummary'
 import CommitCard from './CommitCard'
 import DiagnosticSessionEditCard from './DiagnosticSessionEditCard'
 import { ObsidianCodeBlock } from './ObsidianMarkdown'
+import { ScriptCallDetail } from './ScriptCallDetail'
 
 export const getToolMessageContent = (message: ChatToolMessage): string => {
   return message.toolCalls
@@ -243,6 +245,9 @@ function ToolCallItem({
                   : t('ui.ToolMessage.advancedViewRawData')}
               </button>
 
+              {!showRaw && request.name === RUN_SCRIPT && (
+                <ScriptCallDetail request={request} response={response} />
+              )}
               {showRaw && (
                 <>
                   <div className="verbex-toolcall-content-section">

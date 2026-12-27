@@ -1,10 +1,17 @@
 import { App } from 'obsidian'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { editorStateToPlainText } from '../components/chat-view/chat-input/utils/editor-state-to-plain-text'
 import { useApp } from '../contexts/app-context'
 import { usePlugin } from '../contexts/plugin-context'
-import { ChatConversationMetadata } from '../database/json/chat/types'
+import {
+  chatMetadataOf,
+  withSavedChats,
+} from '../database/json/chat/chatMetadata'
+import {
+  ChatConversation,
+  ChatConversationMetadata,
+} from '../database/json/chat/types'
 import { t } from '../i18n'
 import {
   type SkillCatalogEntry,
@@ -140,8 +147,20 @@ export function useChatHistory(): UseChatHistory {
     [plugin],
   )
 
+  const wasListed = useRef(false)
+  // The latest listing, and the conversations saved since it began.
+  const listing = useRef({
+    failed: false,
+    saved: new Map<string, ChatConversationMetadata>(),
+  })
+
   const fetchChatList = useCallback(async () => {
     const startedAt = performance.now()
+    const current = {
+      failed: false,
+      saved: new Map<string, ChatConversationMetadata>(),
+    }
+    listing.current = current
     try {
       // The JSON storage service is created during onload. Reading the chat
       // list does not need skill/workflow discovery, BM25 reconciliation, or
@@ -149,7 +168,11 @@ export function useChatHistory(): UseChatHistory {
       // the full deferred plugin initialization here. Mutations and loading a
       // conversation still go through ensureChatReady below.
       const list = await chatManager.listChats()
-      setChatList(list)
+      // A listing that began later knows more.
+      if (listing.current !== current) return
+      wasListed.current = true
+      const next = withSavedChats(list, current.saved.values())
+      setChatList((shown) => (isEqual(shown, next) ? shown : next))
       const skipped = chatManager.getListDiagnostics().length
       setUnreadableChatCount(skipped)
       setInitializationError(null)
@@ -159,10 +182,13 @@ export function useChatHistory(): UseChatHistory {
         skippedUnreadable: skipped,
       })
     } catch (error) {
-      setChatList([])
-      setInitializationError(
-        error instanceof Error ? error.message : String(error),
-      )
+      if (listing.current !== current) return
+      // A list on the screen stays there; the next save or opening reads again.
+      current.failed = true
+      if (!wasListed.current)
+        setInitializationError(
+          error instanceof Error ? error.message : String(error),
+        )
       plugin.recordStartupDiagnostic('chat:list-failed', {
         durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
         error: error instanceof Error ? error.message : String(error),
@@ -173,6 +199,20 @@ export function useChatHistory(): UseChatHistory {
   useEffect(() => {
     void fetchChatList()
   }, [])
+
+  // A save changes one entry of the list. Listing all conversations after each
+  // save read every one of them from the disk, every few seconds while an
+  // answer ran.
+  const showSavedChat = useCallback(
+    async (chat: ChatConversation | null): Promise<void> => {
+      if (!chat || listing.current.failed) return fetchChatList()
+      const entry = chatMetadataOf(chat)
+      listing.current.saved.set(entry.id, entry)
+      setChatList((shown) => withSavedChats(shown, [entry]))
+      setInitializationError(null)
+    },
+    [fetchChatList],
+  )
 
   const saveConversationNow = useCallback(
     async (
@@ -207,32 +247,37 @@ export function useChatHistory(): UseChatHistory {
             normalizedSelectedWorkflowIds,
           )
         if (messagesEqual && auditLogEqual && selectionEqual) return
-        await chatManager.updateChat(existingConversation.id, {
-          messages: serializedMessages,
-          auditLog,
-          skillWorkflowSelectionMode,
-          selectedSkillIds: normalizedSelectedSkillIds,
-          selectedWorkflowIds: normalizedSelectedWorkflowIds,
-        })
+        await showSavedChat(
+          await chatManager.updateChat(existingConversation.id, {
+            messages: serializedMessages,
+            auditLog,
+            skillWorkflowSelectionMode,
+            selectedSkillIds: normalizedSelectedSkillIds,
+            selectedWorkflowIds: normalizedSelectedWorkflowIds,
+          }),
+        )
       } else {
         const firstUserMessage = messages.find((v) => v.role === 'user')
 
-        await chatManager.createChat({
-          id,
-          title: firstUserMessage?.content
-            ? editorStateToPlainText(firstUserMessage.content).substring(0, 50)
-            : 'New chat',
-          messages: serializedMessages,
-          auditLog,
-          skillWorkflowSelectionMode,
-          selectedSkillIds: normalizedSelectedSkillIds,
-          selectedWorkflowIds: normalizedSelectedWorkflowIds,
-        })
+        await showSavedChat(
+          await chatManager.createChat({
+            id,
+            title: firstUserMessage?.content
+              ? editorStateToPlainText(firstUserMessage.content).substring(
+                  0,
+                  50,
+                )
+              : 'New chat',
+            messages: serializedMessages,
+            auditLog,
+            skillWorkflowSelectionMode,
+            selectedSkillIds: normalizedSelectedSkillIds,
+            selectedWorkflowIds: normalizedSelectedWorkflowIds,
+          }),
+        )
       }
-
-      await fetchChatList()
     },
-    [chatManager, ensureChatReady, fetchChatList],
+    [chatManager, ensureChatReady, showSavedChat],
   )
 
   const createOrUpdateConversation = useMemo(
@@ -327,12 +372,13 @@ export function useChatHistory(): UseChatHistory {
       if (!conversation) {
         throw new Error('Conversation not found')
       }
-      await chatManager.updateChat(conversation.id, {
-        title,
-      })
-      await fetchChatList()
+      await showSavedChat(
+        await chatManager.updateChat(conversation.id, {
+          title,
+        }),
+      )
     },
-    [chatManager, ensureChatReady, fetchChatList],
+    [chatManager, ensureChatReady, showSavedChat],
   )
 
   return {

@@ -1,12 +1,9 @@
 import { t } from '../../i18n'
 import { ChatMessage } from '../../types/chat'
 import type { ChatModel } from '../../types/chat-model.types'
+import { isAbortError } from '../llm/retry'
 
 import { formatAgentErrorForUser } from './formatAgentErrorForUser'
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError'
-}
 
 /** Preserves any streamed text while marking its assistant turn as incomplete. */
 export function markRunStateOnError(
