@@ -200,6 +200,15 @@ function lettersLine({ read }: ScriptReply, { code, files }: ScriptSource) {
     : ''
 }
 
+function matchedLine({ matched }: ScriptReply): string {
+  if (!matched.length) return ''
+  const some = matched.map(quoted).join(', ')
+  return L({
+    ko: `따옴표로 적은 ${some}를 같은 수와 같은 값으로 보았습니다. parseCsv가 주는 수 칸은 글자가 아니라 수입니다.`,
+    en: `${some} in quotes counted as equal to the same number. Number cells from parseCsv are numbers, not text.`,
+  })
+}
+
 /** Facts beside the value: what was read, what looks wrong, how it was calculated. */
 function facts(
   reply: ScriptReply,
@@ -218,6 +227,7 @@ function facts(
         }),
       ),
     ...reply.tables.flatMap(tableLines),
+    matchedLine(reply),
     ...reply.joins.map(joinLine),
     skipped
       ? L({
@@ -293,7 +303,11 @@ export function resultText(reply: ScriptReply, source: ScriptSource): string {
 }
 
 const STRING = /(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g
-const DECIMAL = /\b(?:Decimal|sum|cutBelow|cutUp|roundTo)\b/
+const DECIMAL = /\b(?:Decimal|sum|avg|cutBelow|cutUp|roundTo)\b/
+const OF_DECIMAL =
+  /\.(?:plus|add|minus|sub|times|mul|div|mod|pow|cmp|eq|gte?|lte?)\s*\(/
+const OF_TEXT =
+  /\.(?:trim|split|replace|replaceAll|match|startsWith|endsWith|substring|padStart|toLowerCase|toUpperCase)\s*\(/
 
 function whatStopped({ kind, name, message, line }: ScriptError): string {
   const told = [name, message].filter(Boolean).join(': ')
@@ -344,12 +358,21 @@ function whatStopped({ kind, name, message, line }: ScriptError): string {
 
 /** What most often lies behind such a message, by the kind of the error alone. */
 function howToGoOn(
-  { kind, name, message, source }: ScriptError,
+  { kind, name, message, source, hides }: ScriptError,
   code: string,
 ): string {
   if (kind !== 'syntax' && kind !== 'runtime') return ''
-  const unknown = /^'(.+)' is not defined$/.exec(message)?.[1]
   const bare = (source ?? '').replace(STRING, '""')
+  const early = /^'?(.+?)'? is not initialized$/.exec(message)?.[1]
+  const unknown =
+    /^'(.+)' is not defined$/.exec(message)?.[1] ??
+    (early && bare.includes(`${early}(`) ? early : undefined)
+  const noFunction = name === 'TypeError' && message.includes('not a function')
+  if (hides)
+    return L({
+      ko: `스크립트가 만든 변수 ${hides}에 이 도구의 ${hides} 기능이 가려집니다. 변수에 다른 이름을 쓰세요(예: total).`,
+      en: `The script has a variable ${hides}, which hides the ${hides} of this tool. Give the variable another name, such as total.`,
+    })
   if (unknown ? HANGUL.test(unknown) : kind === 'syntax' && HANGUL.test(bare))
     return L({
       ko: '괄호·빈칸·기호가 들어 있거나 숫자로 시작하는 이름은 따옴표로 씁니다: r["금액(원)"], { "1월": 3 }',
@@ -360,11 +383,12 @@ function howToGoOn(
       ko: `JavaScript 자체 말고는 이것만 있습니다: ${SCRIPT_NAMES.join(', ')}`,
       en: `Beside JavaScript itself there is only: ${SCRIPT_NAMES.join(', ')}`,
     })
-  if (
-    name === 'TypeError' &&
-    message.includes('not a function') &&
-    DECIMAL.test(code)
-  )
+  if (noFunction && OF_TEXT.test(bare) && !OF_DECIMAL.test(bare))
+    return L({
+      ko: 'trim·split 같은 메서드는 글자에만 있습니다. parseCsv가 주는 수 칸은 수, 빈칸은 null입니다. 수로 견주거나 String(칸).trim()처럼 쓰세요.',
+      en: 'Only text has methods such as trim and split. From parseCsv, number cells are numbers and blank cells are null. Compare them as numbers, or write String(cell).trim().',
+    })
+  if (noFunction && (DECIMAL.test(code) || OF_DECIMAL.test(bare)))
     return L({
       ko: 'plus·times 같은 메서드는 Decimal 값에만 있습니다. 더할 때는 sum(목록)을 쓰거나 new Decimal(0)에서 시작하세요. Decimal의 메서드: plus, minus, times, div, mod, pow, abs, neg, cmp, eq, gt, gte, lt, lte, isZero, toNumber, toFixed. 버리거나 반올림할 때는 cutBelow(값, 1), roundTo(값, 0.01)',
       en: 'Methods such as plus and times exist only on Decimal values: use sum(list), or start from new Decimal(0). Methods of Decimal: plus, minus, times, div, mod, pow, abs, neg, cmp, eq, gt, gte, lt, lte, isZero, toNumber, toFixed. To cut or round: cutBelow(x, 1), roundTo(x, 0.01)',

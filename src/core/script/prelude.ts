@@ -25,6 +25,7 @@ export type Finished = {
     fraction: boolean
   }
   joins: JoinFact[]
+  matched: string[]
   skipped: number
   zeroUnit: boolean
 }
@@ -49,7 +50,12 @@ const OTHER_NUMBER = new Set([
   'toNearest',
 ])
 const toJson = JSON.stringify
-const own = { ...rounding(), abs: Math.abs, max: Math.max, min: Math.min }
+const own = {
+  ...rounding(),
+  abs: Math.abs,
+  max: Math.max,
+  min: Math.min,
+}
 const textOf: (value: unknown) => string = String
 function rounding() {
   const { round, floor, ceil, trunc } = Math
@@ -96,6 +102,8 @@ const seen = {
   converted: 0,
   rounded: new Map<string, number>(),
   joins: [] as JoinFact[],
+  tables: false,
+  matched: new Set<string>(),
   skipped: 0,
   units: new Set<string>(),
 }
@@ -176,8 +184,8 @@ proto.valueOf = function (this: D) {
   if (inside) return plainText.call(this) as string
   throw new TypeError(
     L({
-      ko: 'Decimal 값에는 + - * / < >를 쓸 수 없습니다. a.plus(b), a.minus(b), a.times(b), a.div(b), a.lt(b), a.gt(b), a.eq(b), sum(목록)을 쓰세요. 정렬할 때는 a.cmp(b), 보통 수로 바꿀 때는 a.toNumber()입니다.',
-      en: '+ - * / < > do not work on Decimal values. Use a.plus(b), a.minus(b), a.times(b), a.div(b), a.lt(b), a.gt(b), a.eq(b) and sum(list); a.cmp(b) to sort, a.toNumber() for a plain number.',
+      ko: 'Decimal 값에는 + - * / < > ==를 쓸 수 없습니다. a.plus(b), a.minus(b), a.times(b), a.div(b), a.lt(b), a.gt(b), a.eq(b), sum(목록)을 쓰세요. 정렬할 때는 a.cmp(b), 보통 수로 바꿀 때는 a.toNumber()입니다.',
+      en: '+ - * / < > == do not work on Decimal values. Use a.plus(b), a.minus(b), a.times(b), a.div(b), a.lt(b), a.gt(b), a.eq(b) and sum(list); a.cmp(b) to sort, a.toNumber() for a plain number.',
     }),
   )
 }
@@ -237,6 +245,38 @@ const toDecimals =
       )
     return decimal(value, name).toNearest(new D(10).pow(-n), mode)
   }
+// The library rounds to a whole number and says nothing about what else it was
+// given: x.round(2) made 5 of 5.25. That one is a number of decimals. Models write
+// x.floor(1) for whole units, which stays so. Any other number may be either.
+const UNITS = new Set<unknown>([1, 5])
+for (const name of ['round', 'floor', 'ceil', 'trunc', 'truncated']) {
+  const whole = Reflect.get(proto, name) as (this: D) => D
+  const rounds = name === 'round'
+  proto[name] = function (
+    this: D,
+    given: unknown = 0,
+    mode?: DecimalJs.Rounding,
+  ) {
+    const n = plain(given)
+    if (mode === undefined && (n === 0 || (n === 1 && !rounds)))
+      return whole.call(this) as D
+    if (rounds && isNumber(n) && !UNITS.has(n) && own.abs(n as number) < 10)
+      return toDecimals(
+        name,
+        mode === undefined ? DecimalJs.ROUND_HALF_UP : mode,
+      )(this, n)
+    const call = `${name}(${[given, mode]
+      .slice(0, mode === undefined ? 1 : 2)
+      .map(shown)
+      .join(', ')})`
+    throw new RangeError(
+      L({
+        ko: `Decimal의 ${call} 호출은 받지 않습니다. 자릿수 대신 단위를 적으세요: 10원 미만을 버리면 cutBelow(값, 10), 올리면 cutUp(값, 10), 소수 첫째 자리까지 반올림하면 roundTo(값, 0.1)`,
+        en: `${call} of a Decimal is not taken. Name the unit, not a number of decimals: cutBelow(x, 10) drops what is below 10, cutUp(x, 10) raises to it, roundTo(x, 0.1) rounds to one decimal`,
+      }),
+    )
+  }
+}
 const pct_change = (from: unknown, to: unknown): D => {
   const [a, b] = [decimal(from, 'pct_change'), decimal(to, 'pct_change')]
   return b.minus(a).times(100).div(a.abs())
@@ -278,6 +318,8 @@ function filled(values: D[], from: string): D[] {
   )
 }
 const average = (values: D[]): D => total(values).div(values.length)
+const avg = (...list: unknown[]): D =>
+  average(filled(numbers(list, 'avg'), 'avg'))
 /** A statistic as a plain number, with the digits that such a number holds. */
 const figure = (value: D): number =>
   Number(value.toSignificantDigits(15).toString())
@@ -389,12 +431,22 @@ function readText(path: unknown): string {
 function listFiles(folder: unknown = ''): string[] {
   return JSON.parse(host.list(String(folder))) as string[]
 }
+/**
+ * scriptCode.ts puts this around what a script compares with a number in quotes:
+ * the cell 1 equals "1", as the script means it, and "01" and null do not.
+ */
+function __asText(value: unknown, number: number, text: string): unknown {
+  if (!seen.tables || value !== number) return value
+  seen.matched.add(text)
+  return text
+}
 function parseCsv(input: unknown): Row[] {
   const text = String(input)
   // A path in place of its text.
   const { headers, rows } = JSON.parse(
     host.table(/^[^\n\r]+\.[ct]sv$/i.test(text) ? host.read(text) : text),
   ) as { headers: string[]; rows: unknown[][] }
+  seen.tables = true
   return rows.map((cells) => {
     const row = Object.create(noColumn) as Row
     for (let i = 0; i < headers.length; i++) row[headers[i]] = cells[i]
@@ -673,6 +725,7 @@ Object.assign(shared, {
   readText,
   listFiles,
   parseCsv,
+  __asText,
   num,
   join,
   Decimal,
@@ -686,6 +739,7 @@ Object.assign(shared, {
   ceil: toDecimals('ceil', DecimalJs.ROUND_CEIL),
   pct_change,
   sum,
+  avg,
   stats,
   log,
   console: { log, info: log, warn: log, error: log, debug: log, table: log },
@@ -712,6 +766,7 @@ shared.__finish = (value) => {
       rounded: [...seen.rounded].map(([name, count]) => ({ name, count })),
     },
     joins: seen.joins,
+    matched: [...seen.matched].slice(0, 5),
     skipped: seen.skipped,
     zeroUnit: seen.units.has('0'),
   }

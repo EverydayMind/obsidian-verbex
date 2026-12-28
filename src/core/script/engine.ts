@@ -15,6 +15,7 @@ import {
   type TableFact,
   emptyReply,
 } from './protocol'
+import { type FittedCode, fitCode } from './scriptCode'
 import { readTable } from './tables'
 
 /**
@@ -160,7 +161,12 @@ function arithmeticOf(
 
 type Phase = 'compile' | 'run' | 'write'
 
-function errorOf(thrown: unknown, code: string, phase: Phase): ScriptError {
+function errorOf(
+  thrown: unknown,
+  code: string,
+  phase: Phase,
+  hidden: FittedCode['hidden'],
+): ScriptError {
   const parts = (typeof thrown === 'object' && thrown ? thrown : {}) as Partial<
     Record<'name' | 'message' | 'stack', unknown>
   >
@@ -188,7 +194,19 @@ function errorOf(thrown: unknown, code: string, phase: Phase): ScriptError {
   if (!place) return { kind, name, message }
   const line = Number(place[1])
   const source = code.split('\n')[line - 1]?.trim().slice(0, 160)
-  return { kind, name, message, line, ...(source ? { source } : {}) }
+  const hides = hidden.find((call) =>
+    message.includes('not a function')
+      ? call.line === line
+      : message.replace(/'/g, '') === `${call.name} is not initialized`,
+  )?.name
+  return {
+    kind,
+    name,
+    message,
+    line,
+    ...(source ? { source } : {}),
+    ...(hides ? { hides } : {}),
+  }
 }
 
 /** The engine itself gave up: nothing in it can be asked any more. */
@@ -246,11 +264,12 @@ export function runInEngine(
     runtime.setInterruptHandler(() => (over ||= Date.now() > end))
     const vm = runtime.newContext()
     const fail = (thrown: QuickJSHandle, phase: Phase) => {
-      reply.error = errorOf(vm.dump(thrown), code, phase)
+      reply.error = errorOf(vm.dump(thrown), code, phase, hidden)
       if (over) reply.error.kind = 'time'
       return reply
     }
 
+    const { code: fitted, hidden } = fitCode(code)
     vm.setProp(vm.global, '__host', connect(vm, hostOf(request, reply), locale))
     const ready = vm.evalCode(prelude, 'prelude.js')
     if (ready.error) return fail(ready.error, 'run')
@@ -258,7 +277,7 @@ export function runInEngine(
     vm.setProp(vm.global, '__finish', vm.undefined)
 
     // On one line with the wrapper, so that line numbers are those of the script.
-    const started = vm.evalCode(`(async () => { ${code}\n})()`, SCRIPT_NAME)
+    const started = vm.evalCode(`(async () => { ${fitted}\n})()`, SCRIPT_NAME)
     if (started.error) return fail(started.error, 'compile')
     const jobs = runtime.executePendingJobs()
     if (jobs.error) return fail(jobs.error, 'run')
@@ -280,6 +299,7 @@ export function runInEngine(
       length: finished.value.length,
       stopped: finished.stopped,
       joins: finished.joins,
+      matched: finished.matched,
       skipped: finished.skipped,
       zeroUnit: finished.zeroUnit,
       arithmetic: arithmeticOf(finished.arithmetic, reply.tables),

@@ -28,6 +28,7 @@ const reply: z.ZodType<ScriptReply> = z.object({
       message: z.string().max(1000),
       line: count.optional(),
       source: z.string().max(200).optional(),
+      hides: z.string().max(20).optional(),
     })
     .optional(),
   log: words(SCRIPT_LIMITS.logLines, SCRIPT_LIMITS.logLine),
@@ -75,6 +76,7 @@ const reply: z.ZodType<ScriptReply> = z.object({
       }),
     )
     .max(5),
+  matched: words(5, 20),
   skipped: count,
   zeroUnit: z.boolean(),
   arithmetic: z.object({

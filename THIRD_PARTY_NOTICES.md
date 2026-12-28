@@ -64,6 +64,14 @@ MIT License, with the same permission notice as above.
 
 Copyright (c) 2025 Michael Mclaughlin
 
+## Acorn
+
+Source: <https://github.com/acornjs/acorn> (8.12.1, bundled in `main.js`)
+
+MIT License, with the same permission notice as above.
+
+Copyright (C) 2012-2022 by various contributors (see its AUTHORS file)
+
 ## QuickJS and quickjs-emscripten
 
 Source: <https://github.com/bellard/quickjs> (2025-09-13, as WebAssembly) and

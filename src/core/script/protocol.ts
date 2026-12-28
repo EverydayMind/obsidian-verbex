@@ -39,6 +39,7 @@ export const SCRIPT_NAMES = [
   'ceil',
   'pct_change',
   'sum',
+  'avg',
   'stats',
   'log',
 ] as const
@@ -123,6 +124,8 @@ export type ScriptError = {
   message: string
   line?: number
   source?: string
+  /** A given function that the line calls although a variable took its name. */
+  hides?: string
 }
 
 export type ScriptReply = {
@@ -141,6 +144,8 @@ export type ScriptReply = {
   /** Columns that the script asked of a row that does not have them. */
   missing: string[]
   joins: JoinFact[]
+  /** Numbers in quotes that counted as equal to the same number. */
+  matched: string[]
   /** Empty cells that sum and stats left out. */
   skipped: number
   /** A rounding unit of 0 was read as 1. */
@@ -163,6 +168,7 @@ export function emptyReply(): ScriptReply {
     tables: [],
     missing: [],
     joins: [],
+    matched: [],
     skipped: 0,
     zeroUnit: false,
     arithmetic: { state: 'none', noisy: [], converted: 0, rounded: [] },
