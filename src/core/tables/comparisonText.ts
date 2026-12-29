@@ -1,7 +1,7 @@
 import { modelMarker } from '../../i18n/modelMarkers'
 import { L } from '../../i18n/modelText'
 
-import type { TableComparison } from './compareTables'
+import type { OddRows, TableComparison } from './compareTables'
 import { type SourceTable, isColumnLetter } from './readTables'
 
 /** `unread`: the first and last row of the sheet below the ones that were read. */
@@ -53,6 +53,39 @@ function branch(prefix: string, items: string[], separator: string): string {
     text += part
   }
   return text + more(items.length - i, i === 0)
+}
+
+const LONGEST_VALUE = 60
+const MOST_ODD_COLUMNS = 2
+const quoted = (value: string) =>
+  value
+    ? `'${value.length > LONGEST_VALUE ? value.slice(0, LONGEST_VALUE) + '…' : value}'`
+    : cellText(value)
+
+function oddText({ table }: NamedTable, odd: OddRows): string {
+  const { side, rows, usualRows } = odd
+  const column = columnName(table.header, odd.column)
+  const usual = quoted(odd.usual)
+  const others = odd.others
+    .map(
+      ({ key, value, inBoth }) =>
+        cellText(key) +
+        (inBoth
+          ? L({ ko: '(두 표에 모두 있음)', en: ' (in both tables)' })
+          : '') +
+        ` ${quoted(value)}`,
+    )
+    .join(', ')
+  const blank = odd.blankRows
+    ? L({
+        ko: `, 빈칸이 ${odd.blankRows}행`,
+        en: `, ${odd.blankRows} are blank`,
+      })
+    : ''
+  return L({
+    ko: `- 견주지 않은 열 ${side}의 ${column}: ${rows}행 가운데 ${usualRows}행이 ${usual}${blank}, 다른 값은 ${others}.`,
+    en: `- Not compared, ${column} of ${side}: ${usualRows} of ${rows} rows have ${usual}${blank}; other values: ${others}.`,
+  })
 }
 
 function describe({ path, table }: NamedTable): string {
@@ -170,6 +203,14 @@ export function comparisonText(
             ko: `- 나머지 ${other}행은 두 표에 모두 있습니다.`,
             en: `- The other ${other} rows appear in both tables.`,
           })),
+    ...[a, b].flatMap((named, i) =>
+      named.unread
+        ? []
+        : comparison.odd
+            .filter(({ side }) => side === (i ? 'B' : 'A'))
+            .slice(0, MOST_ODD_COLUMNS)
+            .map((odd) => oddText(named, odd)),
+    ),
   ]
     .filter(Boolean)
     .join('\n')

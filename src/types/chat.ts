@@ -91,6 +91,10 @@ export type ChatSkillContextItem = {
   standalone?: boolean
   /** Claude Code `disable-model-invocation`: only explicit user selection may activate this skill. */
   disableModelInvocation?: boolean
+  /** Frontmatter `check-draft`: see SkillFrontmatter.checkDraft. */
+  checkDraft?: import('../core/draft-check/draftCheckKinds').DraftCheckKind[]
+  /** Frontmatter `first-step`: see SkillFrontmatter.firstStep. */
+  firstStep?: string
   batch?: BatchContract
   /** The id is no longer in the Skill catalog: shown as unavailable, never injected. */
   missing?: boolean

@@ -1,4 +1,5 @@
 import { L } from '../../i18n/modelText'
+import { isAiPrivatePath } from '../../security/aiPrivatePaths'
 import { editDistance } from '../../utils/editDistance'
 
 const MAX_SUGGESTIONS = 3
@@ -20,7 +21,12 @@ export function closestExistingPaths(
   const folder = parentOf(missing)
   const limit = Math.max(2, Math.floor(missing.length * 0.15))
   const scored = files
-    .filter((file) => parentOf(file.path) === folder && file.path !== missing)
+    .filter(
+      (file) =>
+        parentOf(file.path) === folder &&
+        file.path !== missing &&
+        !isAiPrivatePath(file.path),
+    )
     .map((file) => ({
       path: file.path,
       distance: editDistance(missing, file.path),

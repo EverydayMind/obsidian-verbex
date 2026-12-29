@@ -14,8 +14,19 @@ import { migrateUserDirFolders } from './migrateUserDirFolders'
 import { removeRetiredProviders } from './removeRetiredProviders'
 import { resetLegacyModels } from './resetLegacyModels'
 
-export const SETTINGS_SCHEMA_VERSION = 36
+export const SETTINGS_SCHEMA_VERSION = 37
 const LEGACY_DEFAULT_MAX_CONTEXT_TOKENS = 32_000
+
+/** Saved settings hold the default too, so a value equal to the old one follows it. */
+function raiseDefaultIterations(
+  data: Record<string, unknown>,
+  from: number,
+  to: number,
+): Record<string, unknown> {
+  const options = data.chatOptions as Record<string, unknown> | undefined
+  if (options?.maxAutoIterations !== from) return data
+  return { ...data, chatOptions: { ...options, maxAutoIterations: to } }
+}
 
 /** Settings before v17 reset provider and model settings to neutral defaults. */
 export const SETTING_MIGRATIONS: SettingMigration[] = [
@@ -222,11 +233,12 @@ export const SETTING_MIGRATIONS: SettingMigration[] = [
   {
     fromVersion: 34,
     toVersion: 35,
-    migrate: (data) => {
-      const options = data.chatOptions as Record<string, unknown> | undefined
-      if (options?.maxAutoIterations !== 8) return data
-      return { ...data, chatOptions: { ...options, maxAutoIterations: 16 } }
-    },
+    migrate: (data) => raiseDefaultIterations(data, 8, 16),
   },
   { fromVersion: 35, toVersion: 36, migrate: removeRetiredProviders },
+  {
+    fromVersion: 36,
+    toVersion: 37,
+    migrate: (data) => raiseDefaultIterations(data, 16, 24),
+  },
 ]

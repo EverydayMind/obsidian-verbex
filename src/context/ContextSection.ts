@@ -21,6 +21,7 @@ export type ContextSection = {
     | 'referenced_documents'
     | 'style_profiles'
     | 'document_jobs'
+    | 'skill_first_step'
   title?: string
   content: string
   kind?: ContextPacketKind

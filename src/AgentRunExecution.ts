@@ -33,6 +33,12 @@ import type { BatchContract } from './core/batch/contracts'
 import { resolveExecutionRoute } from './core/batch/executionRouter'
 import type { AgentRunResult } from './core/census/AgentRunResult'
 import { finishRunCensus } from './core/census/finishRunCensus'
+import { createDraftChecker } from './core/draft-check/draftChecker'
+import type { DraftCheckKind } from './core/draft-check/draftCheckKinds'
+import {
+  attachedVaultText,
+  requestedDraftChecks,
+} from './core/draft-check/draftCheckTurn'
 import { LargeOperationConfirm } from './core/large-document/LargeDocumentCoordinator'
 import { createReadPageDigester } from './core/large-document/readPageDigest'
 import {
@@ -145,6 +151,9 @@ export type AgentRunInput = {
     tools?: string[]
     preferredTools?: string[]
     crossDocument?: boolean
+    checkDraft?: DraftCheckKind[]
+    name?: string
+    firstStep?: string
     batch?: BatchContract
   }[]
   maxIterations?: number
@@ -491,6 +500,20 @@ export class AgentRunExecution {
         clearText: () => input.onTextUpdate?.(''),
       })
 
+      const auxiliaryInput = {
+        settings: runSettings,
+        inputBudget,
+        options: { signal: input.signal },
+        // `prepared` changes when tools are exposed again during the run.
+        get disclosureContext() {
+          return {
+            runId,
+            turnId: prepared.providerTurnId,
+            approvedConnectorVaultRead: prepared.approvedConnectorVaultRead,
+          }
+        },
+      }
+
       // Keep runSettings pinned for tool execution, too.
       assertWorkActive(input.signal)
       const loopResult = await this.ports.settings.runWithPinnedSettings(
@@ -682,18 +705,22 @@ export class AgentRunExecution {
                 plan.scopeDecision.operation === 'analysis' &&
                 requestIntent.summary(intentRequest, /요약|summari[sz]/i),
               request: intentRequest,
-              input: {
-                settings: runSettings,
-                inputBudget,
-                options: { signal: input.signal },
-                disclosureContext: {
-                  runId,
-                  turnId: prepared.providerTurnId,
-                  approvedConnectorVaultRead:
-                    prepared.approvedConnectorVaultRead,
-                },
-              },
+              input: auxiliaryInput,
               usage: aggregateUsage,
+            }),
+            checkSavedDraft: createDraftChecker({
+              kinds: activeWorkflowItem
+                ? []
+                : requestedDraftChecks(input.activeSkills),
+              request: input.request,
+              attached: () => attachedVaultText(initialMessages),
+              input: auxiliaryInput,
+              readNote: (path) => this.ports.readNoteText(path),
+              isPrivateTool: (name) =>
+                toolMetadata(name)?.privateTranscript === true,
+              addUsage: (result) => addChatUsage(aggregateUsage, result),
+              onStart: (path) =>
+                input.onStatusChange?.({ type: 'draft_check', path }),
             }),
             nextDirectiveAfterToolResult: (call, toolResult) => {
               const canonicalCallName =

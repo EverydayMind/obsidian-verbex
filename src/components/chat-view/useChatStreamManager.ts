@@ -464,6 +464,8 @@ export function useChatStreamManager({
                 type: 'output-limit-retry',
                 maxTokens: status.maxTokens,
               })
+            } else if (status.type === 'draft_check') {
+              setQueryProgress({ type: 'draft-check', path: status.path })
             } else if (status.type === 'tool_start') {
               streamUpdates.flush()
               setQueryProgress({

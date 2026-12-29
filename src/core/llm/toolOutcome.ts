@@ -24,6 +24,8 @@ export type AgentToolOutcome = {
   savedNoteChecks?: { path: string; tools: string[] }
   /** Template that create_from_template/daily_note refused because it still holds commands. */
   refusedTemplatePath?: string
+  /** An edit that changed nothing because the text it was to replace was not found. */
+  missedEdit?: import('./missedEdits').MissedEdit
   /** 이름 사전 점검 실패 — 같은 도구가 이 폴더에 나중에 적용하면 A13 해소. */
   retryFolder?: string
   links?: { updated: number; unchanged: number; broken: number; total: number }

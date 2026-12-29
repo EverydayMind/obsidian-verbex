@@ -20,6 +20,9 @@ import { ui8 } from './ui-en-8'
 import { ui9 } from './ui-en-9'
 
 export const en = {
+  draftCheck: {
+    progress: 'Comparing the saved text with its sources: {p0}',
+  },
   providerErrors: {
     keyMissing: {
       title: 'API key missing',

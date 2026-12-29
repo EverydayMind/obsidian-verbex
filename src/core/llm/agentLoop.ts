@@ -48,6 +48,7 @@ import { invalidDirectiveResponse } from './directiveResponse'
 import { executePreparedCalls } from './executeValidatedCalls'
 import { createFinalAnswerSession } from './finalAnswerSession'
 import { invalidToolArguments } from './invalidToolArguments'
+import { tellMissedEdits } from './missedEdits'
 import {
   type MutationLogEntry,
   laterAppliedMutationCount,
@@ -120,6 +121,7 @@ export type AgentCompletionDirective = {
 export type AgentLoopStatus =
   | { type: 'llm_request'; iteration: number }
   | { type: 'output_limit_retry'; maxTokens: number }
+  | { type: 'draft_check'; path: string }
   | { type: 'tool_start'; toolName: string; args: string; iteration: number }
   | {
       type: 'large_file_progress'
@@ -175,6 +177,8 @@ export type AgentLoopDeps = {
   prepareToolResults?: (
     results: AgentToolOutcome[],
   ) => Promise<AgentToolOutcome[]>
+  /** Adds what a check of a saved note found to its result; must not throw. */
+  checkSavedDraft?: import('../draft-check/draftChecker').DraftChecker
   turnRoom?: import('../../context/turnRoom').TurnRoom
   maxIterations?: number
   /** Notified after each tool call resolves (for logs / status). */
@@ -274,7 +278,7 @@ export type AgentLoopResult = {
   }
 }
 
-export const DEFAULT_MAX_ITERATIONS = 16
+export const DEFAULT_MAX_ITERATIONS = 24
 
 /** IDs from the latest assistant tool-call batch. Older reads may be evicted,
  * but this batch must survive the next completion. */
@@ -333,7 +337,8 @@ export async function runAgentLoop(
         ...deps,
         onToolOutcome: (outcome) => {
           if (vaultMutated(outcome)) {
-            if (outcome.changedPath) paths.add(outcome.changedPath)
+            const path = outcome.changedPath ?? outcome.commit?.destination
+            if (path) paths.add(path)
             else pathMissing = true
           }
           if (
@@ -352,20 +357,24 @@ export async function runAgentLoop(
     finalAnswer.flushAudit()
   }
   const repeatedTool = deps.repeatedToolSummary?.()
+  const applied = appliedMutationFact(paths, unknown, pathMissing)
+  const repeatedFact =
+    paths.size || !repeatedTool ? applied : mutationFact(repeatedTool)
   return {
     ...result,
     mutations,
-    ...(result.stoppedReason === 'degenerate_repetition'
+    ...(result.stoppedReason === 'degenerate_repetition' ||
+    result.failureReason === 'iteration_budget'
       ? {
-          finalText: `${result.finalText}\n${appliedMutationFact(paths, unknown, pathMissing)}`,
+          finalText: `${result.finalText}\n${applied}`,
         }
       : {}),
     ...(repeatedTool ? { repeatedTool } : {}),
     ...(repeatedTool && result.stoppedReason === 'max_iterations'
       ? {
           finalText: L({
-            ko: `${result.failureReason === 'iteration_budget' ? '자동 반복 한도에 도달하여 작업을 완료하지 못했습니다.' : result.finalText} \`${repeatedTool.name}\` 도구를 같은 인자로 ${repeatedTool.count}회 호출했고 결과가 같았습니다. ${mutationFact(repeatedTool)} 요청을 나누거나 필요한 값·범위를 직접 알려 주세요.`,
-            en: `${result.failureReason === 'iteration_budget' ? 'The task could not be completed within the automatic iteration limit.' : result.finalText} The \`${repeatedTool.name}\` tool was called ${repeatedTool.count} times with the same arguments and the same result. ${mutationFact(repeatedTool)} Split the request or provide the required values/scope directly.`,
+            ko: `${result.failureReason === 'iteration_budget' ? '자동 반복 한도에 도달하여 작업을 완료하지 못했습니다.' : result.finalText} \`${repeatedTool.name}\` 도구를 같은 인자로 ${repeatedTool.count}회 호출했고 결과가 같았습니다. ${repeatedFact} 요청을 나누거나 필요한 값·범위를 직접 알려 주세요.`,
+            en: `${result.failureReason === 'iteration_budget' ? 'The task could not be completed within the automatic iteration limit.' : result.finalText} The \`${repeatedTool.name}\` tool was called ${repeatedTool.count} times with the same arguments and the same result. ${repeatedFact} Split the request or provide the required values/scope directly.`,
           }),
         }
       : {}),
@@ -788,7 +797,10 @@ async function runAgentLoopInternal(
         }
       }
     })
-    messages.push(...heldMessages, ...otherMessages)
+    messages.push(
+      ...heldMessages,
+      ...tellMissedEdits(toolCalls, results, otherMessages),
+    )
     if (pausedToolResult !== null) {
       return {
         messages,

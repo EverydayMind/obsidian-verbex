@@ -36,6 +36,7 @@ const DEFAULT_SECTION_KIND: Record<ContextSection['id'], ContextPacketKind> = {
   referenced_documents: 'inventory',
   style_profiles: 'inventory',
   document_jobs: 'instruction',
+  skill_first_step: 'instruction',
 }
 
 const DEFAULT_SECTION_PRIORITY: Record<ContextSection['id'], ContextPriority> =
@@ -55,6 +56,7 @@ const DEFAULT_SECTION_PRIORITY: Record<ContextSection['id'], ContextPriority> =
     referenced_documents: 'mandatory',
     style_profiles: 'mandatory',
     document_jobs: 'mandatory',
+    skill_first_step: 'supporting',
   }
 
 function sectionSeed(section: ContextSection): ContextPacketSeed {

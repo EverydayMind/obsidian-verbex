@@ -23,6 +23,7 @@ import { mergeUniqueByPath } from './context/fileCollections'
 import { modelInputBudget } from './context/modelContextBudgets'
 import { inheritNoteChecks } from './context/openNoteChecks'
 import { measureStaticPromptOverhead } from './context/promptOverhead'
+import { skillFirstSteps } from './context/skillFirstStep'
 import { snapshotExecutionPlan } from './core/batch/contextPacker'
 import { resolveExecutionRoute } from './core/batch/executionRouter'
 import { MIN_INPUT_BUDGET } from './core/llm/contextWindow'
@@ -495,6 +496,9 @@ export async function assembleAgentContext({
     history,
     agentToolDefinitions.map((tool) => tool.function.name),
     pluginStateFact,
+    contextPolicy.effectiveMode === 'full' && !activeWorkflowItem
+      ? skillFirstSteps(context, input.activeSkills)
+      : '',
   )
 
   const plannedCoverageUnitIds =

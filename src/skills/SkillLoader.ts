@@ -1,7 +1,9 @@
 import { App, normalizePath, parseYaml } from 'obsidian'
 import path from 'path-browserify'
 
+import { skillFirstStep } from '../context/skillFirstStep'
 import { parseBatchContract } from '../core/batch/contracts'
+import { draftCheckKinds } from '../core/draft-check/draftCheckKinds'
 import { migrateStoredToolNames } from '../tools/storedToolNames'
 import { LoadedSkill, SkillFrontmatter, SkillSummary } from '../verbex/types'
 
@@ -122,6 +124,10 @@ function normalizeSkillFrontmatter(
   const requiresHostTools = toStringArray(
     data['requires-host-tools'] ?? data.requiresHostTools,
   )
+  const checkDraft = draftCheckKinds(
+    toStringArray(data['check-draft'] ?? data.checkDraft),
+  )
+  const firstStep = skillFirstStep(data['first-step'] ?? data.firstStep)
   return {
     name,
     description:
@@ -149,6 +155,8 @@ function normalizeSkillFrontmatter(
       (data['disable-model-invocation'] ?? data.disableModelInvocation) === true
         ? true
         : undefined,
+    ...(checkDraft.length > 0 ? { checkDraft } : {}),
+    ...(firstStep ? { firstStep } : {}),
     batch: parseBatchContract(data.batch, 'skill.batch'),
   }
 }

@@ -1,4 +1,4 @@
-import { numberCell } from '../script/tables'
+import { isTotalLabel, numberCell } from '../script/tables'
 
 import type { SourceTable } from './readTables'
 
@@ -6,6 +6,17 @@ type Row = { key: string; values: string[] }
 type DifferentRow = {
   key: string
   cells: { column: number; a: string; b: string }[]
+}
+
+/** A column that was not compared and has one value in nearly all rows: the few rows with another value. */
+export type OddRows = {
+  side: 'A' | 'B'
+  column: number
+  rows: number
+  usual: string
+  usualRows: number
+  blankRows: number
+  others: { key: string; value: string; inBoth: boolean }[]
 }
 
 export type TableComparison = {
@@ -19,6 +30,7 @@ export type TableComparison = {
   duplicates: string[]
   /** Rows of A and of B that have no value in the key column. */
   blank: [number, number]
+  odd: OddRows[]
 }
 
 type Key = string | number
@@ -167,6 +179,62 @@ function comparedColumns(a: Column[], b: Column[], rows: PairedRows) {
   })
 }
 
+const MOST_ODD_ROWS = 5
+
+/**
+ * "The other rows are equal" was taken for the whole row: a guest list was reported as the same for a person whose
+ * reply, in a column that only the other table has, was a refusal.
+ */
+function oddRows(
+  side: OddRows['side'],
+  table: SourceTable,
+  key: Column,
+  otherKey: Column,
+  compared: number[],
+): OddRows[] {
+  const inBoth = new Set(
+    [...key.keys].flatMap(([value, rows]) =>
+      otherKey.keys.has(value) ? rows : [],
+    ),
+  )
+  // A total row stands for no one.
+  const rows = table.rows.flatMap((row, i) =>
+    isTotalLabel(row.find(Boolean) ?? '') ? [] : [{ row, i }],
+  )
+  return columnsOf(table).flatMap(({ index }) => {
+    if (index === key.index || compared.includes(index)) return []
+    const counts = new Map<string, number>()
+    for (const { row } of rows)
+      counts.set(row[index], (counts.get(row[index]) ?? 0) + 1)
+    const [usual, usualRows] = [...counts].reduce(
+      (best, entry) => (entry[1] > best[1] ? entry : best),
+      ['', 0],
+    )
+    const others = rows.filter(({ row }) => row[index] && row[index] !== usual)
+    if (
+      usualRows * 4 < rows.length * 3 ||
+      !others.length ||
+      others.length > MOST_ODD_ROWS
+    )
+      return []
+    return [
+      {
+        side,
+        column: index,
+        rows: rows.length,
+        usual,
+        usualRows,
+        blankRows: usual ? (counts.get('') ?? 0) : 0,
+        others: others.map(({ row, i }) => ({
+          key: row[key.index],
+          value: row[index],
+          inBoth: inBoth.has(i),
+        })),
+      },
+    ]
+  })
+}
+
 export function compareTables(
   a: SourceTable,
   b: SourceTable,
@@ -252,6 +320,22 @@ function compareBy(
     blank: [
       a.rows.filter((row) => !row[keyA.index]).length,
       b.rows.filter((row) => !row[keyB.index]).length,
+    ],
+    odd: [
+      ...oddRows(
+        'A',
+        a,
+        keyA,
+        keyB,
+        columns.map(([i]) => i),
+      ),
+      ...oddRows(
+        'B',
+        b,
+        keyB,
+        keyA,
+        columns.map(([, j]) => j),
+      ),
     ],
   }
 }

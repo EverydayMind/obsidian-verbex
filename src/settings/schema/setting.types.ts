@@ -471,7 +471,7 @@ export const verbexSettingsSchema = z.object({
     .catch(() => ({
       includeCurrentFileContent: true,
       enableTools: true,
-      maxAutoIterations: 16,
+      maxAutoIterations: 24,
       nextButtonMessage: t('runtimeR5.nextMessage'),
     })),
 })

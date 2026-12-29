@@ -51,7 +51,7 @@ function argument(call: ToolCallRequest, name: string): unknown {
 }
 
 /** The note is then the text the model wrote, whatever failed before. */
-function replacesWholeFile(call: ToolCallRequest): boolean {
+export function replacesWholeFile(call: ToolCallRequest): boolean {
   return (
     call.name === 'write_file' ||
     (call.name === 'update_file' && argument(call, 'append') !== true)

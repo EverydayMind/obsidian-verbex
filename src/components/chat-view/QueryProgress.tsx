@@ -148,6 +148,15 @@ export default function QueryProgress({
           </p>
         </div>
       )
+    case 'draft-check':
+      return (
+        <div className="verbex-query-progress">
+          <p>
+            {t('draftCheck.progress', { p0: state.path })}
+            <DotLoader />
+          </p>
+        </div>
+      )
     case 'agent-tool-start':
       return (
         <div className="verbex-query-progress">

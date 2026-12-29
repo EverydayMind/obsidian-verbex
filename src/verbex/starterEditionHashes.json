@@ -4,6 +4,9 @@
       "4e02c5f2a02a45a3cde1c66181bbac8e2b9730892937131b7108cb91f607232e",
       "d0ba07f4cdcc1f8c23ee768b64709c22e52eea6b6903b2dbda81a60069537229"
     ],
+    "evidence-reasoning/SKILL.md": [
+      "96517951f59b5b06a02713d1ab68c5cbba89475c01187c5a335b377bddf268f4"
+    ],
     "file-merging/SKILL.md": [
       "19632d62df910dd226198f3be2ad05f620ab534498ef0c861de7527d7dbccd2f",
       "3e1e34a75c6c5cbdc47d9ab7aee81fef307147737f82495ab20b655822ede700",
@@ -32,8 +35,11 @@
       "d7ca4c8ae23226a6d19650f7e97f3b11229087736b3b9100778d68f4d1637ba0"
     ],
     "inquiry-reply/SKILL.md": [
+      "59d3862c2c604e001548c7bf16495a6290bc67b867de1d55b5e3a942a9c11e7e",
+      "8cd1b7bd0bbbe1d0c5cd1cc9da8894927f432ca668dfe851f6412a561b470065",
       "f0b1b300c6ad3b7ec979abfe89e46fef406e4c5bd87ec7f33aebb29860dc6eb2",
-      "f767f8b86fb5bb721e893c92000359cba3b10498d39187910fb243ebd6c0ee08"
+      "f767f8b86fb5bb721e893c92000359cba3b10498d39187910fb243ebd6c0ee08",
+      "fbddc211f5c8e2def4e77be281f7d7d28ce56a8667301a1ac938713312c21ce2"
     ],
     "meeting-minutes/SKILL.md": [
       "15775d405aecaf118e94648b346d9452aa302c8f0c63af0c21113b7960f7366e",
@@ -89,7 +95,8 @@
       "a3ee25bbf55a3bdade4d31a6b481288f8d6c19ea962a00c14450568719a8d688",
       "aa510bc243486df20139ebd17816d6a7539ad16f5d7a357a2c5d24c578e77af0",
       "b000f9c8d206e37a46461325d41431ace2614b86bdb810688ce435e58b2cd7f4",
-      "b3a62f91f8e9b9a9fa911a567ef935c2794b8122c5cdd99e137bfdc046aa6262"
+      "b3a62f91f8e9b9a9fa911a567ef935c2794b8122c5cdd99e137bfdc046aa6262",
+      "efba4d070f484a52d386bfcf260c0f77d7189345e3786df14d1546cc36aca4a2"
     ],
     "skill-workflow-author/SKILL.md": [
       "01c1e86f6e210e96846b773612787ff3eb46e71e7d89fa8962ab596a04ba9efb",
@@ -124,11 +131,17 @@
     "annual-work-summary/SKILL.md": [
       "5d0b3e98bb70eb664460df2e8fe0fe05cbe073e3c5d60787d955ba26e1685d23"
     ],
+    "evidence-reasoning/SKILL.md": [
+      "956bb40552ad9a6a3767b570ac711537b6775d18c73dbebf0ac7c2c3de6a2a1a"
+    ],
     "file-merging/SKILL.md": [],
     "file-splitting/SKILL.md": [],
     "inquiry-reply/SKILL.md": [
       "054f1377535ac93d9cc786f3e8b1a7205b925f00e0930d65d15177c46ee2db1e",
-      "57c5d4f933de3feb80e962ef88940c2c534447cd6737dd3310e47a4eba944328"
+      "0779cc0faf5c84ee6d57b5c911d85ce791779b3dafa7de7cc53f2524e1159762",
+      "57c5d4f933de3feb80e962ef88940c2c534447cd6737dd3310e47a4eba944328",
+      "a2846312c2d80eeaa8ae92038abed25d34ad4ddc4109cef79f8363aa4725e403",
+      "c5305b3efb5bc827ce8695eabc235e4315e7fb62a676d3c0ca8adf1fd6ed79b6"
     ],
     "meeting-minutes/SKILL.md": [
       "172402c27f38690c9b7b39bc18046f5600d922fa91d617ee35d047486623bc38",
@@ -146,6 +159,7 @@
     "report-polishing/SKILL.md": [],
     "report-writing/SKILL.md": [
       "2d658714588d1b75a413dce62c8068b1431951995845d0c1d26d6e6c66857df1",
+      "67cabada05d692818989007748cd8259935489130a6eade3c889cf5cc747350d",
       "926228c7f8b5878c5aa81eebee01a93b3d19272942497f79bdcbf781d0caa7bf",
       "bbaf410dcd6311b65695cd438a5224c6f3fecdba3c464c03130d1b950c7c09c9",
       "c9207551ede32d501991c765f911e02f97c3206d597e4739c90aaa4184789fee"

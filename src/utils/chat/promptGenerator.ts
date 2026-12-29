@@ -216,6 +216,8 @@ export class PromptGenerator {
         crossDocument: skill.cross_document,
         standalone: skill.standalone,
         disableModelInvocation: skill.disableModelInvocation,
+        checkDraft: skill.checkDraft,
+        firstStep: skill.firstStep,
         batch: skill.batch,
         ...(skill.origin ? { origin: skill.origin } : {}),
         ...(skill.declaredBodyTokens !== undefined

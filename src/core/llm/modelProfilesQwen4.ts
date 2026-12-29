@@ -27,8 +27,8 @@ export const QWEN4_PROFILES: readonly ModelProfile[] = [
         id: 'qwen4-many-steps',
         displayInCard: true,
         text: L({
-          ko: '자료를 여러 번 다시 확인하는 편이라, 분석·차트·한글 저장을 한 번에 맡기면 자동 반복 한도(기본 16회)에 닿을 수 있습니다.',
-          en: 'It tends to check the data several times, so a request that combines analysis, charts and a Hangul file can reach the automatic iteration limit (16 by default).',
+          ko: '자료를 여러 번 다시 확인하는 편이라, 분석·차트·한글 저장을 한 번에 맡기면 자동 반복 한도에 닿을 수 있습니다.',
+          en: 'It tends to check the data several times, so a request that combines analysis, charts and a Hangul file can reach the automatic iteration limit.',
         }),
       },
     ],

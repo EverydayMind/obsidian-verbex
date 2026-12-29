@@ -28,6 +28,7 @@ export function nonChangeResultOutcome(
             ...(result.refusedTemplatePath !== undefined
               ? { refusedTemplatePath: result.refusedTemplatePath }
               : {}),
+            ...(result.missedEdit ? { missedEdit: result.missedEdit } : {}),
             ...(result.retryAllowed !== undefined
               ? { retry: { allowed: result.retryAllowed } }
               : {}),

@@ -31,6 +31,7 @@ export type QueryProgressState =
       type: 'output-limit-retry'
       maxTokens: number
     }
+  | { type: 'draft-check'; path: string }
   | {
       type: 'agent-tool-start'
       toolName: string

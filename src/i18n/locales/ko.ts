@@ -21,6 +21,9 @@ import { ui8 } from './ui-ko-8'
 import { ui9 } from './ui-ko-9'
 
 export const ko = {
+  draftCheck: {
+    progress: '저장한 글을 자료와 대조하는 중: {p0}',
+  },
   providerErrors: {
     keyMissing: {
       title: 'API 키가 없습니다',

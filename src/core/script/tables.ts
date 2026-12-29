@@ -9,8 +9,19 @@ const NUMBER = /^[-+\u2212]?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)?(?:\.\d+)?$/
 const TOTAL_LABELS = new Set(
   '합계 총계 소계 계 합 총합 total subtotal sum'
     .split(' ')
-    .concat('grand total'),
+    .concat('grandtotal'),
 )
+
+/** The label of a total row, also in bold or spaced out: `**합 계**`. */
+export function isTotalLabel(cell: string): boolean {
+  return TOTAL_LABELS.has(
+    cell
+      .trim()
+      .replace(/^\*\*(.*)\*\*$/, '$1')
+      .replace(/\s/g, '')
+      .toLowerCase(),
+  )
+}
 
 /** Digits that a binary number holds for certain. */
 export const SAFE_DIGITS = 15
@@ -214,16 +225,7 @@ export function readTable(
         sums[column].add(cell.replace(/,/g, '').replace('\u2212', '-'))
       return value
     })
-    if (
-      label !== undefined &&
-      totals.length < 5 &&
-      TOTAL_LABELS.has(
-        label
-          .replace(/^\*\*(.*)\*\*$/, '$1')
-          .trim()
-          .toLowerCase(),
-      )
-    )
+    if (label !== undefined && totals.length < 5 && isTotalLabel(label))
       totals.push({ row: index + 1, label })
     return cells
   })

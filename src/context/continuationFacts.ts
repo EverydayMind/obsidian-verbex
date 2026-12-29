@@ -141,6 +141,7 @@ export function addContinuationSections(
   history: Parameters<typeof lastAssistantText>[0],
   exposedTools: readonly string[] = [],
   pluginStateFact = '',
+  steps = '',
 ): void {
   const continuation = buildContinuationPreamble(
     { ...plan, exposedTools },
@@ -168,6 +169,7 @@ export function addContinuationSections(
   const unfinished = unfinishedPreviousTurn(plan, records.at(-1))
   if (unfinished)
     assembler.addSection({ id: 'previous_turn', content: unfinished })
+  if (steps) assembler.addSection({ id: 'skill_first_step', content: steps })
   assembler.addSection({
     id: 'user_request',
     content: `${continuation.reminder}${request}`,

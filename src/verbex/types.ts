@@ -1,4 +1,5 @@
 import type { BatchContract } from '../core/batch/contracts'
+import type { DraftCheckKind } from '../core/draft-check/draftCheckKinds'
 
 export type PlanStepStatus =
   | 'pending'
@@ -227,6 +228,10 @@ export type SkillFrontmatter = {
   standalone?: boolean
   /** Claude Code `disable-model-invocation`: only explicit user selection may activate this skill. */
   disableModelInvocation?: boolean
+  /** `check-draft`: what to compare with the sources in a note this Skill saves. */
+  checkDraft?: DraftCheckKind[]
+  /** `first-step`: one line said again right before a request that carries collected excerpts. */
+  firstStep?: string
   /** Standalone large-document processing defaults (parsed in M6). */
   batch?: BatchContract
 }

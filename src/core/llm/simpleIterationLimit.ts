@@ -3,6 +3,7 @@ import { L } from '../../i18n/modelText'
 import { PromptLevel } from '../../types/prompt-level.types'
 
 import { type AgentLoopResult, DEFAULT_MAX_ITERATIONS } from './agentLoop'
+import { ITERATION_BUDGET_MESSAGE } from './agentLoopCompletionMessages'
 import { simpleIterationCeiling } from './modelSelection'
 
 export function iterationLimitFact(
@@ -40,6 +41,12 @@ export function withSimpleIterationNotice<T extends AgentLoopResult>(
   return result.failureReason === 'iteration_budget' &&
     !result.repeatedTool &&
     fact.cappedBySimple
-    ? { ...result, finalText: SIMPLE_ITERATION_BUDGET_MESSAGE(fact.applied) }
+    ? {
+        ...result,
+        // The files that this run changed are listed after the message.
+        finalText: result.finalText.replace(ITERATION_BUDGET_MESSAGE(), () =>
+          SIMPLE_ITERATION_BUDGET_MESSAGE(fact.applied),
+        ),
+      }
     : result
 }

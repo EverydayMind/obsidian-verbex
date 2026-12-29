@@ -30,6 +30,7 @@ export type ToolResult =
       kind: 'error'
       message: string
       refusedTemplatePath?: string
+      missedEdit?: import('../llm/missedEdits').MissedEdit
       retryAllowed?: boolean
       facts?: import('./readFacts').ReadFacts
     }
@@ -234,10 +235,7 @@ export function resolveFile(
   const resolved = ctx.app.metadataCache.getFirstLinkpathDest
     ? ctx.app.metadataCache.getFirstLinkpathDest(path, '')
     : null
-  file = check(resolved)
-  if (file) return file
-
-  return null
+  return check(resolved)
 }
 
 export async function readToolText(

@@ -58,7 +58,10 @@ export async function executePreparedCalls(
     invalid,
     directed,
   )
-  return deps.turnRoom ? deps.turnRoom.fit(calls, results) : results
+  const fitted = deps.turnRoom
+    ? await deps.turnRoom.fit(calls, results)
+    : results
+  return deps.checkSavedDraft ? deps.checkSavedDraft(calls, fitted) : fitted
 }
 
 export async function executeValidatedCalls(

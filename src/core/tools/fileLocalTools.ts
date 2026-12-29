@@ -327,8 +327,7 @@ export async function executeFileTool(
       const target = await readMutationTarget(tool, requestedPath, ctx, ['md'])
       if ('kind' in target) return target
       const { path, before } = target
-      if (before === null)
-        return { kind: 'error', message: `File not found: ${requestedPath}` }
+      if (before === null) return missingMutationFile(tool, requestedPath, ctx)
 
       const frontmatterMatch = FRONTMATTER_RE.exec(before)
       let existing: Record<string, unknown> = {}
@@ -417,8 +416,7 @@ export async function executeFileTool(
       const target = await readMutationTarget(tool, requestedPath, ctx, ['md'])
       if ('kind' in target) return target
       const { path, before } = target
-      if (before === null)
-        return { kind: 'error', message: `File not found: ${requestedPath}` }
+      if (before === null) return missingMutationFile(tool, requestedPath, ctx)
       const lines = splitLines(before)
       const headings = parseHeadings(lines)
       const matches = matchHeadingOccurrences(headings, headingArg)
@@ -959,8 +957,13 @@ export async function executeFileTool(
       ])
       if ('kind' in target) return target
       const { path, before } = target
+      // With new_string in the file, another call may have made this very change.
+      const missedEdit =
+        newString.trim() && before?.includes(newString)
+          ? undefined
+          : { path, oldString }
       if (before === null)
-        return { kind: 'error', message: `File not found: ${requestedPath}` }
+        return missingMutationFile(tool, requestedPath, ctx, missedEdit)
       const modify = (after: string, resultSummary?: string) =>
         changeHelper('replace_in_file', {
           op: 'modify',
@@ -973,7 +976,11 @@ export async function executeFileTool(
       if (range) {
         const done = replaceLines(before, range, oldString, newString)
         return 'error' in done
-          ? { kind: 'error', message: `replace_in_file: ${done.error}` }
+          ? {
+              kind: 'error',
+              message: `replace_in_file: ${done.error}`,
+              missedEdit,
+            }
           : modify(done.after, done.note)
       }
 
@@ -1023,11 +1030,13 @@ export async function executeFileTool(
         return {
           kind: 'error',
           message: `replace_in_file: old_string not found in ${path}. It must match the file exactly, including whitespace and indentation.${oldStringMismatch(before, oldString)}`,
+          missedEdit,
         }
       if (occurrences > 1 && !replaceAll)
         return {
           kind: 'error',
           message: `replace_in_file: old_string occurs ${occurrences} times in ${path}. Add surrounding context so it is unique, or pass replace_all=true to replace every occurrence.`,
+          missedEdit,
         }
 
       const after = replaceAll
@@ -1046,8 +1055,7 @@ export async function executeFileTool(
       ])
       if ('kind' in target) return target
       const { path, before } = target
-      if (before === null)
-        return { kind: 'error', message: `File not found: ${requestedPath}` }
+      if (before === null) return missingMutationFile(tool, requestedPath, ctx)
       const done = insertInNote(before, args, {
         tight: path.toLowerCase().endsWith('.base'),
       })

@@ -1,3 +1,5 @@
+import { editDistance } from '../../utils/editDistance'
+
 /**
  * Where an old_string that was not found stops matching the file. A long block
  * is often copied right but for one line, and "not found" alone does not say which.
@@ -5,6 +7,8 @@
 const SHOWN = 80
 // Lines compared at most, for a file that repeats the first line thousands of times.
 const BUDGET = 200_000
+// Character pairs compared at most in search of a line that is almost the same.
+const CLOSE_BUDGET = 2_000_000
 
 /** Both lines from a little before the first character that differs. */
 function around(actual: string, given: string): [string, string] {
@@ -17,6 +21,23 @@ function around(actual: string, given: string): [string, string] {
       `${from ? '…' : ''}${part}${from + SHOWN < line.length ? '…' : ''}`,
     )
   }) as [string, string]
+}
+
+/** Says which line is almost the first line of old_string, copied with a slip. */
+function closeLine(file: readonly string[], wanted: string): string {
+  let best = { at: -1, distance: Math.floor(wanted.length / 4) + 1 }
+  let compared = 0
+  file.forEach((line, at) => {
+    if (Math.abs(line.length - wanted.length) >= best.distance) return
+    const pairs = line.length * wanted.length
+    if (compared + pairs > CLOSE_BUDGET) return
+    compared += pairs
+    const distance = editDistance(line, wanted)
+    if (distance < best.distance) best = { at, distance }
+  })
+  if (best.at < 0) return ''
+  const [actual, given] = around(file[best.at], wanted)
+  return ` No line is the same as the first line of old_string, but line ${best.at + 1} is close: the file has ${actual} where old_string has ${given}. If that is the line you mean, copy it as it is in the file and call again.`
 }
 
 export function oldStringMismatch(text: string, wanted: string): string {
@@ -38,7 +59,8 @@ export function oldStringMismatch(text: string, wanted: string): string {
     if (same > best.same) best = { start, same }
   })
   const { start, same } = best
-  if (start < 0 || same >= old.length) return ''
+  if (start < 0) return closeLine(file, old[0])
+  if (same >= old.length) return ''
   const at = start + same
   const matched = !same
     ? ''
