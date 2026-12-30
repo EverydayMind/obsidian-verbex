@@ -181,8 +181,28 @@ export const ui0 = {
     summary: '{p0} restore point(s) · {p1} file(s)',
     more: 'and {p0} more',
     confirm:
-      'This restores every remaining restore point of this conversation (run), newest first. Files you edited afterwards are asked about one by one. Some files may be skipped because of detected changes, locks or a declined prompt.',
+      'This restores every remaining restore point of this conversation (run), newest first. Files you edited afterwards are asked about one by one. Some files may be skipped because of detected changes, locks or a declined prompt. Newly created files are removed according to the Obsidian deletion setting. Folders recorded as created for those files are removed with them only if empty.',
+    confirmUnreadable:
+      '{p0} restore point(s) cannot be read. Their changes cannot be undone, and each note is asked about again.',
     result: 'Restored: {p0}, skipped: {p1}, failed: {p2}',
+    skippedPath: 'Skipped · {p0} — {p1}',
+    failedPath: 'Failed · {p0} — {p1}',
+    unrecordedPath: 'Could not record restoration · {p0}',
+    unreadable: 'Unreadable restore points: {p0}',
+    reasons: {
+      'approval-rejected': 'Restoration was declined.',
+      'changed-during-approval': 'The file changed while approval was pending.',
+      unsettled: 'The save outcome is unsettled.',
+      'apply-unconfirmed': 'The change was not confirmed as applied.',
+      'in-progress': 'A change to this path is in progress.',
+      'changed-after-save':
+        'The current contents differ from the saved version.',
+      'primary-skipped':
+        'The primary document was skipped, so this related file was kept.',
+      'newer-change-kept': 'A more recent change was kept.',
+      'folder-not-empty': 'The folder still contains items.',
+      'legacy-no-after-hash': 'The older record has no hash of the saved file.',
+    },
     busy: 'Restore is available after the agent run or apply finishes.',
     empty: 'There are no restore points to restore.',
     restore: 'Restore',
@@ -237,9 +257,6 @@ export const ui0 = {
     verbexContinueWritingAtCursor: 'Verbex: Continue writing (at cursor)',
     verbexRewriteSelection: 'Verbex: Rewrite selection',
     noCheckpointsToRestore: 'No restore points to restore.',
-    verbexRollbackRestoredSkippedFailedSkippedFiles:
-      'Verbex: {p0} rollback — {p1} restored, {p2} skipped, {p3} failed. Skipped files were changed after saving or their save result was uncertain, so they were left unchanged: {p4}',
-    verbexRestoredToCheckpoint: 'Verbex: Restored {p0} to restore point {p1}.',
     verbexListCheckpoints: 'Verbex: Restore points',
     verbexToggleAutoMode: 'Verbex: Toggle Auto Mode',
     verbexCleanUpCheckpointsRetentionPolicy:

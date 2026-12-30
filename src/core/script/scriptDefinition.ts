@@ -10,10 +10,11 @@ import { RUN_SCRIPT } from './scriptSwitch'
 export function getScriptToolDefinitions(
   locale: ModelLocale = getModelLocale(),
 ): RequestTool[] {
-  const { file, amount, rate, key, grade, below, up } = L(
+  const { file, sheet, amount, rate, key, grade, below, up } = L(
     {
       ko: {
         file: '40 통계/a.csv',
+        sheet: '40 통계/a.xlsx',
         amount: '금액',
         rate: '환율',
         key: '코드',
@@ -23,6 +24,7 @@ export function getScriptToolDefinitions(
       },
       en: {
         file: '40 Statistics/a.csv',
+        sheet: '40 Statistics/a.xlsx',
         amount: 'Amount',
         rate: 'Rate',
         key: 'Code',
@@ -40,7 +42,7 @@ export function getScriptToolDefinitions(
     'The script reads the files itself; do not copy their numbers into it.\n',
     'Amounts that must be right to the last digit (money, tax, interest, exchange, allocation, balances): use Decimal (decimal.js), because plain numbers are binary: 19.99 * 100 is 1998.9999999999998, and Math.floor makes it 1998.',
     `const won = cutBelow(new Decimal(row["${amount}"]).times(rate), 1); cutBelow(x, 10) drops what is below 10${below}, cutUp(x, 10) raises to it${up}, roundTo(x, 1) and roundTo(x, 0.01) round half up to a unit; sum(list) adds, avg(list) averages; a.eq(b) compares. All of them give Decimal values.\n`,
-    `Also there: readText(path) of a .csv, .tsv, .txt, .md or .json file; parseCsv(text) → array of row objects keyed by the header (number cells are numbers: row["${grade}"] === 1; blank cells are null); listFiles(folder); join(rowsA, rowsB, "${key}") → array of [a, b]; num("1,234"); stats.mean, median, stdev, corr, line(xs, ys); log(…).`,
+    `Also there: readText(path) of a .csv, .tsv, .txt, .md or .json file; tables of Excel, Hangul, PDF and Word files too, as CSV text: parseCsv(readText("${sheet}")), and name one of several as a.xlsx#Sheet2 or a.hwpx#2; parseCsv(text) → array of row objects keyed by the header (number cells are numbers: row["${grade}"] === 1; blank cells are null); listFiles(folder); join(rowsA, rowsB, "${key}") → array of [a, b]; num("1,234"); stats.mean, median, stdev, corr, line(xs, ys); log(…).`,
     `No network, no writing, ${SCRIPT_LIMITS.milliseconds / 1000} seconds. End with return, and return the counts and the rows used as well, so that the result can be checked.`,
   ]
   return [

@@ -23,7 +23,10 @@ import {
 import type { IndexProgress } from './components/chat-view/QueryProgress'
 import { VerbexBatchDiffModal } from './components/diff-view/VerbexBatchDiffModal'
 import { VerbexDiffModal } from './components/diff-view/VerbexDiffModal'
-import { CheckpointRunsModal } from './components/modals/CheckpointRunsModal'
+import {
+  CheckpointRunsModal,
+  openActiveRunRollback,
+} from './components/modals/CheckpointRunsModal'
 import { requestCommitApproval } from './components/modals/CommitApprovalModal'
 import { requestDocumentJobBodyChoice } from './components/modals/DocumentJobBodyChoiceModal'
 import { ErrorModal } from './components/modals/ErrorModal'
@@ -634,6 +637,13 @@ export default class VerbexPlugin extends Plugin {
     this.verbexController.localTools.setReportStylePorts(
       reportStylePorts(this.app, this.nativeProviderHost.hostContext()),
     )
+    // Settle interrupted saves from disk once the workspace is ready.
+    const startupRecovery = new Promise<void>((resolve) =>
+      this.app.workspace.onLayoutReady(resolve),
+    ).then(() => {
+      if (this.lifecycle.isActive)
+        return recoverPendingCommits(this.app, commitCheckpoints, commitLocked)
+    })
     this.verbexController.runLifecycle.dispatcher = new RunCheckpointDispatcher(
       this.app,
       this.verbexController.checkpointManager,
@@ -648,6 +658,7 @@ export default class VerbexPlugin extends Plugin {
           this.verbexController.vaultConventions.invalidateForPaths(...paths)
         },
       },
+      startupRecovery,
     )
     this.verbexController.lexicalIndex.setStartupDiagnostics(
       this.startupDiagnostics,
@@ -972,28 +983,10 @@ export default class VerbexPlugin extends Plugin {
       name: commandName(t('restoreActiveRunCommand')),
       callback: async () => {
         if (!(await this.ensureReady())) return
-        const result = await this.verbexController.rollbackRun()
-        await this.openStatusView()
-        const report = result?.report
-        const kept = report ? report.skipped.length + report.failed.length : 0
-        new Notice(
-          !result
-            ? t('ui.main.noCheckpointsToRestore')
-            : kept && report
-              ? t('ui.main.verbexRollbackRestoredSkippedFailedSkippedFiles', {
-                  p0: result.runId,
-                  p1: report.restored.length,
-                  p2: report.skipped.length,
-                  p3: report.failed.length,
-                  p4: [...report.skipped, ...report.failed]
-                    .map((item) => item.path)
-                    .join(', '),
-                })
-              : t('ui.main.verbexRestoredToCheckpoint', {
-                  p0: result.runId,
-                  p1: result.checkpointId,
-                }),
-          kept ? 0 : undefined,
+        openActiveRunRollback(
+          this.app,
+          this.verbexController,
+          this.jsonStorage.chatManager,
         )
       },
     })
@@ -1062,8 +1055,6 @@ export default class VerbexPlugin extends Plugin {
       if (!this.lifecycle.isActive) return
       this.startupDiagnostics.mark('workspace:layout-ready')
       void this.nativeProviderHost.refresh()
-      // A save that was cut off by a restart is settled from disk, never re-run.
-      void recoverPendingCommits(this.app, commitCheckpoints, commitLocked)
       void this.deferredInit()
     })
     this.startupDiagnostics.mark('onload:end')

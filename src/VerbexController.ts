@@ -1086,8 +1086,9 @@ export class VerbexController {
   async rollbackRun(
     runId?: string,
     checkpointId?: string,
+    options?: Parameters<RunLifecycle['rollbackRun']>[2],
   ): ReturnType<RunLifecycle['rollbackRun']> {
-    return this.runLifecycle.rollbackRun(runId, checkpointId)
+    return this.runLifecycle.rollbackRun(runId, checkpointId, options)
   }
 
   getSnapshot(): VerbexStatusSnapshot {

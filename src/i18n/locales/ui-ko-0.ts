@@ -182,8 +182,26 @@ export const ui0 = {
     summary: '되돌리기 지점 {p0}개 · 파일 {p1}개',
     more: '외 {p0}개',
     confirm:
-      '이 대화(실행)에 남아 있는 되돌리기 지점 전체를 최신순으로 되돌립니다. 그 뒤에 직접 고친 파일은 파일마다 다시 묻습니다. 일부 파일은 변경 감지·잠금·거절로 건너뛸 수 있습니다.',
+      '이 대화(실행)에 남아 있는 되돌리기 지점 전체를 최신순으로 되돌립니다. 그 뒤에 직접 고친 파일은 파일마다 다시 묻습니다. 일부 파일은 변경 감지·잠금·거절로 건너뛸 수 있습니다. 새로 만든 파일은 Obsidian의 삭제 설정에 따라 지우며, 그 파일을 위해 만든 것으로 기록된 폴더는 비어 있을 때만 함께 지웁니다.',
+    confirmUnreadable:
+      '읽지 못한 되돌리기 지점이 {p0}개 있습니다. 그 지점의 변경은 되돌리지 못하며, 노트는 파일마다 다시 묻습니다.',
     result: '되돌림: {p0}개, 건너뜀: {p1}개, 실패: {p2}개',
+    skippedPath: '건너뜀 · {p0} — {p1}',
+    failedPath: '실패 · {p0} — {p1}',
+    unrecordedPath: '복원 표시를 저장하지 못함 · {p0}',
+    unreadable: '읽지 못한 되돌리기 지점 {p0}개',
+    reasons: {
+      'approval-rejected': '복원을 거절했습니다.',
+      'changed-during-approval': '확인을 기다리는 동안 파일이 바뀌었습니다.',
+      unsettled: '저장 결과가 확정되지 않았습니다.',
+      'apply-unconfirmed': '변경이 적용됐는지 확인되지 않았습니다.',
+      'in-progress': '이 경로의 변경이 진행 중입니다.',
+      'changed-after-save': '현재 내용이 저장 직후와 다릅니다.',
+      'primary-skipped': '원본 문서를 건너뛰어 관련 파일도 남겼습니다.',
+      'newer-change-kept': '더 최근 변경을 보존했습니다.',
+      'folder-not-empty': '폴더에 항목이 남아 있습니다.',
+      'legacy-no-after-hash': '옛 기록에 저장 후 해시가 없습니다.',
+    },
     busy: '에이전트 실행이나 변경 적용이 끝난 뒤에 되돌릴 수 있습니다.',
     empty: '되돌릴 지점이 없습니다.',
     restore: '되돌리기',
@@ -236,10 +254,6 @@ export const ui0 = {
     verbexContinueWritingAtCursor: 'Verbex: 이어쓰기 (커서 위치)',
     verbexRewriteSelection: 'Verbex: 선택 영역 다시 쓰기',
     noCheckpointsToRestore: '복원할 되돌리기 지점이 없습니다.',
-    verbexRollbackRestoredSkippedFailedSkippedFiles:
-      'Verbex: {p0} 롤백 — 복원 {p1}개, 건너뜀 {p2}개, 실패 {p3}개. 건너뛴 파일은 저장 뒤에 바뀌었거나 저장 결과가 확정되지 않아 그대로 뒀습니다: {p4}',
-    verbexRestoredToCheckpoint:
-      'Verbex: {p0}: 되돌리기 지점 {p1} 상태로 복원했습니다.',
     verbexListCheckpoints: 'Verbex: 되돌리기 지점 목록',
     verbexToggleAutoMode: 'Verbex: Auto Mode 전환',
     verbexCleanUpCheckpointsRetentionPolicy:

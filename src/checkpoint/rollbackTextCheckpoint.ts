@@ -1,14 +1,14 @@
-import type { App } from 'obsidian'
+import { type App, normalizePath } from 'obsidian'
 
 import type { ConfigFolders } from '../security/vaultPathPolicy'
 import type { CheckpointRecord } from '../verbex/types'
 
 import type { CheckpointManager } from './CheckpointManager'
 import {
-  checkpointEntryPaths,
   classifyCheckpointEntries,
   textRestoreEntries,
 } from './classifyCheckpointEntries'
+import { recordedRollbackPaths, rollbackPathKey } from './rollbackPathKey'
 import type {
   RollbackReport,
   RollbackSkipReason,
@@ -35,30 +35,30 @@ export async function rollbackTextCheckpoint(
   },
 ): Promise<'continue' | 'stop'> {
   const skip = (path: string, reason: RollbackSkipReason) => {
-    kept.add(path)
+    kept.add(rollbackPathKey(path))
     report.skipped.push({ path, reason })
   }
   const classified = classifyCheckpointEntries(record)
   const unconfirmed = new Set(
     classified.kind === 'tracked'
-      ? classified.unconfirmed.flatMap(checkpointEntryPaths)
+      ? classified.unconfirmed.flatMap(recordedRollbackPaths)
       : [],
   )
   unconfirmed.forEach((path) => skip(path, 'apply-unconfirmed'))
   const paths = [
     ...new Set(
-      textRestoreEntries(record, 'full').flatMap(checkpointEntryPaths),
+      textRestoreEntries(record, 'full').flatMap(recordedRollbackPaths),
     ),
   ]
   if (!paths.length) return 'continue'
-  if (paths.some((path) => kept.has(path))) {
+  if (paths.some((path) => kept.has(rollbackPathKey(path)))) {
     paths
       .filter((path) => !unconfirmed.has(path))
       .forEach((path) => skip(path, 'newer-change-kept'))
     return 'continue'
   }
   try {
-    await restoreTextWithApproval(
+    const unrecorded = await restoreTextWithApproval(
       deps.app,
       deps.text,
       record,
@@ -66,8 +66,9 @@ export async function rollbackTextCheckpoint(
       deps.approve,
       deps.config?.folders(),
     )
-    deps.config?.restored(...paths)
+    deps.config?.restored(...paths.map(normalizePath))
     report.restored.push(...paths)
+    if (unrecorded.length) (report.unrecorded ??= []).push(...unrecorded)
     return 'continue'
   } catch (error) {
     if (error instanceof TextRollbackSkipped) {
@@ -76,10 +77,9 @@ export async function rollbackTextCheckpoint(
     }
     const reason = error instanceof Error ? error.message : String(error)
     for (const path of paths) {
-      kept.add(path)
+      kept.add(rollbackPathKey(path))
       report.failed.push({ path, reason })
     }
-    // An older checkpoint must not write over a partially restored one.
     return 'stop'
   }
 }

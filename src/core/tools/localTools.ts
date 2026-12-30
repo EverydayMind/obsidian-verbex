@@ -34,9 +34,9 @@ import {
   formatToolRequestEntry,
 } from './localToolCommon'
 import { executeNoteTool } from './noteLocalTools'
+import { pluginReads } from './pluginReads'
 import { assertQueryWorkflow, queryExports } from './queryExportDispatch'
 import { getReportStyleToolDefinitions } from './reportStyleTools'
-import { readerProviders } from './sourceReadHint'
 import { executeVaultSearch } from './unsearchedFiles'
 
 export { DEFAULT_TOOL_REQUEST_LOG, extractLinks, formatToolRequestEntry }
@@ -137,9 +137,7 @@ export class LocalToolRegistry {
       getPriorityFolder: this.getPriorityFolder,
       exposedToolNames: exposedNames(providerContext),
       readFilesTokenLimit: providerContext?.readFilesTokenLimit,
-      readerProviders: readerProviders(
-        this.providerRegistry?.native?.getStatuses(),
-      ),
+      ...pluginReads(this.providerRegistry?.native),
       pendingApprovals: this.providerRegistry?.pendingPluginApprovals,
       signal: providerContext?.signal,
       conversationId: providerContext?.runId,

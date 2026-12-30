@@ -4,7 +4,13 @@
  */
 import DecimalJs from 'decimal.js'
 
-import type { Arithmetic, JoinFact, KeyFact, ScriptLocale } from './protocol'
+import {
+  type Arithmetic,
+  type JoinFact,
+  type KeyFact,
+  type ScriptLocale,
+  TABLE_PATH,
+} from './protocol'
 
 type Row = Record<string, unknown>
 type Host = {
@@ -444,7 +450,7 @@ function parseCsv(input: unknown): Row[] {
   const text = String(input)
   // A path in place of its text.
   const { headers, rows } = JSON.parse(
-    host.table(/^[^\n\r]+\.[ct]sv$/i.test(text) ? host.read(text) : text),
+    host.table(TABLE_PATH.test(text) ? host.read(text) : text),
   ) as { headers: string[]; rows: unknown[][] }
   seen.tables = true
   return rows.map((cells) => {

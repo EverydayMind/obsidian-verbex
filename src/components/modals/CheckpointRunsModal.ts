@@ -1,11 +1,18 @@
 import { App, Modal, Notice } from 'obsidian'
 
-import type { RestorableRun } from '../../checkpoint/checkpointRuns'
+import {
+  type RestorableRun,
+  RollbackNotStarted,
+} from '../../checkpoint/checkpointRuns'
 import type { ChatManager } from '../../database/json/chat/ChatManager'
 import { t } from '../../i18n'
 import type { VerbexController } from '../../VerbexController'
 
-import { checkpointPaths, checkpointSummary } from './checkpointRunLabels'
+import {
+  checkpointPaths,
+  checkpointSummary,
+  noticeRollbackResult,
+} from './checkpointRunLabels'
 
 export class CheckpointRunsModal extends Modal {
   private generation = 0
@@ -16,6 +23,7 @@ export class CheckpointRunsModal extends Modal {
     app: App,
     private controller: VerbexController,
     private chats: ChatManager,
+    private runId?: string,
   ) {
     super(app)
   }
@@ -43,16 +51,25 @@ export class CheckpointRunsModal extends Modal {
     }
   }
 
-  private async load(): Promise<void> {
+  private async load(runId = this.runId): Promise<void> {
     const generation = ++this.generation
     this.contentEl.empty()
     this.contentEl.createEl('p', { text: t('ui.checkpointRuns.loading') })
     try {
-      const dispatcher = this.controller.runLifecycle.dispatcher
-      if (!dispatcher) throw new Error('Checkpoint dispatcher is not ready')
-      const runs = await dispatcher.listRestorableRuns()
+      const runs = await this.readRuns(runId)
       const titles = await Promise.all(runs.map((run) => this.title(run.runId)))
       if (generation !== this.generation) return
+      if (runId) {
+        if (runs.length) this.confirm(runs[0], titles[0])
+        else if (this.runId) {
+          new Notice(t('ui.main.noCheckpointsToRestore'))
+          this.close()
+        } else {
+          new Notice(t('ui.checkpointRuns.empty'))
+          await this.load()
+        }
+        return
+      }
       this.contentEl.empty()
       this.contentEl.createEl('p', {
         text: t('ui.checkpointRuns.description', { p0: 30 }),
@@ -73,7 +90,7 @@ export class CheckpointRunsModal extends Modal {
           .createEl('button', { text: t('ui.checkpointRuns.restore') })
           .addEventListener('click', () => {
             if (this.busy()) return
-            this.confirm(run, titles[index])
+            void this.load(run.runId)
           })
       })
     } catch (error) {
@@ -85,6 +102,12 @@ export class CheckpointRunsModal extends Modal {
     }
   }
 
+  private readRuns(runId?: string): Promise<RestorableRun[]> {
+    const dispatcher = this.controller.runLifecycle.dispatcher
+    if (!dispatcher) throw new Error('Checkpoint dispatcher is not ready')
+    return dispatcher.listRestorableRuns(runId)
+  }
+
   private busy(): boolean {
     if (!this.restoring && !this.controller.mutationWorkInProgress) return false
     new Notice(t('ui.checkpointRuns.busy'))
@@ -92,9 +115,22 @@ export class CheckpointRunsModal extends Modal {
   }
 
   private confirm(run: RestorableRun, title: string): void {
+    if (!run.checkpointCount) {
+      new Notice(
+        `${t('ui.main.noCheckpointsToRestore')}\n${t('ui.checkpointRuns.unreadable', { p0: run.unreadable ?? 0 })}`,
+        0,
+      )
+      if (this.runId) this.close()
+      else void this.load()
+      return
+    }
     this.contentEl.empty()
     this.contentEl.createEl('h3', { text: title })
     this.contentEl.createEl('p', { text: t('ui.checkpointRuns.confirm') })
+    if (run.unreadable)
+      this.contentEl.createEl('p', {
+        text: t('ui.checkpointRuns.confirmUnreadable', { p0: run.unreadable }),
+      })
     const list = this.contentEl.createEl('ul', {
       cls: 'verbex-checkpoint-paths',
     })
@@ -106,39 +142,56 @@ export class CheckpointRunsModal extends Modal {
         cls: 'mod-warning',
       })
       .addEventListener('click', () => {
-        if (!this.busy()) void this.restore(run.runId)
+        if (!this.busy()) void this.restore(run)
       })
     buttons
       .createEl('button', { text: t('ui.checkpointRuns.cancel') })
-      .addEventListener('click', () => void this.load())
+      .addEventListener('click', () => {
+        if (this.runId) this.close()
+        else void this.load()
+      })
   }
 
-  private async restore(runId: string): Promise<void> {
+  private async restore(run: RestorableRun): Promise<void> {
     this.restoring = true
+    this.contentEl.querySelectorAll('button').forEach((button) => {
+      button.disabled = true
+    })
+    let started = true
     try {
-      const result = await this.controller.rollbackRun(runId)
-      const report = result?.report
-      if (!report) {
-        new Notice(t('ui.checkpointRuns.empty'))
-      } else {
-        const paths = [...report.skipped, ...report.failed].map(
-          (item) => item.path,
-        )
-        const message = t('ui.checkpointRuns.result', {
-          p0: report.restored.length,
-          p1: report.skipped.length,
-          p2: report.failed.length,
-        })
-        new Notice(
-          paths.length ? `${message}: ${paths.join(', ')}` : message,
-          paths.length ? 0 : undefined,
-        )
-      }
+      const result = await this.controller.rollbackRun(run.runId, undefined, {
+        confirmed: true,
+        confirmationKey: run.confirmationKey,
+        // Closing the window before the first write still cancels.
+        busy: () => this.closed || this.controller.mutationWorkInProgress,
+      })
+      if (result?.report) noticeRollbackResult(result.report)
     } catch (error) {
-      new Notice(t('ui.checkpointRuns.error', { p0: String(error) }), 0)
+      started = !(error instanceof RollbackNotStarted)
+      if (started)
+        new Notice(t('ui.checkpointRuns.error', { p0: String(error) }), 0)
     } finally {
       this.restoring = false
-      if (!this.closed) await this.load()
+      if (!started) this.busy()
+      // The list is shown again as it is now, to be confirmed anew.
+      if (!this.closed) {
+        if (!started) await this.load(run.runId)
+        else if (this.runId) this.close()
+        else await this.load()
+      }
     }
   }
+}
+
+export function openActiveRunRollback(
+  app: App,
+  controller: VerbexController,
+  chats: ChatManager,
+): void {
+  const runId = controller.getSnapshot().activeRun?.id
+  if (!runId) {
+    new Notice(t('ui.main.noCheckpointsToRestore'))
+    return
+  }
+  new CheckpointRunsModal(app, controller, chats, runId).open()
 }

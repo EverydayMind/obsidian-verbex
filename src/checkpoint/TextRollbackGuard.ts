@@ -14,6 +14,7 @@ import {
   type TextRestoreMode,
   textRestoreEntries,
 } from './classifyCheckpointEntries'
+import { recordTextRollback } from './recordTextRollback'
 
 export type TextRollbackApproval = {
   runId: string
@@ -49,10 +50,10 @@ export async function restoreTextWithApproval(
   folders?: ConfigFolders,
   mode: TextRestoreMode = 'full',
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<string[]> {
   const targets = new Map<string, string | null>()
   const entries = textRestoreEntries(record, mode)
-  if (!entries.length) return
+  if (!entries.length) return []
   const checkedPath = (value: string) => {
     const path = assertUserVaultPath(app, value)
     const lower = path.toLowerCase()
@@ -118,8 +119,5 @@ export async function restoreTextWithApproval(
     mode,
     signal,
   )
-  for (const [path, expected] of targets)
-    if ((await diskHash(app, path)) !== expected)
-      throw new Error(`Rollback readback mismatch: ${path}`)
-  await manager.markRestored(record, mode)
+  return recordTextRollback(app, manager, record, mode, targets)
 }

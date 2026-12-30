@@ -1,6 +1,13 @@
 import { modelMarker } from '../i18n/modelMarkers'
 import { L } from '../i18n/modelText'
 
+export function unrecordedRestoreFact() {
+  return L({
+    ko: `일부 파일의 복원 표시를 저장하지 못했습니다.`,
+    en: `The restoration could not be recorded for some files.`,
+  })
+}
+
 export function remainingChangesFact(count: number, paths: string) {
   const fact = modelMarker('harnessFact')
   return L({

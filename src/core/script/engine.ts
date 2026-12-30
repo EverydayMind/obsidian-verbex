@@ -9,11 +9,13 @@ import {
   type Arithmetic,
   SCRIPT_LIMITS,
   type ScriptError,
+  type ScriptFile,
   type ScriptLocale,
   type ScriptReply,
   type ScriptRequest,
   type TableFact,
   emptyReply,
+  fileOfTable,
 } from './protocol'
 import { type FittedCode, fitCode } from './scriptCode'
 import { readTable } from './tables'
@@ -46,6 +48,29 @@ function find<T extends { path: string; names: string[] }>(
   return ends.length === 1 ? ends[0] : undefined
 }
 
+/**
+ * Like find. A path without `#` also gives the only table that was handed over
+ * of that file; a list means that the script has to say which one.
+ */
+function findFile(
+  files: ScriptFile[],
+  name: string,
+): ScriptFile | ScriptFile[] | undefined {
+  const wanted = clean(name)
+  const exact = files.find(
+    ({ path, names }) => path === wanted || names.map(clean).includes(wanted),
+  )
+  if (exact || !wanted) return exact
+  if (wanted.includes('#')) return find(files, name)
+  let same = files.filter(({ path, names }) =>
+    [path, ...names.map(clean)].map(fileOfTable).includes(wanted),
+  )
+  if (!same.length)
+    same = files.filter(({ path }) => fileOfTable(path).endsWith(`/${wanted}`))
+  if (same.length === 1) return same[0]
+  return same.some(({ path }) => fileOfTable(path) !== path) ? same : undefined
+}
+
 const once = (list: string[], item: string) => {
   if (!list.includes(item)) list.push(item)
 }
@@ -56,10 +81,36 @@ const some = (list: string[], most: number) =>
 function hostOf(request: ScriptRequest, reply: ScriptReply) {
   const { files, folders, code } = request
   const L = (pair: Record<ScriptLocale, string>) => pair[request.locale]
+  // Kept here too, because a script may catch the error and go on.
+  const cannot = (path: string, reason: string, handed = false): never => {
+    const unread = { path: path.slice(0, 1000), reason: reason.slice(0, 4000) }
+    if (
+      // A loop over names that do not exist must not crowd out a file of the call.
+      (handed || reply.unread.length < SCRIPT_LIMITS.files) &&
+      !reply.unread.some((known) => known.path === unread.path)
+    )
+      reply.unread.push(unread)
+    throw new Error(reason)
+  }
   return {
     read(path: string): string {
-      const file = find(files, path)
+      const file = findFile(files, path)
+      if (Array.isArray(file)) {
+        const tables = some(
+          file.map((item) => item.path),
+          10,
+        )
+        return cannot(
+          path,
+          L({
+            ko: `readText('${path}'): 이 파일에서 표를 둘 이상 넘겼습니다. 어느 표인지 경로에 적으세요: ${tables}`,
+            en: `readText('${path}'): more than one table of this file was handed over. Say which one in the path: ${tables}`,
+          }),
+        )
+      }
       if (file) {
+        if (file.problem !== undefined)
+          return cannot(file.path, file.problem, true)
         once(reply.read, file.path)
         return file.text
       }
@@ -69,7 +120,8 @@ function hostOf(request: ScriptRequest, reply: ScriptReply) {
         files.map((item) => item.path),
         10,
       )
-      throw new Error(
+      return cannot(
+        path,
         known
           ? L({
               ko: `readText('${path}'): 폴더에 파일이 ${SCRIPT_LIMITS.files}개보다 많아 이름만 넘겨졌습니다. 읽을 파일을 files에 적어 다시 부르세요(한 번에 ${SCRIPT_LIMITS.files}개까지).`,
@@ -110,7 +162,9 @@ function hostOf(request: ScriptRequest, reply: ScriptReply) {
       )
     },
     table(text: string): string {
-      const same = files.filter((file) => file.text === text)
+      const same = files.filter(
+        (file) => file.problem === undefined && file.text === text,
+      )
       const path = (
         same.find((file) => reply.read.includes(file.path)) ?? same[0]
       )?.path

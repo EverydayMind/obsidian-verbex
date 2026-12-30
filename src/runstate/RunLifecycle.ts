@@ -2,6 +2,7 @@ import { App, normalizePath } from 'obsidian'
 
 import { CheckpointManager } from '../checkpoint/CheckpointManager'
 import type {
+  RollbackOptions,
   RollbackReport,
   RunCheckpointDispatcher,
 } from '../checkpoint/RunCheckpointDispatcher'
@@ -327,6 +328,7 @@ export class RunLifecycle {
   async rollbackRun(
     runId?: string,
     checkpointId?: string,
+    options?: RollbackOptions,
   ): Promise<{
     runId: string
     checkpointId: string
@@ -335,7 +337,9 @@ export class RunLifecycle {
     const targetRunId = runId ?? this.snapshot.activeRun?.id
     if (!targetRunId) return null
     if (this.dispatcher) {
-      const report = await this.dispatcher.rollback(targetRunId, checkpointId)
+      const report = options
+        ? await this.dispatcher.rollback(targetRunId, checkpointId, options)
+        : await this.dispatcher.rollback(targetRunId, checkpointId)
       return (
         report && {
           runId: report.runId,

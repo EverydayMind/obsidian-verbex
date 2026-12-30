@@ -4,6 +4,7 @@ import React from 'react'
 import type { Root } from 'react-dom/client'
 
 import Chat, { ChatProps, ChatRef } from './components/chat-view/Chat'
+import { PaneErrorBoundary } from './components/common/PaneErrorBoundary'
 import { CHAT_VIEW_TYPE } from './constants'
 import { AppProvider } from './contexts/app-context'
 import { ChatViewProvider } from './contexts/chat-view-context'
@@ -120,16 +121,18 @@ export class ChatView extends ItemView {
                     >
                       <QueryClientProvider client={queryClient}>
                         <React.StrictMode>
-                          <DialogContainerProvider
-                            container={
-                              this.containerEl.children[1] as HTMLElement
-                            }
-                          >
-                            <Chat
-                              ref={this.chatRef}
-                              {...this.initialChatProps}
-                            />
-                          </DialogContainerProvider>
+                          <PaneErrorBoundary>
+                            <DialogContainerProvider
+                              container={
+                                this.containerEl.children[1] as HTMLElement
+                              }
+                            >
+                              <Chat
+                                ref={this.chatRef}
+                                {...this.initialChatProps}
+                              />
+                            </DialogContainerProvider>
+                          </PaneErrorBoundary>
                         </React.StrictMode>
                       </QueryClientProvider>
                     </McpProvider>

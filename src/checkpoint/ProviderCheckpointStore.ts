@@ -108,7 +108,7 @@ export type ProviderCheckpointInput = Pick<
 export class ProviderCheckpointStore {
   constructor(private readonly app: App) {}
 
-  private get root(): string {
+  get root(): string {
     return `${VERBEX_DIR}/provider-checkpoints`
   }
   private dir(runId: string, id: string): string {

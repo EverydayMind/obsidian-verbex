@@ -3789,7 +3789,12 @@ button.verbex-related-node[data-label-side='above'] {
 }
 .verbex-checkpoint-paths {
   max-height: 40vh;
+  overflow-wrap: anywhere;
   overflow-y: auto;
+}
+
+.verbex-rollback-notice {
+  overflow-wrap: anywhere;
 }
 
 .verbex-native-approval-review p,

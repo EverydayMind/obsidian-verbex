@@ -1,4 +1,4 @@
-import { App, normalizePath } from 'obsidian'
+import { App, type TFile, normalizePath } from 'obsidian'
 
 import { VERBEX_DIR } from '../constants'
 import { sha256HexBytes } from '../utils/hash'
@@ -36,7 +36,7 @@ export type BinaryCheckpointRecord = {
 export class BinaryCheckpointManager {
   constructor(private readonly app: App) {}
 
-  private get root(): string {
+  get root(): string {
     return `${VERBEX_DIR}/binary-checkpoints`
   }
 
@@ -146,9 +146,15 @@ export class BinaryCheckpointManager {
     return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 
-  async restore(runId: string, checkpointId: string): Promise<void> {
+  /** `beforeWrite` runs once every snapshot is read; throwing leaves the files. */
+  async restore(
+    runId: string,
+    checkpointId: string,
+    beforeWrite?: () => Promise<void>,
+  ): Promise<void> {
     const record = await this.read(runId, checkpointId)
     if (!record) throw new Error(`Binary checkpoint ${checkpointId} not found`)
+    const writes: { path: string; bytes: Uint8Array }[] = []
     for (const entry of record.entries) {
       const path = normalizePath(
         `${this.checkpointDir(runId, checkpointId)}/${entry.snapshotRef}`,
@@ -167,14 +173,15 @@ export class BinaryCheckpointManager {
           `Binary checkpoint snapshot hash mismatch: ${entry.path}`,
         )
       }
-      const file = this.app.vault.getAbstractFileByPath(entry.path)
-      if (!isVaultFile(file)) {
-        throw new Error(`Binary checkpoint target is missing: ${entry.path}`)
-      }
-      await this.app.vault.modifyBinary(
-        file as Parameters<typeof this.app.vault.modifyBinary>[0],
-        toArrayBuffer(bytes),
-      )
+      writes.push({ path: entry.path, bytes })
+    }
+    await beforeWrite?.()
+    for (const { path, bytes } of writes) {
+      // Looked up now: a file object follows its file to another path.
+      const file = this.app.vault.getAbstractFileByPath(path)
+      if (!isVaultFile(file))
+        throw new Error(`Binary checkpoint target is missing: ${path}`)
+      await this.app.vault.modifyBinary(file as TFile, toArrayBuffer(bytes))
     }
   }
 

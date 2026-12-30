@@ -1,4 +1,4 @@
-import { App, normalizePath } from 'obsidian'
+import { App, TFile, TFolder, normalizePath } from 'obsidian'
 
 import { VERBEX_DIR } from '../constants'
 import { sha256Hex } from '../utils/hash'
@@ -90,7 +90,7 @@ export class CheckpointManager {
     private hasher: Hasher = sha256Hex,
   ) {}
 
-  private get root(): string {
+  get root(): string {
     return `${VERBEX_DIR}/checkpoints`
   }
 
@@ -444,9 +444,17 @@ export class CheckpointManager {
 
   private async removeIfExists(path: string): Promise<void> {
     const normalized = normalizePath(path)
-    if (await this.app.vault.adapter.exists(normalized)) {
-      await this.app.vault.adapter.remove(normalized)
-    }
+    const { vault } = this.app
+    if (!(await vault.adapter.exists(normalized))) return
+    const target = vault.getAbstractFileByPath?.(normalized)
+    if (target instanceof TFolder)
+      throw new Error(`Rollback target is a folder: ${path}`)
+    if (target instanceof TFile) await this.app.fileManager.trashFile(target)
+    else if (vault.adapter.trashLocal)
+      await vault.adapter.trashLocal(normalized)
+    else await vault.adapter.remove(normalized)
+    if (await vault.adapter.exists(normalized))
+      throw new Error(`Rollback target was not removed: ${path}`)
   }
 
   private async writeFile(path: string, content: string): Promise<void> {

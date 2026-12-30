@@ -3,6 +3,8 @@
  * file before the script starts and hands over text; while a script runs there
  * is no way back into the app.
  */
+import { PLUGIN_TABLE_EXTENSIONS } from '../tables/pluginTable'
+
 export const SCRIPT_LIMITS = {
   /** Files that one call hands over with their text. */
   files: 20,
@@ -13,6 +15,8 @@ export const SCRIPT_LIMITS = {
   listed: 1000,
   /** Reading, engine and answer together. */
   milliseconds: 5000,
+  /** All tables that plugins read for one call, before the script starts. */
+  tableMilliseconds: 25_000,
   memory: 128 * 1024 * 1024,
   code: 8000,
   result: 6000,
@@ -21,6 +25,20 @@ export const SCRIPT_LIMITS = {
 } as const
 
 export const SCRIPT_EXTENSIONS = ['csv', 'tsv', 'txt', 'md', 'json'] as const
+
+const TABLE_FILES = PLUGIN_TABLE_EXTENSIONS.join('|')
+
+/**
+ * Text that names a table and is not one: a .csv or .tsv file, or a workbook or
+ * document, with `#…` behind it when one of its tables is picked.
+ */
+export const TABLE_PATH = new RegExp(
+  `^[^\\n\\r]+\\.(?:csv|tsv|${TABLE_FILES})(?:#[^\\n\\r]*)?$`,
+  'i',
+)
+const PICK = new RegExp(`(\\.(?:${TABLE_FILES}))#.*$`, 'i')
+/** The path of the file, without the table that was picked. */
+export const fileOfTable = (path: string): string => path.replace(PICK, '$1')
 
 /** What a script finds beside JavaScript itself. */
 export const SCRIPT_NAMES = [
@@ -47,7 +65,13 @@ export const SCRIPT_NAMES = [
 export type ScriptLocale = 'ko' | 'en'
 
 /** `names`: how the call wrote the path, next to the path itself. */
-export type ScriptFile = { path: string; names: string[]; text: string }
+export type ScriptFile = {
+  path: string
+  names: string[]
+  text: string
+  /** Why the file has no text. A script that reads it stops with this. */
+  problem?: string
+}
 export type ScriptFolder = { path: string; names: string[]; files: string[] }
 
 export type ScriptRequest = {
@@ -138,6 +162,8 @@ export type ScriptReply = {
   logDropped: number
   /** Files whose text the script asked for, as the worker recorded them. */
   read: string[]
+  /** Files that the script tried to read and could not, with what it was told. */
+  unread: { path: string; reason: string }[]
   /** Folders whose names the script asked for. */
   listed: string[]
   tables: TableFact[]
@@ -164,6 +190,7 @@ export function emptyReply(): ScriptReply {
     log: [],
     logDropped: 0,
     read: [],
+    unread: [],
     listed: [],
     tables: [],
     missing: [],

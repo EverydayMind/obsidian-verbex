@@ -9,8 +9,8 @@ import type {
 import { SCRIPT_LIMITS, type ScriptReply } from './protocol'
 import { runScript } from './runScript'
 import { codeOf } from './scriptCall'
-import { type ScriptInput, namedPaths, scriptInput } from './scriptFiles'
-import { scriptToolReady } from './scriptSwitch'
+import { type ScriptInput, scriptInput } from './scriptFiles'
+import { RUN_SCRIPT, scriptToolReady } from './scriptSwitch'
 import {
   errorText,
   noReturnText,
@@ -18,7 +18,10 @@ import {
   scriptOffText,
 } from './scriptText'
 
-const refuse = (message: string, retryAllowed = true): ToolResult => ({
+const refuse = (
+  message: string,
+  retryAllowed = true,
+): Extract<ToolResult, { kind: 'error' }> => ({
   kind: 'error',
   message,
   ...(retryAllowed ? {} : { retryAllowed }),
@@ -37,24 +40,61 @@ function listOf(value: unknown): string[] {
   )
 }
 
+/**
+ * Where the answer comes from, once the data or the words of a plugin went to
+ * the script: whatever it returns, logs or throws may carry them.
+ */
+function disclosureOf(
+  { files, hosts }: ScriptInput,
+  real: (path: string) => string,
+) {
+  const sources = new Set(
+    [...hosts.values()].flatMap(({ providerId }) => providerId ?? []),
+  )
+  return sources.size
+    ? {
+        disclosure: {
+          connectorId: RUN_SCRIPT,
+          sourceConnectorIds: [...sources],
+          canonicalVaultPaths: [
+            ...new Set(files.map(({ path }) => real(path))),
+          ],
+          unattributedFiles: 0,
+        },
+      }
+    : {}
+}
+
 function resultOf(
   reply: ScriptReply,
-  { files, cut }: ScriptInput,
+  input: ScriptInput,
   code: string,
 ): ToolResult {
+  const { files, cut, hosts } = input
   const { error, read } = reply
-  const source = { code, files, cut }
+  const source = { code, files, cut, hosts }
+  const real = (path: string) => hosts.get(path)?.real ?? path
+  const from = disclosureOf(input, real)
   if (error)
-    return refuse(errorText(error, reply, source), error.kind !== 'engine')
+    return {
+      ...refuse(errorText(error, reply, source), error.kind !== 'engine'),
+      ...from,
+    }
   if (reply.empty === 'undefined' && !reply.log.length)
-    return refuse(noReturnText(reply, source))
+    return { ...refuse(noReturnText(reply, source)), ...from }
   return {
     kind: 'read',
     text: resultText(reply, source),
     // Only files of this call can count as read, whatever the answer names.
-    evidencePaths: files
-      .map((file) => file.path)
-      .filter((path) => read.includes(path)),
+    evidencePaths: [
+      ...new Set(
+        files
+          .map((file) => file.path)
+          .filter((path) => read.includes(path))
+          .map(real),
+      ),
+    ],
+    ...from,
   }
 }
 
@@ -93,12 +133,7 @@ async function oneScript(
         en: `code has ${code.length} characters; up to ${SCRIPT_LIMITS.code} are allowed. Read the files with readText instead of copying data.`,
       }),
     )
-  const end = Date.now() + SCRIPT_LIMITS.milliseconds
-  const input = await scriptInput(
-    namedPaths(code, listOf(args.files)),
-    ctx,
-    end,
-  )
+  const input = await scriptInput(listOf(args.files), code, ctx)
   if ('kind' in input) return input
   const reply = await run(
     {
@@ -106,7 +141,7 @@ async function oneScript(
       locale: getModelLocale(),
       files: input.files,
       folders: input.folders,
-      milliseconds: Math.max(1, end - Date.now()),
+      milliseconds: Math.max(1, input.end - Date.now()),
     },
     ctx.signal,
   )

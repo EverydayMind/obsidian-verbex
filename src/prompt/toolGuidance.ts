@@ -61,6 +61,17 @@ function toolGuidanceEntries(
       ),
     },
     {
+      // Without this line small models copied whole tables into calculate and lost rows on the way.
+      tool: 'run_script',
+      text: L(
+        {
+          ko: '- 파일에 있는 표의 여러 행으로 하는 계산(합계, 행마다 환산·절사, 누계)은 calculate가 아니라 그 파일을 읽는 도구로 합니다. 수를 식이나 코드에 옮겨 적으면 행이 빠집니다. 표를 집계하는 도구로 되면 그것을 쓰고, 안 되면 run_script의 코드가 parseCsv(readText("경로"))로 CSV·엑셀·한글·PDF·Word의 표를 직접 읽게 합니다. 표의 본문이 이미 컨텍스트에 있어도 같습니다. 끝자리까지 맞아야 하는 금액은 그 코드에서 Decimal로 계산합니다.',
+          en: '- Calculations over many rows of a table in a file (totals, converting or truncating every row, running balances) go through a tool that reads the file, not through calculate: rows get lost when numbers are copied into an expression or into code. If a tool that aggregates tables can do it, use that tool; otherwise let the code of run_script read the table of the CSV, Excel, Hangul, PDF or Word file itself with parseCsv(readText("path")). The same holds when the table is already in the context. In that code, compute amounts that must be right to the last digit with Decimal.',
+        },
+        locale,
+      ),
+    },
+    {
       tool: 'date_calc',
       text: L(
         {

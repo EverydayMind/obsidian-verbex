@@ -32,6 +32,7 @@ import {
 } from './core/tools/unknownToolArgs'
 import * as toolBatches from './provider/executeSelectedCalls'
 import { withSavedNoteHints } from './provider/interop/savedNoteHint'
+import { withSheetCalculationHints } from './provider/interop/sheetCalculationHint'
 import { withTableComparisons } from './provider/interop/tableComparisonFact'
 import {
   REQUEST_TOOLS,
@@ -282,5 +283,5 @@ export function createAgentToolExecution(ctx: Context): Required<
       return observed
     },
   })
-  return withTableComparisons(ctx, execution)
+  return withSheetCalculationHints(ctx, withTableComparisons(ctx, execution))
 }

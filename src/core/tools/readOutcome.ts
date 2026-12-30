@@ -19,6 +19,8 @@ export function nonChangeResultOutcome(
             ...options,
             mutationScope: 'none',
             readFacts: result.facts,
+            // An error can quote a plugin, as run_script does.
+            ...(result.disclosure ? { disclosure: result.disclosure } : {}),
             ...(result.retryAllowed !== undefined
               ? { retry: { allowed: result.retryAllowed } }
               : {}),

@@ -1,4 +1,4 @@
-import type { App } from 'obsidian'
+import { type App, normalizePath } from 'obsidian'
 
 import type { ConfigFolders } from '../security/vaultPathPolicy'
 
@@ -12,14 +12,16 @@ import {
 } from './classifyCheckpointEntries'
 import {
   isRestorableBinary,
-  isRestorableProviderEntry,
+  restorableProviderEntries,
 } from './restorableCheckpoint'
+import { recordedRollbackPaths } from './rollbackPathKey'
 import type { RollbackReport } from './RunCheckpointDispatcher'
 import {
   type ApproveTextRollback,
   TextRollbackSkipped,
   restoreTextWithApproval,
 } from './TextRollbackGuard'
+import { checkpointTime } from './unreadableCheckpoints'
 
 type Result = {
   state: 'none' | 'unsupported' | 'restored' | 'rejected' | 'failed'
@@ -49,9 +51,7 @@ function summarizeRemainingChanges(earlier: CheckpointItem[]): {
       for (const path of applied.flatMap(checkpointEntryPaths))
         remainingPaths.add(path)
     } else if (item.kind === 'provider') {
-      if (item.record.state === 'pending' || item.record.state === 'unknown')
-        continue
-      const pending = item.record.entries.filter(isRestorableProviderEntry)
+      const pending = restorableProviderEntries(item.record)
       if (!pending.length) continue
       remainingCount += 1
       for (const entry of pending) remainingPaths.add(entry.path)
@@ -69,6 +69,7 @@ export async function restoreLatestText(
     text: CheckpointManager
     locked: (path: string) => boolean
     approve: ApproveTextRollback
+    unreadable: number[]
     signal?: AbortSignal
     config?: {
       folders: () => ConfigFolders
@@ -81,6 +82,14 @@ export async function restoreLatestText(
     (item) => item.kind !== 'text' || !isUntouchedRecord(item.record),
   )
   const latest = items[first]
+  if (
+    deps.unreadable.some(
+      (time) =>
+        // Two ids of the same millisecond do not tell which came first.
+        !latest || !(time < checkpointTime(latest.id)),
+    )
+  )
+    return { state: 'unsupported' }
   if (!latest) return { state: 'none' }
   if (latest.kind !== 'text') return { state: 'unsupported' }
   const classified = classifyCheckpointEntries(latest.record)
@@ -102,7 +111,7 @@ export async function restoreLatestText(
     return { state: 'unsupported' }
   const entries = textRestoreEntries(latest.record, 'latest')
   if (!entries.length) return { state: 'unsupported' }
-  const paths = [...new Set(entries.flatMap(checkpointEntryPaths))]
+  const paths = [...new Set(entries.flatMap(recordedRollbackPaths))]
   const report: RollbackReport = {
     runId: latest.record.runId,
     checkpointId: latest.id,
@@ -112,7 +121,7 @@ export async function restoreLatestText(
   }
   let changed: string[] = []
   try {
-    await restoreTextWithApproval(
+    const unrecorded = await restoreTextWithApproval(
       deps.app,
       deps.text,
       latest.record,
@@ -127,8 +136,9 @@ export async function restoreLatestText(
       'latest',
       deps.signal,
     )
-    deps.config?.restored(...paths)
+    deps.config?.restored(...paths.map(normalizePath))
     report.restored.push(...paths)
+    if (unrecorded.length) report.unrecorded = unrecorded
     const remaining = summarizeRemainingChanges(items.slice(first + 1))
     return {
       state: 'restored',

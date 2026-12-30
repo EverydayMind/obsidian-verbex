@@ -34,6 +34,11 @@ const reply: z.ZodType<ScriptReply> = z.object({
   log: words(SCRIPT_LIMITS.logLines, SCRIPT_LIMITS.logLine),
   logDropped: count,
   read: words(SCRIPT_LIMITS.files),
+  unread: z
+    .array(
+      z.object({ path: z.string().max(1000), reason: z.string().max(4000) }),
+    )
+    .max(2 * SCRIPT_LIMITS.files),
   listed: words(SCRIPT_LIMITS.files),
   tables: z
     .array(

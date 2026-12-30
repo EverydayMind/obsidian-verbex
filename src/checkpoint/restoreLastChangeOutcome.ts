@@ -1,7 +1,10 @@
 import type { AgentToolOutcome } from '../core/llm/toolOutcome'
 
 import * as modelText from './restoreLastChangeOutcomeText'
-import { remainingChangesFact } from './restoreRemainingFact'
+import {
+  remainingChangesFact,
+  unrecordedRestoreFact,
+} from './restoreRemainingFact'
 import type { RunCheckpointDispatcher } from './RunCheckpointDispatcher'
 
 export async function restoreLastChangeOutcome(
@@ -54,7 +57,7 @@ export async function restoreLastChangeOutcome(
       result.omitted ?? 0,
     )
     const remainingCount = result.remainingCount ?? 0
-    const displayText =
+    const withRemaining =
       remainingCount > 0
         ? baseText +
           remainingChangesFact(
@@ -62,6 +65,9 @@ export async function restoreLastChangeOutcome(
             (result.remainingPaths ?? []).join(', ') || modelText.empty(),
           )
         : baseText
+    const displayText = result.report?.unrecorded?.length
+      ? `${withRemaining} ${unrecordedRestoreFact()}`
+      : withRemaining
     return {
       status: 'succeeded',
       terminal: false,

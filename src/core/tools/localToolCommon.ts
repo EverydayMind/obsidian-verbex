@@ -33,6 +33,7 @@ export type ToolResult =
       missedEdit?: import('../llm/missedEdits').MissedEdit
       retryAllowed?: boolean
       facts?: import('./readFacts').ReadFacts
+      disclosure?: import('../../types/llm/request').ConnectorDisclosure
     }
 
 export type ToolArgs = Record<string, unknown>
@@ -87,6 +88,7 @@ export type ToolExecutionContext = {
   getPriorityFolder: () => string
   exposedToolNames?: readonly string[]
   readerProviders?: readonly ReaderProvider[]
+  readPluginTable?: import('../tables/pluginTable').PluginTableReader
   /** Plugins awaiting (re)approval: manifest name, id and state only. */
   pendingApprovals?: () => readonly import('../../provider/interop/pendingPluginApprovals').PendingPluginApproval[]
   signal?: AbortSignal

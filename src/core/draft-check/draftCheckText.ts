@@ -1,41 +1,182 @@
 import { L } from '../../i18n/modelText'
 
 import { type DraftCheckKind, draftCheckLabel } from './draftCheckKinds'
-import type { DraftPlace } from './draftPlaces'
+import { type DraftPlace, MAX_LINE_CHARS, lineExcerpt } from './draftPlaces'
 
 export type DraftCheckResult =
   | {
       state: 'checked'
       places: DraftPlace[]
+      /** Places left out because of the count or character cap. */
+      omitted?: readonly DraftPlace[]
       /** Second check only: lines named before that the model left as they were. */
       kept?: number
       /** What was not compared because its request failed. */
       unanswered?: readonly DraftCheckKind[]
+      /** What was only partly compared because a follow-up request failed. */
+      partial?: readonly DraftCheckKind[]
       /** Search results were left out because there was too much. */
       trimmed?: boolean
     }
   | { state: 'failed' }
   | { state: 'too_large' }
+  | { state: 'turn_limit' }
+  | { state: 'unreadable' }
 
 const MAX_LINES = 3
 const MAX_PLACES = 12
+const MAX_PLACES_CHARS = 12_000
+const MAX_OMITTED_LINES = 20
 
-/** The places the model is told of. The others may come up in the next check. */
-export const toldPlaces = (places: readonly DraftPlace[]): DraftPlace[] =>
-  places.slice(0, MAX_PLACES)
+function formatDraftLine(
+  draft: string,
+  lines: readonly string[],
+  line: number,
+  quote: string,
+): string {
+  const text = lines[line - 1] ?? ''
+  if (text.length > MAX_LINE_CHARS) {
+    const part = lineExcerpt(draft, line, quote, MAX_LINE_CHARS)
+    return L({
+      ko: `   ${line}줄의 일부: ${part}`,
+      en: `   Part of line ${line}: ${part}`,
+    })
+  }
+  return L({
+    ko: `   ${line}줄: ${text}`,
+    en: `   Line ${line}: ${text}`,
+  })
+}
+
+function formatDraftPlace(
+  place: DraftPlace,
+  index: number,
+  lines: readonly string[],
+  draft: string,
+): string {
+  return [
+    `${index + 1}. ${draftCheckLabel(place.kind)}: ${place.why}`,
+    ...(place.source
+      ? [
+          L({
+            ko: `   자료(${place.source.name}): "${place.source.text}"`,
+            en: `   Source (${place.source.name}): "${place.source.text}"`,
+          }),
+        ]
+      : []),
+    ...place.lines
+      .slice(0, MAX_LINES)
+      .map((line) => formatDraftLine(draft, lines, line, place.quote)),
+    ...(place.lines.length > MAX_LINES
+      ? [
+          L({
+            ko: `   같은 글이 있는 다른 줄: ${place.lines.slice(MAX_LINES).join(', ')}`,
+            en: `   Other lines with the same text: ${place.lines.slice(MAX_LINES).join(', ')}`,
+          }),
+        ]
+      : []),
+  ].join('\n')
+}
+
+/**
+ * Picks which places fit within the count and character caps in one step.
+ * Keeps the original order whenever everything fits; only when some must be
+ * omitted are places not yet named for this note put first.
+ */
+export function selectPlaces(
+  places: readonly DraftPlace[],
+  draft: string,
+  named: ReadonlyMap<string, ReadonlySet<DraftCheckKind>>,
+  wasOmitted?: (place: DraftPlace, placeLines: readonly string[]) => boolean,
+): { shown: DraftPlace[]; omitted: DraftPlace[] } {
+  if (!places.length) return { shown: [], omitted: [] }
+  const lines = draft.split(/\r?\n/)
+  if (places.length <= MAX_PLACES) {
+    let total = 0
+    for (let i = 0; i < places.length; i++) {
+      const block = formatDraftPlace(places[i], i, lines, draft)
+      total += i ? block.length + 1 : block.length
+    }
+    if (places.length === 1 || total <= MAX_PLACES_CHARS)
+      return { shown: [...places], omitted: [] }
+  }
+  const alreadyNamed = (place: DraftPlace) => {
+    const placeLines = place.lines.map((line) => lines[line - 1])
+    return (
+      !wasOmitted?.(place, placeLines) &&
+      placeLines.every((line) => named.get(line)?.has(place.kind))
+    )
+  }
+  const ordered = [
+    ...places.filter((place) => !alreadyNamed(place)),
+    ...places.filter(alreadyNamed),
+  ]
+  const shown: DraftPlace[] = []
+  const omitted: DraftPlace[] = []
+  let chars = 0
+  let full = false
+  for (const place of ordered) {
+    if (full || shown.length >= MAX_PLACES) {
+      omitted.push(place)
+      continue
+    }
+    const block = formatDraftPlace(place, shown.length, lines, draft)
+    const added = shown.length ? block.length + 1 : block.length
+    if (shown.length > 0 && chars + added > MAX_PLACES_CHARS) {
+      full = true
+      omitted.push(place)
+      continue
+    }
+    shown.push(place)
+    chars += added
+  }
+  return { shown, omitted }
+}
 
 /**
  * What the result of the save begins with. With the count only further down, a
  * model that took the first point for wrong went on as if there were no others.
  */
 export function draftCheckLead(result: DraftCheckResult): string {
-  const left = result.state === 'checked' ? result.places.length : 0
+  const left =
+    result.state === 'checked'
+      ? result.places.length + (result.omitted?.length ?? 0)
+      : 0
   return left
     ? L({
         ko: `확인할 곳이 ${left}곳 남아 있습니다. `,
         en: `${left} place(s) to check are left. `,
       })
     : ''
+}
+
+function noticeText(
+  mark: string,
+  path: string,
+  state: Exclude<DraftCheckResult['state'], 'checked'>,
+): string {
+  switch (state) {
+    case 'too_large':
+      return L({
+        ko: `${mark} 글과 자료를 합친 양이 한 번에 대조할 수 있는 양을 넘어 저장한 글(${path})을 자료와 대조하지 못했습니다.`,
+        en: `${mark} The saved text (${path}) was not compared with its sources because the text and the sources together are more than can be compared at once.`,
+      })
+    case 'turn_limit':
+      return L({
+        ko: `${mark} 한 번에 대조하는 횟수를 다 써서 저장한 글(${path})을 자료와 대조하지 못했습니다.`,
+        en: `${mark} The saved text (${path}) was not compared with its sources because the checks for this turn are used up.`,
+      })
+    case 'unreadable':
+      return L({
+        ko: `${mark} 저장한 글(${path})을 다시 읽지 못해 자료와 대조하지 못했습니다.`,
+        en: `${mark} The saved text (${path}) could not be read back, so it was not compared with its sources.`,
+      })
+    case 'failed':
+      return L({
+        ko: `${mark} 요청이 실패해 저장한 글(${path})을 자료와 대조하지 못했습니다.`,
+        en: `${mark} The saved text (${path}) was not compared with its sources because the request failed.`,
+      })
+  }
 }
 
 /** What is added to the result of the save. */
@@ -45,22 +186,23 @@ export function draftCheckText(
   result: DraftCheckResult,
 ): string {
   const mark = L({ ko: '[대조]', en: '[Source check]' })
-  if (result.state !== 'checked')
-    return result.state === 'too_large'
-      ? L({
-          ko: `${mark} 읽은 자료가 많아 저장한 글(${path})을 자료와 대조하지 못했습니다.`,
-          en: `${mark} The saved text (${path}) was not compared with its sources because too much was read.`,
-        })
-      : L({
-          ko: `${mark} 요청이 실패해 저장한 글(${path})을 자료와 대조하지 못했습니다.`,
-          en: `${mark} The saved text (${path}) was not compared with its sources because the request failed.`,
-        })
+  if (result.state !== 'checked') return noticeText(mark, path, result.state)
   const kept = result.kept
     ? L({
         ko: ` 앞서 알린 줄 가운데 ${result.kept}줄은 그대로 있습니다.`,
         en: ` ${result.kept} of the lines named before are unchanged.`,
       })
     : ''
+  const omittedLineNumbers = result.omitted?.length
+    ? [...new Set(result.omitted.flatMap((place) => place.lines))].sort(
+        (a, b) => a - b,
+      )
+    : []
+  const omittedLines = omittedLineNumbers.slice(0, MAX_OMITTED_LINES).join(', ')
+  const moreOmittedLines = Math.max(
+    0,
+    omittedLineNumbers.length - MAX_OMITTED_LINES,
+  )
   const missing = [
     result.unanswered?.length
       ? L({
@@ -68,11 +210,28 @@ export function draftCheckText(
           en: ` Not compared because the request failed: ${result.unanswered.map(draftCheckLabel).join(', ')}.`,
         })
       : '',
+    result.partial?.length
+      ? L({
+          ko: ` 요청이 실패해 끝까지 대조하지 못한 것: ${result.partial.map(draftCheckLabel).join(', ')}.`,
+          en: ` Only partly compared because a request failed: ${result.partial.map(draftCheckLabel).join(', ')}.`,
+        })
+      : '',
     result.trimmed
       ? L({
           ko: ' 양이 많아 검색 결과는 빼고 읽은 자료와만 대조했습니다.',
           en: ' There was too much to compare, so search results were left out.',
         })
+      : '',
+    result.omitted?.length
+      ? moreOmittedLines > 0
+        ? L({
+            ko: ` 이 밖에 ${result.omitted.length}곳은 적지 않았습니다(${omittedLines}줄 외 ${moreOmittedLines}줄).`,
+            en: ` ${result.omitted.length} more place(s) are not listed (line(s) ${omittedLines} and ${moreOmittedLines} more).`,
+          })
+        : L({
+            ko: ` 이 밖에 ${result.omitted.length}곳은 적지 않았습니다(${omittedLines}줄).`,
+            en: ` ${result.omitted.length} more place(s) are not listed (line(s) ${omittedLines}).`,
+          })
       : '',
   ].join('')
   if (!result.places.length)
@@ -91,32 +250,9 @@ export function draftCheckText(
     )
   const lines = draft.split(/\r?\n/)
   const places = result.places.map((place, index) =>
-    [
-      `${index + 1}. ${draftCheckLabel(place.kind)}: ${place.why}`,
-      ...(place.source
-        ? [
-            L({
-              ko: `   자료(${place.source.name}): "${place.source.text}"`,
-              en: `   Source (${place.source.name}): "${place.source.text}"`,
-            }),
-          ]
-        : []),
-      ...place.lines.slice(0, MAX_LINES).map((line) =>
-        L({
-          ko: `   ${line}줄: ${lines[line - 1]}`,
-          en: `   Line ${line}: ${lines[line - 1]}`,
-        }),
-      ),
-      ...(place.lines.length > MAX_LINES
-        ? [
-            L({
-              ko: `   같은 글이 있는 다른 줄: ${place.lines.slice(MAX_LINES).join(', ')}`,
-              en: `   Other lines with the same text: ${place.lines.slice(MAX_LINES).join(', ')}`,
-            }),
-          ]
-        : []),
-    ].join('\n'),
+    formatDraftPlace(place, index, lines, draft),
   )
+  const total = result.places.length + (result.omitted?.length ?? 0)
   const has = (kind: DraftCheckKind) =>
     result.places.some((place) => place.kind === kind)
   const how = [
@@ -135,8 +271,8 @@ export function draftCheckText(
   ].join('')
   return [
     L({
-      ko: `${mark} ${result.kept === undefined ? `저장한 글(${path})을 이번에 받은 자료와` : `고친 글(${path})을 다시`} 대조했습니다. 확인할 곳 ${places.length}곳이 저장한 글에 그대로 있습니다.${kept}${missing}`,
-      en: `${mark} ${result.kept === undefined ? `The saved text (${path}) was compared with the sources of this turn` : `The changed text (${path}) was compared again`}. ${places.length} place(s) to check stand in the saved text as they are.${kept}${missing}`,
+      ko: `${mark} ${result.kept === undefined ? `저장한 글(${path})을 이번에 받은 자료와` : `고친 글(${path})을 다시`} 대조했습니다. 확인할 곳 ${total}곳이 저장한 글에 그대로 있습니다.${kept}${missing}`,
+      en: `${mark} ${result.kept === undefined ? `The saved text (${path}) was compared with the sources of this turn` : `The changed text (${path}) was compared again`}. ${total} place(s) to check stand in the saved text as they are.${kept}${missing}`,
     }),
     ...places,
     L({

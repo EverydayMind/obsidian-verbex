@@ -12,9 +12,9 @@ import { formatAgentCatalogContext } from './agentCatalogContext'
 import { formatContextBodies } from './agentContextBodies'
 import { automaticCollectionGuidance } from './automaticCollectionGuidance'
 import { type FitMode, fitAgentContext } from './baseContextFit'
+import { contextBodyGuidance } from './contextBodyGuidance'
 import {
   candidateScopeGuidance,
-  contextBodyGuidance,
   contextScopeGuidance,
 } from './contextScopeGuidance'
 
@@ -42,7 +42,7 @@ export class AgentContextPresenter {
     const guidance = [
       L({ ko: '## 컨텍스트 관리 지침', en: `## Context management guidance` }),
       automaticCollectionGuidance(context, exposedToolNames),
-      contextBodyGuidance(context),
+      contextBodyGuidance(context, exposedToolNames),
       ...(context.items.some((item) => item.truncatedForFit)
         ? [
             L({

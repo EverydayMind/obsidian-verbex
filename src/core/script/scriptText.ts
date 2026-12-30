@@ -19,7 +19,9 @@ const seconds = SCRIPT_LIMITS.milliseconds / 1000
 const quoted = (text: string) => JSON.stringify(text)
 
 /** What the call handed over: its program, the files and the folders cut short. */
-export type ScriptSource = Pick<ScriptInput, 'files' | 'cut'> & { code: string }
+export type ScriptSource = Pick<ScriptInput, 'files' | 'cut' | 'hosts'> & {
+  code: string
+}
 
 const tableName = ({ path }: TableFact) =>
   path ?? L({ ko: '글로 만든 표', en: 'table from text' })
@@ -209,15 +211,90 @@ function matchedLine({ matched }: ScriptReply): string {
   })
 }
 
+/** A file whose reading failed, also when the script caught the error. */
+const unreadLines = (
+  { unread }: ScriptReply,
+  stopped: ScriptError | undefined,
+): string[] =>
+  unread
+    // The error that stopped the script is told above.
+    .filter(
+      ({ reason }) => !stopped?.message || !reason.startsWith(stopped.message),
+    )
+    .map(({ path, reason }) =>
+      stopped
+        ? L({
+            ko: `${path}도 읽지 못했습니다. 까닭: ${reason}`,
+            en: `${path} could not be read either. Why: ${reason}`,
+          })
+        : L({
+            ko: `${path} 파일을 읽지 못한 채 나온 값입니다. 까닭: ${reason}`,
+            en: `This value was made without reading ${path}. Why: ${reason}`,
+          }),
+    )
+
+/** What a plugin said about the tables that were read. */
+const noteLines = (
+  { read, tables }: ScriptReply,
+  { files, hosts }: ScriptSource,
+): string[] =>
+  read.flatMap((path) => {
+    const host = hosts.get(path)
+    if (!host) return []
+    const notes = host.notes.map((note) => `${path}: ${note}`)
+    if (tables.some((table) => table.path === path)) return notes
+    // A script that takes the text apart itself may expect another form.
+    const text = files.find((file) => file.path === path)?.text ?? ''
+    const first = text.split('\n', 1)[0].slice(0, 120)
+    return [
+      L({
+        ko: `${path}: 표를 CSV 글로 받았습니다. 첫 줄: ${first} — 글을 직접 나누지 말고 parseCsv(readText(${quoted(path)}))로 읽으세요.`,
+        en: `${path}: the table came as CSV text. First line: ${first} — do not split the text yourself; read it with parseCsv(readText(${quoted(path)})).`,
+      }),
+      ...notes,
+    ]
+  })
+
+/** Tables and other files named in files that the script never read. */
+function notReadLine(
+  { read, unread }: ScriptReply,
+  { files, hosts }: ScriptSource,
+): string {
+  const done = [...read, ...unread.map(({ path }) => path)]
+  const used = new Set(done.map((path) => hosts.get(path)?.real ?? path))
+  const left = files.flatMap(({ path }) => {
+    const host = hosts.get(path)
+    return host?.asked && !used.has(host.real) ? [{ path, ...host }] : []
+  })
+  if (!left.length) return ''
+  const names = left.map(({ path }) => path).join(', ')
+  const table = left.find(({ readable }) => readable)?.path
+  return `${L({
+    ko: `files에 적었지만 스크립트가 읽지 않은 파일: ${names}.`,
+    en: `Named in files but not read by the script: ${names}.`,
+  })}${
+    table
+      ? L({
+          ko: ` 옮겨 적은 값으로 계산했다면 parseCsv(readText(${quoted(table)}))로 바로 읽을 수 있습니다.`,
+          en: ` If you calculated with copied values, read the table itself: parseCsv(readText(${quoted(table)})).`,
+        })
+      : ''
+  }`
+}
+
 /** Facts beside the value: what was read, what looks wrong, how it was calculated. */
 function facts(
   reply: ScriptReply,
   source: ScriptSource,
   showHeaders: boolean,
+  stopped?: ScriptError,
 ): string[] {
   const { missing, invalid, empty, skipped } = reply
   return [
+    ...unreadLines(reply, stopped),
     filesLine(reply),
+    ...noteLines(reply, source),
+    notReadLine(reply, source),
     ...source.cut
       .filter(({ path }) => reply.listed.includes(path))
       .map(({ path, all }) =>
@@ -402,8 +479,12 @@ export function errorText(
   call: ScriptSource,
 ): string {
   const { line, source } = error
+  // The engine cuts the message of an error; a list of tables has to stay whole.
+  const whole = error.message
+    ? reply.unread.find(({ reason }) => reason.startsWith(error.message))
+    : undefined
   return [
-    whatStopped(error),
+    whatStopped(whole ? { ...error, message: whole.reason } : error),
     ...(line && source
       ? [`${L({ ko: `${line}행`, en: `Line ${line}` })}: ${source}`]
       : []),
@@ -411,7 +492,7 @@ export function errorText(
     ...inBrackets(
       [
         howToGoOn(error, call.code),
-        ...facts(reply, call, error.kind === 'runtime'),
+        ...facts(reply, call, error.kind === 'runtime', error),
       ].filter(Boolean),
     ),
   ].join('\n')

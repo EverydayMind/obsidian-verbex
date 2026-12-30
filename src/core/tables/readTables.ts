@@ -42,7 +42,7 @@ const INLINE_MARK = new RegExp(
   'gi',
 )
 
-function visibleText(text: string): string {
+export function visibleText(text: string): string {
   return text.replace(
     INLINE_MARK,
     (
@@ -66,7 +66,7 @@ function visibleText(text: string): string {
 const cleanCell = (text: string): string =>
   text.replace(/\s+/g, ' ').trim().normalize('NFC')
 
-function markdownRow(line: string): string[] {
+export function markdownRow(line: string): string[] {
   const text = bare(line).trim()
   const cells = ['']
   for (const part of text.match(/\\[^]|[^|\\]+|[^]/g) ?? []) {

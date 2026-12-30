@@ -16,19 +16,29 @@ export type DraftPlace = {
   first?: boolean
 }
 
+const BARE_MARKS = /[\s*_`"'“”‘’|>#\-·[\]]/g
+const BARE_MARK = /[\s*_`"'“”‘’|>#\-·[\]]/
+
 /** Models drop spaces and Markdown marks when they quote. */
-export const bare = (text: string): string =>
-  text.replace(/[\s*_`"'“”‘’|>#\-·[\]]/g, '')
+export const bare = (text: string): string => text.replace(BARE_MARKS, '')
 
 const MIN_QUOTE = 4
 const MIN_SOURCE_QUOTE = 6
 const MAX_WHY = 200
 const MAX_SOURCE_QUOTE = 300
+export const MAX_LINE_CHARS = 600
+const EXCERPT_CONTEXT_SIZES = [120, 240, 400]
 
 export function holdsQuote(text: string, quote: string): boolean {
   const wanted = bare(quote)
   return wanted.length >= MIN_SOURCE_QUOTE && bare(text).includes(wanted)
 }
+
+/** Drops the ellipsis appended when `parsePlaces` clipped a long source quote. */
+export const unclippedSourceQuote = (text: string): string =>
+  text.length > MAX_SOURCE_QUOTE && text.endsWith('…')
+    ? text.slice(0, -1)
+    : text
 
 /** Every line that a stretch of text runs over, wherever it stands. */
 function linesOf(quote: string, lines: readonly string[]): number[] {
@@ -129,4 +139,165 @@ export function withoutLines(draft: string, lines: readonly number[]): string {
     .split(/\r?\n/)
     .map((line, index) => (removed.has(index + 1) ? '' : line))
     .join('\n')
+}
+
+const isHighSurrogate = (text: string, index: number): boolean => {
+  const code = text.charCodeAt(index)
+  return code >= 0xd800 && code <= 0xdbff
+}
+
+const isLowSurrogate = (text: string, index: number): boolean => {
+  const code = text.charCodeAt(index)
+  return code >= 0xdc00 && code <= 0xdfff
+}
+
+function mapBareSpan(
+  line: string,
+  bareFrom: number,
+  bareTo: number,
+): { start: number; end: number } | undefined {
+  let count = 0
+  let start = -1
+  for (let i = 0; i < line.length; i++) {
+    if (BARE_MARK.test(line[i])) continue
+    if (count === bareFrom) start = i
+    count++
+    if (count === bareTo) return { start, end: i + 1 }
+  }
+  return undefined
+}
+
+/** Maps a stripped (`bare`) quote back to its UTF-16 range inside `lineNumber`. */
+export function quoteSpanInLine(
+  draftLines: readonly string[],
+  lineNumber: number,
+  quote: string,
+): { start: number; end: number } | undefined {
+  const targetIndex = lineNumber - 1
+  if (targetIndex < 0 || targetIndex >= draftLines.length || !quote)
+    return undefined
+  const bareLines = draftLines.map(bare)
+  let lineStart = 0
+  for (let i = 0; i < targetIndex; i++) lineStart += bareLines[i].length
+  const lineEnd = lineStart + bareLines[targetIndex].length
+  const fullBare = bareLines.join('')
+  for (
+    let at = fullBare.indexOf(quote);
+    at >= 0;
+    at = fullBare.indexOf(quote, at + 1)
+  ) {
+    if (lineEnd > at && lineStart < at + quote.length) {
+      const bareFrom = Math.max(0, at - lineStart)
+      const bareTo = Math.min(
+        bareLines[targetIndex].length,
+        at + quote.length - lineStart,
+      )
+      if (bareTo > bareFrom)
+        return mapBareSpan(draftLines[targetIndex], bareFrom, bareTo)
+    }
+  }
+  return undefined
+}
+
+function safeWindow(text: string, from: number, to: number): string {
+  let start = Math.max(0, from)
+  let end = Math.min(text.length, to)
+  if (
+    start > 0 &&
+    start < end &&
+    isLowSurrogate(text, start) &&
+    isHighSurrogate(text, start - 1)
+  )
+    start += 1
+  if (
+    end > start &&
+    end < text.length &&
+    isHighSurrogate(text, end - 1) &&
+    isLowSurrogate(text, end)
+  )
+    end -= 1
+  return text.slice(start, end)
+}
+
+function windowAround(
+  line: string,
+  start: number,
+  end: number,
+  size: number,
+): string {
+  const need = size - (end - start)
+  if (need <= 0) return safeWindow(line, start, start + size)
+  const before = Math.floor(need / 2)
+  let from = start - before
+  let to = end + (need - before)
+  if (from < 0) {
+    to = Math.min(line.length, to - from)
+    from = 0
+  }
+  if (to > line.length) {
+    from = Math.max(0, from - (to - line.length))
+    to = line.length
+  }
+  return safeWindow(line, from, to)
+}
+
+/**
+ * Exact contiguous substring of a long line holding the quoted text, without
+ * ellipses or split surrogate pairs, expanded when needed so it occurs once
+ * in `draft` if possible within `max` characters.
+ */
+export function lineExcerpt(
+  draft: string,
+  lineNumber: number,
+  quote: string,
+  max = MAX_LINE_CHARS,
+): string {
+  const draftLines = draft.split(/\r?\n/)
+  const line = draftLines[lineNumber - 1] ?? ''
+  if (line.length <= max) return line
+  const span = quoteSpanInLine(draftLines, lineNumber, quote)
+  if (!span) return safeWindow(line, 0, max)
+  let { start, end } = span
+  if (
+    start > 0 &&
+    isLowSurrogate(line, start) &&
+    isHighSurrogate(line, start - 1)
+  )
+    start -= 1
+  if (
+    end > start &&
+    end < line.length &&
+    isHighSurrogate(line, end - 1) &&
+    isLowSurrogate(line, end)
+  )
+    end += 1
+  if (end - start >= max) return safeWindow(line, start, start + max)
+  const unique = (part: string) => {
+    const at = draft.indexOf(part)
+    return at >= 0 && !draft.includes(part, at + 1)
+  }
+  const spanLen = end - start
+  const sizes = [...EXCERPT_CONTEXT_SIZES.map((extra) => spanLen + extra), max]
+    .map((size) => Math.min(size, max))
+    .filter((size, i, list) => i === 0 || size > list[i - 1])
+  let best = ''
+  for (const size of sizes) {
+    best = windowAround(line, start, end, size)
+    if (unique(best)) return best
+  }
+  const rightBound = Math.min(line.length, start + max)
+  const leftAligned = safeWindow(
+    line,
+    Math.max(0, rightBound - max),
+    rightBound,
+  )
+  if (unique(leftAligned)) return leftAligned
+  const leftBound = Math.max(0, end - max)
+  const rightAligned = safeWindow(
+    line,
+    leftBound,
+    Math.min(line.length, leftBound + max),
+  )
+  if (unique(rightAligned)) return rightAligned
+  return best
 }

@@ -1,4 +1,4 @@
-import { App, Component, Keymap, MarkdownRenderer } from 'obsidian'
+import { App, Keymap, MarkdownRenderer } from 'obsidian'
 import { memo, useEffect, useRef, useState } from 'react'
 
 import { useApp } from '../../contexts/app-context'
@@ -16,6 +16,7 @@ import {
   CHAT_MARKDOWN_SCOPE,
   registerChatRenderContainer,
 } from './chatCodeNeutralizer'
+import { chatRenderChild } from './chatRenderChild'
 
 // The whole message is re-parsed on each render, so following every streamed
 // frame costs O(length) sixty times a second. Ten renders a second still reads
@@ -71,8 +72,7 @@ const ObsidianMarkdown = memo(function ObsidianMarkdown({
     // Component so code block processors (plotly, dataview, ...) from the
     // previous render are unloaded instead of piling up on the chat view, and
     // a render that finishes late cannot wire links into the newer DOM twice.
-    const renderChild = new Component()
-    chatView.addChild(renderChild)
+    const { component: renderChild, release } = chatRenderChild(chatView)
     let current = true
     const sourcePath = app.workspace.getActiveFile()?.path ?? ''
     container.innerHTML = ''
@@ -100,7 +100,7 @@ const ObsidianMarkdown = memo(function ObsidianMarkdown({
       })
     return () => {
       current = false
-      chatView.removeChild(renderChild)
+      release()
     }
   }, [app, renderedContent, chatView, shouldLinkifyFileMentions])
 
