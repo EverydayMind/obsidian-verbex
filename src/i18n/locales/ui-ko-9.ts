@@ -49,6 +49,7 @@ export const ui9 = {
     dateCalculation: '날짜 계산',
     arithmeticCalculation: '산술 계산',
     aggregateNotes: '노트 집계',
+    exportTaskList: '할 일 목록 저장',
     listTasks: '할 일 목록',
     auditLinks: '링크 점검',
     compareNoteBlocks: '노트 블록 비교',

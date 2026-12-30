@@ -1,12 +1,18 @@
 import { modelMarker } from '../../i18n/modelMarkers'
 import { L } from '../../i18n/modelText'
 
+import type { ChartRowScope } from './chartRows'
 import type { OddRows, TableComparison } from './compareTables'
 import { type SourceTable, isColumnLetter } from './readTables'
 
 /** `unread`: the first and last row of the sheet below the ones that were read. */
 export type UnreadRows = readonly [first: number, last: number]
-type NamedTable = { path: string; table: SourceTable; unread?: UnreadRows }
+type NamedTable = {
+  path: string
+  table: SourceTable
+  unread?: UnreadRows
+  scope?: ChartRowScope
+}
 
 const rowRange = ([first, last]: UnreadRows) =>
   first === last ? `${last}` : `${first}~${last}`
@@ -88,14 +94,32 @@ function oddText({ table }: NamedTable, odd: OddRows): string {
   })
 }
 
-function describe({ path, table }: NamedTable): string {
+function describe({ path, table, scope }: NamedTable): string {
   const header = table.header
     .map((_, i) => columnName(table.header, i))
     .join('·')
   const rows = table.rows.length
+  const source = scope?.tableNumber
+    ? L({
+        ko: `\`${path}\`의 ${scope.tableNumber}번 표`,
+        en: `table ${scope.tableNumber} in \`${path}\``,
+      })
+    : L({ ko: `\`${path}\`의 표`, en: `the table in \`${path}\`` })
+  if (scope?.filter.length) {
+    const filter = scope.filter
+      .map(
+        ({ column, op, value }) =>
+          `${column} ${op === 'eq' ? '=' : op} ${value}`,
+      )
+      .join(' · ')
+    return L({
+      ko: `${source}에서 고른 ${rows}행(${filter}), 열 ${header}`,
+      en: `the ${rows} selected rows (${filter}) from ${source}, columns ${header}`,
+    })
+  }
   return L({
-    ko: `\`${path}\`의 표(${header}, ${rows}행)`,
-    en: `the table in \`${path}\` (${header}, ${rows} rows)`,
+    ko: `${source}(${header}, ${rows}행)`,
+    en: `${source} (${header}, ${rows} rows)`,
   })
 }
 
@@ -129,7 +153,7 @@ export function comparisonText(
     name: string,
     rows: TableComparison['onlyA'],
     otherName: string,
-    { unread }: NamedTable,
+    { unread, scope }: NamedTable,
   ) =>
     unread && rows.length
       ? L({
@@ -137,10 +161,15 @@ export function comparisonText(
           en: `- Only in ${name}: not known yet. Row ${rowRange(unread)} of ${otherName} was not read, and ${rows.length} rows of ${name} can be there.`,
         })
       : branch(
-          L({
-            ko: `- ${name}에만 있음 ${rows.length}: `,
-            en: `- Only in ${name} ${rows.length}: `,
-          }),
+          scope?.filter.length
+            ? L({
+                ko: `- ${name}의 ${rows.length}행은 ${otherName}에서 고른 행에 없음: `,
+                en: `- ${rows.length} rows in ${name} are not among the selected rows in ${otherName}: `,
+              })
+            : L({
+                ko: `- ${name}에만 있음 ${rows.length}: `,
+                en: `- Only in ${name} ${rows.length}: `,
+              }),
           rows.map(rowText),
           '; ',
         )

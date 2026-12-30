@@ -3,16 +3,15 @@ import type { ToolArgs } from '../tools/localToolCommon'
 
 import { validTaskDate } from './taskDueDate'
 
-const call = (args: ToolArgs) => `list_tasks(${JSON.stringify(args)})`
-
 function dayAfter(date: string): string {
   const next = new Date(`${date}T00:00:00Z`)
   next.setUTCDate(next.getUTCDate() + 1)
   return next.toISOString().slice(0, 10)
 }
 
-export function validateTaskDueArgs(args: ToolArgs): void {
-  for (const key of ['due_from', 'due_before']) {
+export function validateTaskDueArgs(args: ToolArgs, tool = 'list_tasks'): void {
+  const call = (next: ToolArgs) => `${tool}(${JSON.stringify(next)})`
+  for (const key of ['due_from', 'due_before', 'as_of']) {
     if (args[key] !== undefined && !validTaskDate(args[key])) {
       // Dropping the argument here would invite a call without the condition.
       const form = call({ ...args, [key]: 'YYYY-MM-DD' })

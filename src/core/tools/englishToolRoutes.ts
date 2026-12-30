@@ -59,11 +59,11 @@ export const ENGLISH_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
   {
     pattern:
       /\b(?:to-?dos?|unchecked|action items?|checkbox(?:es)?|(?:open|unfinished|incomplete|outstanding|pending|remaining) (?:items?|tasks?|actions?)|not yet (?:done|checked))\b/i,
-    names: ['list_tasks', 'query_notes'],
+    names: ['list_tasks', 'export_task_list', 'query_notes'],
   },
   {
     pattern:
-      /\b(?:how many days|D-?day|business days?|weekday|days? (?:left|remaining|until)|what day(?: of the week)?|day of the week|working days?|weekdays|in \d+ days?|\d+ days? (?:from|after|before|ago))\b/i,
+      /\b(?:days (?:overdue|elapsed|since)|how many days|D-?day|business days?|weekday|days? (?:left|remaining|until)|what day(?: of the week)?|day of the week|working days?|weekdays|in \d+ days?|\d+ days? (?:from|after|before|ago))\b/i,
     names: ['date_calc'],
   },
   {

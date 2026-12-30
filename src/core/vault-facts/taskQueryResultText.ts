@@ -1,14 +1,5 @@
 import { L } from '../../i18n/modelText'
 
-export function nextPage(p0: string | number) {
-  return L({
-    ko: `
-다음 쪽: offset=${p0}`,
-    en: `
-Next page: offset=${p0}`,
-  })
-}
-
 export function unindexed(p0: string | number) {
   return L({
     ko: `색인되지 않은 노트: ${p0}개. `,

@@ -1,5 +1,6 @@
 import {
   LinesSession,
+  deliveryComplete,
   pageCursor,
   scanComplete,
 } from './obsidianQueryLinesSession'
@@ -34,12 +35,12 @@ export function linesReadFacts(
   cursor: string,
 ): ReadFacts {
   return {
-    completeness: scanComplete(s) && !s.pending ? 'complete' : 'partial',
+    completeness: deliveryComplete(s) ? 'complete' : 'partial',
     coverage: {
       mode: 'lines',
       queryId: s.queryId,
       scanComplete: scanComplete(s),
-      deliveryComplete: scanComplete(s) && !s.pending,
+      deliveryComplete: deliveryComplete(s),
       cursor,
       replayCursor: pageCursor(s, page),
       notesTotal: s.targets.length,

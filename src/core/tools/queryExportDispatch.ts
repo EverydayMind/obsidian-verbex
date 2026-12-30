@@ -5,6 +5,7 @@ import type {
   ToolResult,
 } from './localToolCommon'
 import { exportPropertyQuery } from './propertyQueryExport'
+import { exportTaskList } from './taskListExport'
 
 export function assertQueryWorkflow(tool: string, workflow: boolean) {
   if (
@@ -15,7 +16,6 @@ export function assertQueryWorkflow(tool: string, workflow: boolean) {
   )
     throw new Error('Only rank.quick is callable from a workflow.')
 }
-
 export const queryExports: Record<
   string,
   (
@@ -24,5 +24,6 @@ export const queryExports: Record<
   ) => ToolResult | Promise<ToolResult>
 > = {
   export_property_query: exportPropertyQuery,
+  export_task_list: exportTaskList,
   export_census_report: exportCensusReport,
 }

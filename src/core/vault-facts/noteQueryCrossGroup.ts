@@ -17,6 +17,8 @@ export type CrossGroupPair = {
 export type CrossGroupResult = {
   pairs: CrossGroupPair[]
   firstTotals: [string, number][]
+  secondTotals: [string, number][]
+  secondDateGrouped: boolean
   pairSum: number
   hasMultiPair: boolean
 }
@@ -55,17 +57,35 @@ export function crossGroupNotes(notes: Note[], q: QueryArgs): CrossGroupResult {
   const firstField = q.group_by
   const secondField = q.split_by
   if (!firstField || !secondField)
-    return { pairs: [], firstTotals: [], pairSum: 0, hasMultiPair: false }
+    return {
+      pairs: [],
+      firstTotals: [],
+      secondTotals: [],
+      secondDateGrouped: false,
+      pairSum: 0,
+      hasMultiPair: false,
+    }
 
   const firstMap = new Map<string, number>()
+  const secondMap = new Map<string, number>()
   const pairMap = new Map<string, Map<string, number>>()
+  let secondDateGrouped = false
   let pairSum = 0
   let hasMultiPair = false
 
   for (const n of notes) {
     const firsts = groupAxisKeys(n, firstField, q.group_date)
     const seconds = groupAxisKeys(n, secondField, q.group_date)
+    if (
+      q.group_date &&
+      !secondDateGrouped &&
+      values(n, secondField).some((v) => /^\d{4}-\d{2}-\d{2}/.test(v.text))
+    )
+      secondDateGrouped = true
     if (firsts.length * seconds.length > 1) hasMultiPair = true
+    for (const second of seconds) {
+      secondMap.set(second, (secondMap.get(second) ?? 0) + 1)
+    }
     for (const first of firsts) {
       firstMap.set(first, (firstMap.get(first) ?? 0) + 1)
       let inner = pairMap.get(first)
@@ -95,7 +115,19 @@ export function crossGroupNotes(notes: Note[], q: QueryArgs): CrossGroupResult {
   const firstTotals = [...firstMap].sort((a, b) =>
     a[0].localeCompare(b[0], 'ko'),
   )
-  return { pairs, firstTotals, pairSum, hasMultiPair }
+  const secondTotals = [...secondMap].sort((a, b) =>
+    secondDateGrouped
+      ? a[0].localeCompare(b[0], 'ko')
+      : b[1] - a[1] || a[0].localeCompare(b[0], 'ko'),
+  )
+  return {
+    pairs,
+    firstTotals,
+    secondTotals,
+    secondDateGrouped,
+    pairSum,
+    hasMultiPair,
+  }
 }
 
 function formatFirstTotalsLine(
@@ -148,6 +180,11 @@ export function formatCrossGroupSection(
     dateSuffix,
     cross.firstTotals,
   )
+  const secondLine = formatFirstTotalsLine(
+    q.split_by,
+    cross.secondDateGrouped ? dateSuffix : '',
+    cross.secondTotals,
+  )
   return {
     text: crossText.crossCounts(
       q.group_by,
@@ -155,7 +192,7 @@ export function formatCrossGroupSection(
       dateSuffix,
       status,
       fact,
-      firstLine,
+      `${firstLine}${secondLine}`,
       pairText,
     ),
     partial,

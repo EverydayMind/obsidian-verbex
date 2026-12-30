@@ -3,6 +3,7 @@ import { compactedDisclosure } from '../../context/compaction'
 import type { AgentLoopDeps } from '../../core/llm/agentLoop'
 import { mutationCallTarget } from '../../core/llm/mutationFailureFacts'
 import type { AgentToolOutcome } from '../../core/llm/toolOutcome'
+import { type ChartRowScope, chartRows } from '../../core/tables/chartRows'
 import {
   type TableComparison,
   compareTables,
@@ -18,7 +19,9 @@ import {
   markdownTables,
 } from '../../core/tables/readTables'
 import { type SheetRead, addSheetRead } from '../../core/tables/sheetReads'
+import { factsStart } from '../../core/tools/readFilesFactsText'
 import { canonicalToolName } from '../../core/tools/toolDefinitions'
+import { isAiPrivatePath } from '../../security/aiPrivatePaths'
 import { normalizeVaultPathKey } from '../../security/vaultPathPolicy'
 import type { ToolCallRequest } from '../../types/tool-call.types'
 import { sha256Hex } from '../../utils/hash'
@@ -30,6 +33,8 @@ type StoredTable = {
   sheet?: SheetRead
   digest: string
   disclosure: AgentToolOutcome['disclosure']
+  scope?: ChartRowScope
+  fromContext?: true
 }
 
 type ReadSource = {
@@ -39,6 +44,7 @@ type ReadSource = {
   cells?: unknown[][]
   unread?: UnreadRows
   sheet?: SheetRead
+  chart?: NonNullable<ReturnType<typeof chartRows>>
 }
 
 const MARKER = /^<!-- verbex-read-file:(.+) -->\r?\n## File: .*\n\n/gm
@@ -60,13 +66,16 @@ function batchFiles(outcome: AgentToolOutcome) {
   const evidence = outcome.evidence
   if (evidence?.role !== 'reading') return []
   const paths = new Set(evidence.paths)
-  const sections = [...outcome.displayText.matchAll(MARKER)]
+  const end = factsStart(outcome.displayText)
+  const batchText =
+    end < 0 ? outcome.displayText : outcome.displayText.slice(0, end)
+  const sections = [...batchText.matchAll(MARKER)]
   return sections.flatMap((section, i) =>
     paths.has(section[1])
       ? [
           {
             path: section[1],
-            text: outcome.displayText.slice(
+            text: batchText.slice(
               section.index + section[0].length,
               sections[i + 1]?.index,
             ),
@@ -88,7 +97,8 @@ function readSources(
     name !== 'read_file' &&
     name !== 'plg__kordoc-transform__read_tables' &&
     name !== 'plg__kordoc-transform__read_document' &&
-    name !== 'plg__excel-hands__read_range'
+    name !== 'plg__excel-hands__read_range' &&
+    name !== 'plg__chart-hands__eda_analyze'
   )
     return []
   const args = JSON.parse(call.arguments ?? '{}') as {
@@ -101,6 +111,19 @@ function readSources(
       ? evidence.paths[0]
       : args.path
   if (typeof path !== 'string' || !path.trim()) return []
+  if (name === 'plg__chart-hands__eda_analyze') {
+    if (
+      outcome.invalidatedReadTarget ||
+      (evidence && evidence.role !== 'reading')
+    )
+      return []
+    const chart = chartRows(
+      args,
+      outcome.readPage?.continuation,
+      outcome.readPage?.text ?? outcome.displayText,
+    )
+    return chart ? [{ path, text: '', chart }] : []
+  }
   if (name === 'read_file') {
     if (outcome.readFacts && outcome.readFacts.completeness !== 'complete')
       return []
@@ -136,7 +159,14 @@ function readSources(
   return [{ path, text: page.text }]
 }
 
-function tablesOf({ path, text, delimited, cells }: ReadSource): SourceTable[] {
+function tablesOf({
+  path,
+  text,
+  delimited,
+  cells,
+  chart,
+}: ReadSource): SourceTable[] {
+  if (chart) return [chart.table]
   if (!cells && !delimited) return markdownTables(text)
   const table = cells ? cellTable(cells) : delimitedTable(text, path)
   return table ? [table] : []
@@ -210,7 +240,10 @@ type ModelToolExecution = Required<
 >
 
 export function withTableComparisons<T extends ModelToolExecution>(
-  ctx: Pick<Context, 'isPrivateTool' | 'providerSnapshot'> & {
+  ctx: Pick<
+    Context,
+    'isPrivateTool' | 'providerSnapshot' | 'tableContextSources'
+  > & {
     input: Pick<Context['input'], 'signal'>
     ports: { findFile: (path: string) => unknown }
   },
@@ -218,11 +251,43 @@ export function withTableComparisons<T extends ModelToolExecution>(
 ): T {
   let tables: StoredTable[] = []
   let sheets: SheetRead[] = []
+  let seeded = false
   const announced = new Set<string>()
   const exists: Exists = (path) => Boolean(ctx.ports.findFile(path))
   const observe = async (call: ToolCallRequest, outcome: AgentToolOutcome) => {
     try {
-      tables = discardChanged(tables, call, outcome, exists)
+      if (!seeded) {
+        seeded = true
+        for (const { path, text } of ctx.tableContextSources ?? []) {
+          if (ctx.input.signal?.aborted) return outcome
+          if (isAiPrivatePath(path)) continue
+          for (const table of tablesOf({
+            path,
+            text,
+            delimited: isDelimited(path),
+          })) {
+            const digest = await sha256Hex(JSON.stringify(table))
+            if (
+              tables.some(
+                (a) => a.digest === digest && sameFile(a.path, path, exists),
+              )
+            )
+              continue
+            // Initial user context is Vault text, with no connector disclosure.
+            tables.push({
+              path,
+              table,
+              digest,
+              disclosure: undefined,
+              fromContext: true,
+            })
+            if (tables.length > 40) tables.shift()
+          }
+        }
+      }
+      tables = discardChanged(tables, call, outcome, exists).filter(
+        ({ path }) => !isAiPrivatePath(path),
+      )
       sheets = discardChanged(sheets, call, outcome, exists)
       if (
         ctx.input.signal?.aborted ||
@@ -236,16 +301,28 @@ export function withTableComparisons<T extends ModelToolExecution>(
       let next = tables.slice()
       const matches: Match[] = []
       for (const file of files) {
+        if (isAiPrivatePath(file.path)) continue
         if (file.sheet) next = withoutParts(next, file.sheet)
         const source = tablesOf(file)
+        // The file as it is now replaces its copy in the context, also when no table is left.
+        if (source.length || !file.sheet)
+          next = next.filter(
+            (a) => !a.fromContext || !sameFile(a.path, file.path, exists),
+          )
         for (const table of source) {
-          const digest = await sha256Hex(JSON.stringify(table))
+          const scope = file.chart?.scope
+          const digest = await sha256Hex(
+            JSON.stringify(
+              scope?.filter.length ? { table, filter: scope.filter } : table,
+            ),
+          )
           if (ctx.input.signal?.aborted) return outcome
           const b = {
             path: file.path,
             table,
             unread: file.unread,
             sheet: file.sheet,
+            scope,
             digest,
             disclosure: outcome.disclosure,
           }

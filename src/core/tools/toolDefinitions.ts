@@ -100,11 +100,11 @@ const SIMPLE_TOOL_ROUTES: { pattern: RegExp; names: string[] }[] = [
   {
     pattern:
       /할\s*일|조치\s*사항|(?:미완료|안\s*끝난|체크\s*안\s*된|체크되지\s*않은).{0,12}(?:조치|항목|과제)|체크박스|\btodos?\b|\bopen tasks?\b|\bunchecked\b|\baction items?\b|\bcheckbox(?:es)?\b/i,
-    names: ['list_tasks', 'query_notes'],
+    names: ['list_tasks', 'export_task_list', 'query_notes'],
   },
   {
     pattern:
-      /며칠|몇\s*일|무슨\s*요일|요일이|근무일|영업일|D-?day|디데이|\d+\s*일\s*(?:후|뒤|전)|\bhow many days\b|\bweekday\b|\bbusiness days\b/i,
+      /경과\s*일수|경과일(?![가-힣])|지난\s*날수|남은\s*(?:날|일수)|며칠|몇\s*일|무슨\s*요일|요일이|근무일|영업일|D-?day|디데이|\d+\s*일\s*(?:후|뒤|전)|\bhow many days\b|\bweekday\b|\bbusiness days\b/i,
     names: ['date_calc'],
   },
   {
@@ -315,6 +315,7 @@ export function selectAgentToolDefinitions(
     }
   }
 
+  if (selected.has('list_tasks')) selected.add('export_task_list')
   return getAgentToolDefinitions(locale).filter((definition) =>
     selected.has(definition.function.name),
   )

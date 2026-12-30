@@ -9,6 +9,7 @@ import type { CensusSessionRef, CensusSnapshotResult } from '../census/types'
 import type { ToolResult } from './localToolCommon'
 import { snapshotCensusSession } from './obsidianQueryCensusSnapshot'
 import { LINE_LIMITS } from './obsidianQueryLinesScan'
+import type { MatchedNoteDate } from './obsidianQueryNoteDate'
 import type { ReturnedKeys } from './obsidianQueryReturnedKeys'
 import type { LineScanState } from './obsidianQueryScanState'
 import { QuerySessionHistory } from './obsidianQuerySessionHistory'
@@ -41,6 +42,7 @@ export type LinesSession = LineScanState & {
   terms: string[]
   maxLines: number
   targets: LineTarget[]
+  matchedNotes: Map<string, MatchedNoteDate>
   returnedKeys: ReturnedKeys
   delivered: number
   previewTruncated: number
@@ -79,6 +81,8 @@ export const pageCursor = (session: QuerySession, page: number) =>
   `${session.id}.${page}`
 export const scanComplete = (session: QuerySession) =>
   session.index === session.targets.length && !session.active
+export const deliveryComplete = (session: QuerySession) =>
+  scanComplete(session) && !session.pending
 
 // Version the alphanumeric counter field while preserving the cursor layout.
 const CURSOR_RULES = `v${OBSIDIAN_QUERY_RULES_VERSION}v`
@@ -127,6 +131,7 @@ export class ObsidianQueryLinesSessionStore {
       previewTruncated: 0,
       nextPage: 0,
       pages: new Map(),
+      matchedNotes: new Map(),
       returnedKeys: { pages: [], count: 0, unknown: false },
       lock: Promise.resolve(),
     }

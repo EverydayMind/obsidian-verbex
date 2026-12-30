@@ -2,6 +2,7 @@ import type { ToolArgs } from '../tools/localToolCommon'
 
 import { QUERY_ARGS, TASK_ARGS } from './noteQueryArgNames'
 import * as modelText from './noteQueryArgsText'
+import type { Condition, QueryArgs } from './noteQueryArgTypes'
 import {
   validateConditionsWithConflict,
   validateFields,
@@ -10,33 +11,18 @@ import { normalizeShorthand } from './noteQueryShorthand'
 import { validateQueryArguments } from './queryArgumentProblems'
 import { validateTaskDueArgs } from './taskDueArgs'
 
-export type Condition = { field: string; op: string; value?: string }
-export type QueryArgs = {
-  folder?: string
-  path?: string
-  where: Condition[]
-  text?: string
-  group_by?: string
-  split_by?: string
-  numeric_field?: string
-  group_date?: string
-  sort_by: string
-  order: string
-  fields: string[]
-  limit: number
-  offset: number
-  status: string
-  due_from?: string
-  due_before?: string
-  shorthand: { field: string; op: string }[]
-}
-export function parseNoteArgs(args: ToolArgs, tasks: boolean): QueryArgs {
+export type { Condition, QueryArgs } from './noteQueryArgTypes'
+export function parseNoteArgs(
+  args: ToolArgs,
+  tasks: boolean,
+  tool?: string,
+): QueryArgs {
   if (!tasks) validateQueryArguments(args)
   const allowed = tasks ? TASK_ARGS : QUERY_ARGS
   const unknown = Object.keys(args).find((k) => !allowed.includes(k))
   if (unknown)
     throw new Error(modelText.unknownArgument(unknown, allowed.join(', ')))
-  if (tasks) validateTaskDueArgs(args)
+  if (tasks) validateTaskDueArgs(args, tool)
   for (const key of [
     'folder',
     'path',

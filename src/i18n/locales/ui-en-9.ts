@@ -49,6 +49,7 @@ export const ui9 = {
     dateCalculation: 'Date calculation',
     arithmeticCalculation: 'Arithmetic calculation',
     aggregateNotes: 'Aggregate notes',
+    exportTaskList: 'Save task list',
     listTasks: 'List tasks',
     auditLinks: 'Audit links',
     compareNoteBlocks: 'Compare note blocks',

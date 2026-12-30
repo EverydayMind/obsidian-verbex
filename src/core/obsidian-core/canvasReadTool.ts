@@ -14,7 +14,8 @@ import {
   rectContains,
   singleLinePreview,
 } from './canvasCommon'
-import { exactVaultFile } from './exactVaultFile'
+import { inspectCanvasLinks } from './canvasLinkFacts'
+import { formatCanvasLinkFacts } from './canvasLinkFactsText'
 
 const MAX_READ_NODES = 500
 const MAX_TEXT_PREVIEW = 200
@@ -158,8 +159,9 @@ export async function executeReadCanvasTool(
 
   const counts: NodeCounts = { group: 0, text: 0, file: 0, link: 0 }
   const nodeById = new Map<string, CanvasObject>()
-  const missingFilesOrdered: string[] = []
-  const missingFilesSet = new Set<string>()
+  const linkFacts = inspectCanvasLinks(parsed, target.path, ctx.app)
+  const missingFilesOrdered = linkFacts.missingFiles
+  const missingFilesSet = new Set<string>(missingFilesOrdered)
 
   for (const node of nodes) {
     if (typeof node.id === 'string' && node.id.length > 0) {
@@ -167,28 +169,19 @@ export async function executeReadCanvasTool(
     }
     if (node.type === 'group') counts.group += 1
     else if (node.type === 'text') counts.text += 1
-    else if (node.type === 'file') {
-      counts.file += 1
-      if (
-        typeof node.file === 'string' &&
-        node.file.length > 0 &&
-        !exactVaultFile(ctx.app, node.file)
-      ) {
-        if (!missingFilesSet.has(node.file)) {
-          missingFilesSet.add(node.file)
-          missingFilesOrdered.push(node.file)
-        }
-      }
-    } else if (node.type === 'link') counts.link += 1
+    else if (node.type === 'file') counts.file += 1
+    else if (node.type === 'link') counts.link += 1
   }
 
   const { groups, nodeToGroup, groupMembers } = assignGroups(nodes)
+  const linkLine = formatCanvasLinkFacts(linkFacts)
   const lines: string[] = [
     L({ ko: `캔버스: ${target.path}`, en: `Canvas: ${target.path}` }),
     L({
       ko: `노드 ${nodes.length}개(그룹 ${counts.group}, 텍스트 ${counts.text}, 파일 ${counts.file}, 링크 ${counts.link}), 연결 ${edges.length}개`,
       en: `Nodes: ${nodes.length} (group ${counts.group}, text ${counts.text}, file ${counts.file}, link ${counts.link}), Edges: ${edges.length}`,
     }),
+    ...(linkLine ? [linkLine] : []),
   ]
 
   if (groups.length > 0) {

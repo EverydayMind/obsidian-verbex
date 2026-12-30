@@ -85,7 +85,10 @@ export function createAgentToolExecution(ctx: Context): Required<
   }
   const localFacts = (call: ToolCallRequest): LocalCallFacts => ({
     ...localReadLimit(ctx.readFilesLimit?.(call)),
-    exposedToolNames: [...(ctx.definedNames ?? ctx.callableToolNames)],
+    exposedToolNames: [...(ctx.definedNames ?? ctx.callableToolNames)].filter(
+      (name) =>
+        name !== 'export_task_list' || !input.excludedToolNames?.includes(name),
+    ),
   })
   const execute = async (call: ToolCallRequest, openOutput?: boolean) => {
     assertWorkActive(input.signal)

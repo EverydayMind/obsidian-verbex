@@ -26,9 +26,9 @@ export function currentSourceSnippet(
   query: string,
   mode: string,
   tokenBudget: number,
-): string {
+): { snippet: string; whole: boolean } {
   if (mode !== 'snippet' && estimateTokens(content) <= tokenBudget)
-    return content
+    return { snippet: content, whole: true }
   const lines = splitLines(content)
   const headings = parseHeadings(lines)
   const notice =
@@ -55,7 +55,9 @@ export function currentSourceSnippet(
   }
   const header = `${notice}\n## Current Note Structure\n${structure.join('\n')}\n## Query-Relevant Excerpt\n`
   const available = Math.max(0, tokenBudget - estimateTokens(header))
-  return estimateTokens(header) <= tokenBudget
-    ? header + budgetedExcerpt(content, query, available)
-    : boundSourceText(notice, tokenBudget)
+  const snippet =
+    estimateTokens(header) <= tokenBudget
+      ? header + budgetedExcerpt(content, query, available)
+      : boundSourceText(notice, tokenBudget)
+  return { snippet, whole: false }
 }

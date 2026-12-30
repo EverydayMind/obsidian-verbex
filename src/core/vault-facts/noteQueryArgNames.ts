@@ -10,6 +10,7 @@ export const TASK_ARGS = [
   'group_by',
   'limit',
   'offset',
+  'as_of',
 ]
 export const QUERY_ARGS = [
   'folder',

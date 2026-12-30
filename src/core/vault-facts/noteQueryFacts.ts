@@ -28,7 +28,7 @@ export function missingFieldFacts(
       if (
         field &&
         frontmatter(field) &&
-        !notes.some((n) => n.frontmatterKnown === false) &&
+        !notes.some((n) => (n.frontmatterKnown ?? n.indexed) === false) &&
         !notes.some((n) => values(n, field).length)
       )
         throw new Error(
@@ -40,7 +40,7 @@ export function missingFieldFacts(
     .filter(
       (field) =>
         frontmatter(field) &&
-        !notes.some((n) => n.frontmatterKnown === false) &&
+        !notes.some((n) => (n.frontmatterKnown ?? n.indexed) === false) &&
         !notes.some((n) => values(n, field).length),
     )
     .map((field) =>

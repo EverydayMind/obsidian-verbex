@@ -2,10 +2,12 @@ import { L } from '../../i18n/modelText'
 import { estimateTokens } from '../../utils/llm/estimateTokens'
 
 import { ToolResult } from './localToolCommon'
+import { appendCompleteSummary } from './obsidianQueryCompleteSummary'
 import { LineHit } from './obsidianQueryLinesScan'
 import {
   LinesError,
   LinesSession,
+  deliveryComplete,
   scanComplete,
 } from './obsidianQueryLinesSession'
 
@@ -100,7 +102,7 @@ export function linesHeader(
   reserve = false,
 ): string {
   const n = (value: number) => (reserve ? Number.MAX_SAFE_INTEGER : value)
-  const complete = scanComplete(s) && !s.pending
+  const complete = deliveryComplete(s)
   return L({
     ko: `줄 조회(queryId=${s.queryId}, invalidated=false): 대상 ${n(s.targets.length)}개, 훑음 ${n(s.notesScanned)}개, 일치 노트 ${n(s.notesMatched)}개; 이번 ${n(count)}줄, 누적 ${n(s.delivered + count)}줄. 스캔 완료=${String(scanComplete(s))}, 전달 완료=${String(complete)}, 다음 cursor=${cursor ? `'${cursor}'` : '없음'}. noLineMatch=${n(s.noLineMatch.length)}, skippedFiles=${n(s.skippedFiles.length)}, previewTruncated=${n(s.previewTruncated)}. max_lines=${s.maxLines} 고정(다른 요청값 무시). 변경 감지는 파일 시각·크기 기준. 완료는 고정 대상과 이 도구 결과에 실린 줄까지이며 미리보기 내용 완전성과 별개입니다. 경로 목록은 각 최대 20개, 예산 내 일부입니다.`,
     en: `Line query(queryId=${s.queryId}, invalidated=false): targets ${n(s.targets.length)}, scanned ${n(s.notesScanned)}, matched notes ${n(s.notesMatched)}; this page ${n(count)} lines, cumulative ${n(s.delivered + count)}. scanComplete=${String(scanComplete(s))}, deliveryComplete=${String(complete)}, next cursor=${cursor ? `'${cursor}'` : 'none'}. noLineMatch=${n(s.noLineMatch.length)}, skippedFiles=${n(s.skippedFiles.length)}, previewTruncated=${n(s.previewTruncated)}. max_lines=${s.maxLines} fixed (different requested values ignored). Changes detected by file time and size. Completion covers the fixed targets and lines in these tool results; preview content completeness is separate. Path lists show up to 20 each, within budget.`,
@@ -126,6 +128,9 @@ export function linesPageText(
     linesHeader(s, rows.length, cursor, reserve),
     ...rows.map(renderLine),
   ].join('\n')
+  if (!reserve && !cursor && s.invalidated === undefined) {
+    text = appendCompleteSummary(text, s.matchedNotes, s.skippedFiles, budget)
+  }
   const details = [
     ...s.noLineMatch.slice(0, 20).map((path) => `noLineMatch: ${path}`),
     ...s.skippedFiles.slice(0, 20).map(({ path, reason }) =>

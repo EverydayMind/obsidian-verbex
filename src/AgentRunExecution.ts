@@ -26,6 +26,7 @@ import {
 } from './context/relevanceEviction'
 import * as requestIntent from './context/requestIntent'
 import { fitMessagesToTokenBudget } from './context/requestPreflight'
+import { tableContextSources } from './context/tableContextSources'
 import { collapseRedundantToolReads } from './context/toolTranscript'
 import { createTurnRoom } from './context/turnRoom'
 import { resolveExecutionExecutor } from './core/batch/contextPacker'
@@ -344,6 +345,7 @@ export class AgentRunExecution {
         contextPolicy,
         digests,
         packedContext,
+        tableContext,
         context,
         selfContainedSourceArgs,
         turns,
@@ -403,6 +405,11 @@ export class AgentRunExecution {
         input.signal,
       )
       const toolExecution = createAgentToolExecution({
+        tableContextSources: tableContextSources(
+          tableContext,
+          packedContext,
+          contextPolicy.effectiveMode,
+        ),
         readFilesLimit: turnRoom.readLimit,
         get definedNames() {
           return definedNames

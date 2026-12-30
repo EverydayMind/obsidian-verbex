@@ -421,6 +421,8 @@ export type VerbexContextTraceItem = {
   formatSource?: boolean
   /** The snippet holds the whole text of the current note, not an excerpt. */
   wholeNote?: boolean
+  /** The snippet contains the whole attachment or the complete disk projection. */
+  wholeSource?: boolean
   included_in_context: boolean
   exclusionReason?: 'lexical_gate' | 'final_fit'
   truncatedForFit?: boolean

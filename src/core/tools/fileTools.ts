@@ -3,6 +3,7 @@ import { type ModelLocale, getModelLocale } from '../../i18n/modelLocale'
 import { L } from '../../i18n/modelText'
 import { RequestTool } from '../../types/llm/request'
 
+import { TASK_LIST_EXPORT_DEFINITION } from './taskListExportDefinition'
 import { ToolRegistryEntry } from './toolDefinitions'
 import { contentProp, pathProp, tool } from './toolHelper'
 
@@ -271,6 +272,7 @@ export function getFileToolDefinitions(
       },
       ['key', 'value'],
     ),
+    TASK_LIST_EXPORT_DEFINITION,
     tool(
       'export_property_query',
       L(
@@ -601,6 +603,11 @@ export const FILE_TOOL_REGISTRY: Record<string, ToolRegistryEntry> = {
     agentCallable: true,
     workflowCallable: false,
     evidenceRole: 'discovery',
+  },
+  export_task_list: {
+    category: 'write',
+    agentCallable: true,
+    workflowCallable: false,
   },
   export_property_query: {
     category: 'write',

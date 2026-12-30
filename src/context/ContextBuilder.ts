@@ -9,6 +9,7 @@ import {
 import type { QueryProgressState } from '../components/chat-view/QueryProgress'
 import type { BasesEngine } from '../core/obsidian-core/basesEngine'
 import { formatEvaluatedViewsMarkdown } from '../core/obsidian-core/basesEngineResult'
+import { canvasLinkFactsLineFromRaw } from '../core/obsidian-core/canvasLinkFactsText'
 import { tokenize } from '../core/rag/bm25'
 import {
   isDocumentPath,
@@ -128,6 +129,8 @@ export type ContextItem = {
   formatSource?: boolean
   /** The snippet holds the whole text of the current note, not an excerpt. */
   wholeNote?: boolean
+  /** The snippet contains the whole attachment or the complete disk projection. */
+  wholeSource?: boolean
   included_in_context: boolean
   exclusionReason?: 'lexical_gate' | 'final_fit'
   locator?: ChunkLocator
@@ -341,7 +344,7 @@ export class ContextBuilder {
           score: null,
           heading: null,
           included_in_context: true,
-          snippet: await documentSourceContext(
+          ...(await documentSourceContext(
             this.app,
             currentFile.path,
             query,
@@ -353,7 +356,7 @@ export class ContextBuilder {
               ),
             ),
             this.settings.verbex.context.currentNoteMode !== 'snippet',
-          ),
+          )),
         })
     } else if (currentFile) {
       const content = isDocumentPath(currentFile.path)
@@ -366,7 +369,7 @@ export class ContextBuilder {
           currentFile,
           content,
         )
-        const currentSnippet = createCurrentNoteSnippet(
+        const { snippet: currentSnippet, whole } = createCurrentNoteSnippet(
           content,
           query,
           this.settings.verbex.context.currentNoteMode,
@@ -387,7 +390,7 @@ export class ContextBuilder {
           snippet: metadataSummary
             ? `${metadataSummary}\n${currentSnippet}`
             : currentSnippet,
-          ...(currentSnippet === content && !isDocumentPath(currentFile.path)
+          ...(whole && !isDocumentPath(currentFile.path)
             ? { wholeNote: true }
             : {}),
           included_in_context: true,
@@ -598,13 +601,13 @@ export class ContextBuilder {
             score: null,
             heading: null,
             included_in_context: true,
-            snippet: await documentSourceContext(
+            ...(await documentSourceContext(
               this.app,
               file.path,
               query,
               documentBudget,
               true,
-            ),
+            )),
           })
           continue
         }
@@ -622,12 +625,19 @@ export class ContextBuilder {
         if (!content.trim()) {
           continue
         }
+        const body = content.trim()
+        const canvasLinks = /\.canvas$/i.test(file.path)
+          ? canvasLinkFactsLineFromRaw(content, file.path, this.app)
+          : null
         items.push({
           source: 'mentioned',
           path: file.path,
           score: null,
           heading: firstHeading(content),
-          snippet: content.trim(),
+          snippet: canvasLinks ? `${canvasLinks}\n${body}` : body,
+          ...(file.extension !== 'base' && !isDocumentPath(file.path)
+            ? { wholeSource: true }
+            : {}),
           included_in_context: true,
         })
       } catch {
@@ -1384,6 +1394,10 @@ function currentNoteMetadataSummary(
   // Counting the body is the tool's job; give the active note's counts as a fact.
   if (/\.md$/i.test(file.path) && content.trim())
     lines.push(noteBodyStats(content))
+  if (/\.canvas$/i.test(file.path)) {
+    const canvasLinks = canvasLinkFactsLineFromRaw(content, file.path, app)
+    if (canvasLinks) lines.push(canvasLinks)
+  }
   return lines.length ? lines.join('\n') : null
 }
 

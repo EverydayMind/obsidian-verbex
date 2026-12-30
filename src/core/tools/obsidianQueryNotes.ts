@@ -8,24 +8,18 @@ import {
 } from '../../utils/obsidian-query'
 
 import { ToolArgs, ToolExecutionContext, ToolResult } from './localToolCommon'
+import { collectQueryPage } from './obsidianQueryCompleteSummary'
 import {
   lineTargets,
   linesPolicy,
   validateLinesSession,
 } from './obsidianQueryLinesAccess'
 import { LINE_LIMITS } from './obsidianQueryLinesScan'
-import {
-  LinesError,
-  NoteHit,
-  NotesSession,
-  pageCursor,
-  scanComplete,
-} from './obsidianQueryLinesSession'
+import { LinesError, NotesSession } from './obsidianQueryLinesSession'
 import { checkLinesAbort } from './obsidianQueryLinesWalk'
 import { notesReadFacts } from './obsidianQueryNotesFacts'
 import { nextNote } from './obsidianQueryNotesScan'
 import { notesError, notesPageText, renderNote } from './obsidianQueryNotesText'
-import { recordReturnedRows } from './obsidianQueryReturnedKeys'
 
 export function notesIdentity(
   query: string,
@@ -45,50 +39,17 @@ async function generatePage(
   budget: number,
   deadline: number,
 ): Promise<ToolResult> {
-  const rows: NoteHit[] = []
   const work = { deadline, bytes: 0, processed: 0, steps: 0 }
-  const reserve =
-    estimateTokens(
-      notesPageText(s, [], pageCursor(s, Number.MAX_SAFE_INTEGER), 0, true),
-    ) + 8
-  let rowTokens = 0
-  if (estimateTokens(notesPageText(s, [], pageCursor(s, page + 1), 0)) > budget)
-    throw new LinesError('budget')
-  while (rows.length < s.maxNotes) {
-    checkLinesAbort(s, ctx)
-    const hit = s.pending ?? (await nextNote(s, s, ctx, work))
-    if (!hit) break
-    s.pending = hit
-    const cost = estimateTokens(renderNote(hit)) + 1
-    if (reserve + rowTokens + cost > budget) {
-      if (!rows.length) {
-        const projected = {
-          ...s,
-          previewTruncated: s.previewTruncated + Number(hit.truncated),
-        }
-        if (
-          estimateTokens(
-            notesPageText(projected, [hit], pageCursor(s, page + 1), budget),
-          ) > budget
-        )
-          throw new LinesError('budget')
-        rows.push(hit)
-        s.pending = undefined
-      }
-      break
-    }
-    rows.push(hit)
-    rowTokens += cost
-    s.pending = undefined
-  }
-  checkLinesAbort(s, ctx)
-  validateLinesSession(s, ctx)
-  const cursor = scanComplete(s) && !s.pending ? '' : pageCursor(s, page + 1)
-  s.previewTruncated += rows.filter((r) => r.truncated).length
-  const text = notesPageText(s, rows, cursor, budget)
-  if (estimateTokens(text) > budget) throw new LinesError('budget')
-  s.delivered += rows.length
-  recordReturnedRows(s, page, rows)
+  const { rows, cursor, text } = await collectQueryPage({
+    s,
+    page,
+    ctx,
+    budget,
+    maxItems: s.maxNotes,
+    next: () => nextNote(s, s, ctx, work),
+    renderRow: renderNote,
+    renderPage: notesPageText,
+  })
   return {
     kind: 'read',
     facts: notesReadFacts(s, page, cursor),

@@ -1,3 +1,4 @@
+import { calculateDate } from './calculateDate'
 import { functionError } from './calculateErrors'
 import { roundingFunction, statisticalFunction } from './calculateFunctions'
 import * as calculationText from './calculationText'
@@ -110,6 +111,8 @@ function call(name: string, v: Decimal[]): Decimal {
 }
 
 export function calculate(expression: string): string {
+  const date = calculateDate(expression)
+  if (date !== undefined) return date
   const value = new Parser(expression).parse()
   return `${expression} = ${formatNumber(value)}`
 }

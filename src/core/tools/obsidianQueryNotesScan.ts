@@ -2,10 +2,11 @@ import { getAllTags, parseFrontMatterAliases } from 'obsidian'
 
 import { matchObsidianNote } from '../../utils/obsidian-query'
 
-import { ToolExecutionContext, frontmatterDateText } from './localToolCommon'
+import type { ToolExecutionContext } from './localToolCommon'
 import { LINE_LIMITS, LineHit, scanBodyLines } from './obsidianQueryLinesScan'
 import { NoteHit } from './obsidianQueryLinesSession'
 import { WalkBudget, checkLinesAbort } from './obsidianQueryLinesWalk'
+import { noteDateText } from './obsidianQueryNoteProperties'
 import type { NoteScanState, QueryScanInput } from './obsidianQueryScanState'
 
 /** One note per hit; note selection uses the existing full-note matcher. */
@@ -57,7 +58,7 @@ export async function nextNote(
     s.notesChecked++
     if (!match.matches) continue
     s.notesMatched++
-    const date = frontmatterDateText(cache?.frontmatter?.date)
+    const date = noteDateText(cache, content)
     let first: LineHit | null = null
     for (const hit of scanBodyLines(content, input.terms, target.path, date)) {
       work.checkDeadline?.()

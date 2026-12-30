@@ -29,7 +29,8 @@ function affectedToolPaths(call: ToolCallRequest): string[] {
     }
     case 'extract_to_file':
     case 'copy_file':
-    case 'combine_files': {
+    case 'combine_files':
+    case 'export_task_list': {
       // The created note is the write target; the source is only read.
       return typeof args.new_path === 'string' ? [args.new_path] : []
     }
@@ -79,7 +80,8 @@ export function hasBatchPathConflict(calls: ToolCallRequest[]): boolean {
       call.name === 'compile_wiki_report' ||
       call.name === 'compile_report' ||
       call.name === 'checklist_next' ||
-      call.name === 'register_vault_conventions'
+      call.name === 'register_vault_conventions' ||
+      (call.name === 'export_task_list' && !affectedToolPaths(call).length)
     )
       return true
     for (const path of affectedToolPaths(call)) {

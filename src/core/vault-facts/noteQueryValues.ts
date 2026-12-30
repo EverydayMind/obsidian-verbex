@@ -1,5 +1,4 @@
-import { fmValue } from '../tools/propertyMatch'
-
+import { noteProperty } from './noteProperty'
 import * as modelText from './noteQueryValuesText'
 
 export type Note = {
@@ -74,7 +73,7 @@ export function values(
       raw = n.textCount
       break
     default:
-      raw = fmValue(n.frontmatter, field)
+      raw = noteProperty(n, field)
   }
   const result: { text: string; object?: true }[] = []
   for (const v of Array.isArray(raw) ? raw : [raw]) {

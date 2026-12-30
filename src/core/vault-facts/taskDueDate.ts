@@ -13,9 +13,12 @@ export function validTaskDate(value: unknown): value is string {
 
 /** The due date as YYYY-MM-DD, 'invalid' when the mark holds no real date, undefined without a mark. */
 export function taskDueDate(line: string): string | undefined {
-  const signs = [...line.matchAll(/(?:📅|📆|🗓)\uFE0F?\s*([^\s\]),;]+)/gu)]
+  const signs = [...line.matchAll(/(?:📅|📆|🗓)\uFE0F?\s*([^\s\]),;]*)/gu)]
   const fields = [...line.matchAll(/[[(]\s*due\s*::\s*([^\])]*)[\])]/giu)]
-  const value = signs.at(-1)?.[1] ?? fields.at(-1)?.[1]?.trim()
+  const sign = signs.at(-1)?.[1]
+  // A bare mark holds no date, so a due field in the same line counts.
+  const field = fields.at(-1)?.[1]?.trim()
+  const value = sign === '' ? (field ?? sign) : (sign ?? field)
   return value === undefined
     ? undefined
     : validTaskDate(value)

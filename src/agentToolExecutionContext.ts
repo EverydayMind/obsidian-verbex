@@ -1,6 +1,7 @@
 import type { AgentExecutionPorts } from './agentExecutionPorts'
 import type { AgentRunExecution } from './AgentRunExecution'
 import type { prepareAgentTurnPlan } from './agentTurnPlanning'
+import type { TableContextSource } from './context/tableContextSources'
 import type { ProviderRegistrySnapshot } from './provider/providerTurnTypes'
 import type { ReexposureResult } from './provider/reexposureCheck'
 import type { ExposureRefusal } from './provider/toolExposureRefusal'
@@ -26,4 +27,5 @@ export type Context = {
   ) => Promise<ReexposureResult>
   visibleNames?: readonly string[]
   readFilesLimit?: (call: ToolCallRequest) => number | undefined
+  tableContextSources?: readonly TableContextSource[]
 }

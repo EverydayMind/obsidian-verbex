@@ -19,13 +19,14 @@ export async function documentSourceContext(
   query: string,
   budget: number,
   includeWholeWhenFits = false,
-): Promise<string> {
+): Promise<{ snippet: string; wholeSource?: true }> {
   if (includeWholeWhenFits) {
     const status = await new SourceTextReader(app).inspectDocument(path)
     if (status.state === 'ready') {
       const p = status.projection
       const whole = `path=${path}; sourceSha256=${p.sourceSha256}; projectionSchema=v${p.schemaVersion}; pageMode=${p.pageMode ?? 'none'}; version=${status.version}\n[Full disk projection included; line numbers are projection lines, not original pages/paragraphs.${p.truncated ? ' Extraction was truncated: this is not full source coverage.' : ''}]\n${p.projection}`
-      if (estimateTokens(whole) <= budget) return whole
+      if (estimateTokens(whole) <= budget)
+        return { snippet: whole, ...(p.truncated ? {} : { wholeSource: true }) }
     }
   }
   const ctx: ToolExecutionContext = {
@@ -44,7 +45,7 @@ export async function documentSourceContext(
       ? outline.text
       : `path=${path}; document source unavailable`
   if (outline?.kind !== 'read' || outline.facts?.completeness === 'unsupported')
-    return boundSourceText(body, budget)
+    return { snippet: boundSourceText(body, budget) }
   // Literal alternatives are bounded and escaped before the per-line search.
   const pattern = query
     .split(/\s+/)
@@ -60,5 +61,5 @@ export async function documentSourceContext(
       )
     : null
   const text = `${body}\n[Disk projection excerpts only; full source coverage not established.]\n${relevant?.kind === 'read' ? relevant.text : ''}`
-  return boundSourceText(text, budget)
+  return { snippet: boundSourceText(text, budget) }
 }

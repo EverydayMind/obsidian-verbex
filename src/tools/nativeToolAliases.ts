@@ -50,6 +50,7 @@ export const NATIVE_TOOL_TITLES: Record<string, string> = {
   date_calc: ko.ui.nativeToolTitles.dateCalculation,
   calculate: ko.ui.nativeToolTitles.arithmeticCalculation,
   query_notes: ko.ui.nativeToolTitles.aggregateNotes,
+  export_task_list: ko.ui.nativeToolTitles.exportTaskList,
   list_tasks: ko.ui.nativeToolTitles.listTasks,
   audit_links: ko.ui.nativeToolTitles.auditLinks,
   compare_notes: ko.ui.nativeToolTitles.compareNoteBlocks,

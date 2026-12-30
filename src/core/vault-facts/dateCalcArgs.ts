@@ -4,7 +4,7 @@ import * as calculationText from './vaultCalculationText'
 
 export function validateDateArgs(args: ToolArgs): void {
   const unknown = Object.keys(args).find(
-    (key) => !['from', 'to', 'add_days'].includes(key),
+    (key) => !['from', 'to', 'add_days', 'dates'].includes(key),
   )
   if (unknown) throw new Error(calculationText.unknownCalculationArg(unknown))
   if (

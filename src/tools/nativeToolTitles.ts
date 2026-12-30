@@ -47,6 +47,7 @@ export const UI_NATIVE_TOOL_TITLES: Record<string, string> = {
   date_calc: t('ui.nativeToolTitles.dateCalculation'),
   calculate: t('ui.nativeToolTitles.arithmeticCalculation'),
   query_notes: t('ui.nativeToolTitles.aggregateNotes'),
+  export_task_list: t('ui.nativeToolTitles.exportTaskList'),
   list_tasks: t('ui.nativeToolTitles.listTasks'),
   audit_links: t('ui.nativeToolTitles.auditLinks'),
   compare_notes: t('ui.nativeToolTitles.compareNoteBlocks'),

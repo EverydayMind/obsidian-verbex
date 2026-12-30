@@ -615,6 +615,7 @@ export async function assembleAgentContext({
     reviewMentionedFiles,
     textCurrentFile,
     packedContext,
+    tableContext: fittedContext ?? context,
     selfContainedSourceArgs,
     turns,
     systemPrompt,

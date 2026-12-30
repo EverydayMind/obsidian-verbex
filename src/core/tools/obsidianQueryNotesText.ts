@@ -2,10 +2,12 @@ import { L } from '../../i18n/modelText'
 import { estimateTokens } from '../../utils/llm/estimateTokens'
 
 import { ToolResult } from './localToolCommon'
+import { appendCompleteSummary } from './obsidianQueryCompleteSummary'
 import {
   LinesError,
   NoteHit,
   NotesSession,
+  deliveryComplete,
   scanComplete,
 } from './obsidianQueryLinesSession'
 import { linesError } from './obsidianQueryLinesText'
@@ -60,7 +62,7 @@ export function notesPageText(
   reserve = false,
 ): string {
   const n = (value: number) => (reserve ? Number.MAX_SAFE_INTEGER : value)
-  const complete = scanComplete(s) && !s.pending && s.invalidated === undefined
+  const complete = deliveryComplete(s) && s.invalidated === undefined
   const total =
     scanComplete(s) && !s.skippedFiles.length && s.invalidated === undefined
       ? L({
@@ -84,6 +86,8 @@ export function notesPageText(
   let text = [warning, header, ...rows.map(renderNote)]
     .filter(Boolean)
     .join('\n')
+  if (!reserve && !cursor && s.invalidated === undefined)
+    text = appendCompleteSummary(text, s.matchedNotes, s.skippedFiles, budget)
   for (const { path, reason } of s.skippedFiles.slice(0, 20)) {
     const detail = L({
       ko: `건너뜀: ${path} (${reason === 'size' ? '2MB 초과' : '읽기 실패'})`,

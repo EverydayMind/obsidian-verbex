@@ -8,22 +8,17 @@ import {
 } from '../../utils/obsidian-query'
 
 import { ToolArgs, ToolExecutionContext, ToolResult } from './localToolCommon'
+import { collectQueryPage } from './obsidianQueryCompleteSummary'
 import {
   lineTargets,
   linesPolicy,
   validateLinesSession,
 } from './obsidianQueryLinesAccess'
 import { linesReadFacts } from './obsidianQueryLinesFacts'
-import { LINE_LIMITS, LineHit, lineTerms } from './obsidianQueryLinesScan'
-import {
-  LinesError,
-  LinesSession,
-  pageCursor,
-  scanComplete,
-} from './obsidianQueryLinesSession'
+import { LINE_LIMITS, lineTerms } from './obsidianQueryLinesScan'
+import { LinesError, LinesSession } from './obsidianQueryLinesSession'
 import { linesError, linesPageText, renderLine } from './obsidianQueryLinesText'
 import { checkLinesAbort, nextLine } from './obsidianQueryLinesWalk'
-import { recordReturnedRows } from './obsidianQueryReturnedKeys'
 
 /** Matching rules are versioned independently of cursor storage. */
 export function linesIdentity(
@@ -45,51 +40,17 @@ async function generatePage(
   budget: number,
   deadline: number,
 ): Promise<ToolResult> {
-  const rows: LineHit[] = []
   const work = { deadline, bytes: 0, processed: 0, steps: 0 }
-  const reserve =
-    estimateTokens(
-      linesPageText(s, [], pageCursor(s, Number.MAX_SAFE_INTEGER), 0, true),
-    ) + 8
-  let rowTokens = 0
-  if (estimateTokens(linesPageText(s, [], pageCursor(s, page + 1), 0)) > budget)
-    throw new LinesError('budget')
-  while (rows.length < s.maxLines) {
-    checkLinesAbort(s, ctx)
-    const hit = s.pending ?? (await nextLine(s, s, ctx, work))
-    if (!hit) break
-    s.pending = hit
-    const cost = estimateTokens(renderLine(hit)) + 1
-    if (reserve + rowTokens + cost > budget) {
-      if (!rows.length) {
-        const projected = {
-          ...s,
-          previewTruncated: s.previewTruncated + Number(hit.truncated),
-        }
-        const exact = linesPageText(
-          projected,
-          [hit],
-          pageCursor(s, page + 1),
-          budget,
-        )
-        if (estimateTokens(exact) > budget) throw new LinesError('budget')
-        rows.push(hit)
-        s.pending = undefined
-      }
-      break
-    }
-    rows.push(hit)
-    rowTokens += cost
-    s.pending = undefined
-  }
-  checkLinesAbort(s, ctx)
-  validateLinesSession(s, ctx)
-  const cursor = scanComplete(s) && !s.pending ? '' : pageCursor(s, page + 1)
-  s.previewTruncated += rows.filter((r) => r.truncated).length
-  const text = linesPageText(s, rows, cursor, budget)
-  if (estimateTokens(text) > budget) throw new LinesError('budget')
-  s.delivered += rows.length
-  recordReturnedRows(s, page, rows)
+  const { rows, cursor, text } = await collectQueryPage({
+    s,
+    page,
+    ctx,
+    budget,
+    maxItems: s.maxLines,
+    next: () => nextLine(s, s, ctx, work),
+    renderRow: renderLine,
+    renderPage: linesPageText,
+  })
   return {
     kind: 'read',
     facts: linesReadFacts(s, page, cursor),

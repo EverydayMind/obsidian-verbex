@@ -16,7 +16,11 @@ import { linesReadFacts } from './obsidianQueryLinesFacts'
 import { pageCursor } from './obsidianQueryLinesSession'
 import { notesReadFacts } from './obsidianQueryNotesFacts'
 
-export const CENSUS_EXPORT_LIMITS = { rows: 20_000, bytes: 32 * 1024 * 1024 }
+export const CENSUS_EXPORT_LIMITS = {
+  rows: 20_000,
+  bytes: 32 * 1024 * 1024,
+  ms: 5000,
+}
 const failure = (reason: string): ToolResult => ({
   kind: 'error',
   message: `${reason} (${t('census.askAgain')})`,
@@ -103,7 +107,7 @@ export async function exportCensusReport(
     found.snapshot,
     ctx,
     {
-      deadline: Date.now() + 5000,
+      deadline: Date.now() + CENSUS_EXPORT_LIMITS.ms,
       bytes: CENSUS_EXPORT_LIMITS.bytes,
       rows: CENSUS_EXPORT_LIMITS.rows,
     },

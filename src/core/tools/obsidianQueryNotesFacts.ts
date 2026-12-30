@@ -1,5 +1,6 @@
 import {
   NotesSession,
+  deliveryComplete,
   pageCursor,
   scanComplete,
 } from './obsidianQueryLinesSession'
@@ -30,7 +31,7 @@ export function notesReadFacts(
   page: number,
   cursor: string,
 ): ReadFacts {
-  const complete = scanComplete(s) && !s.pending && s.invalidated === undefined
+  const complete = deliveryComplete(s) && s.invalidated === undefined
   return {
     completeness: complete && !s.skippedFiles.length ? 'complete' : 'partial',
     coverage: {

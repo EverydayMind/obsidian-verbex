@@ -1,8 +1,9 @@
 import { matchObsidianNote } from '../../utils/obsidian-query'
 
-import { ToolExecutionContext, frontmatterDateText } from './localToolCommon'
+import type { ToolExecutionContext } from './localToolCommon'
 import { LINE_LIMITS, scanBodyLines } from './obsidianQueryLinesScan'
 import { LinesError } from './obsidianQueryLinesSession'
+import { noteDateText } from './obsidianQueryNoteProperties'
 import type {
   LineScanState,
   NoteScanState,
@@ -83,13 +84,12 @@ export async function nextLine(
         s.notesScanned++
         continue
       }
-      const date = frontmatterDateText(cache?.frontmatter?.date)
       s.active = {
         iterator: scanBodyLines(
           content,
           input.terms,
           target.path,
-          date,
+          noteDateText(cache, content),
           work.fullLines ? Infinity : undefined,
         ),
         matched: false,

@@ -78,18 +78,24 @@ export function markdownRow(line: string): string[] {
   return cells
 }
 
-function sourceTable(lines: string[][]): SourceTable | undefined {
+const MIN_BODY_ROWS = 5
+
+function sourceTable(
+  lines: string[][],
+  promoteHeader = true,
+): SourceTable | undefined {
   const [first, ...body] = lines
   const width = first?.length ?? 0
-  if (width < 2 || body.length < 8) return undefined
+  if (width < 2 || body.length < MIN_BODY_ROWS) return undefined
   let header = first.map(cleanCell)
   let rows = body
     .map((row) => row.slice(0, width).map(cleanCell))
     .filter((row) => row.some(Boolean))
   if ((rows.length + 1) * width > 20_000) return undefined
   if (
+    promoteHeader &&
     header.filter((cell, i) => !cell || isColumnLetter(header, i)).length * 2 >=
-    width
+      width
   ) {
     const promoted = rows
       .slice(0, 5)
@@ -103,7 +109,7 @@ function sourceTable(lines: string[][]): SourceTable | undefined {
       rows = rows.slice(promoted + 1)
     }
   }
-  if (rows.length < 8) return undefined
+  if (rows.length < MIN_BODY_ROWS) return undefined
   const pad = (row: string[]) =>
     Array.from({ length: width }, (_, i) => row[i] ?? '')
   return { header: pad(header), rows: rows.map(pad) }
@@ -157,4 +163,11 @@ function cellText(value: unknown): string {
 /** The values of a sheet, with the names of the columns first. */
 export function cellTable(lines: unknown[][]): SourceTable | undefined {
   return sourceTable(lines.map((line) => line.map(cellText)))
+}
+
+export function namedCellTable(
+  columns: string[],
+  rows: string[][],
+): SourceTable | undefined {
+  return sourceTable([columns, ...rows], false)
 }
