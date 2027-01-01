@@ -4537,3 +4537,28 @@ body .cm-tooltip.verbex-link-suggest-tooltip {
 .verbex-query-progress button {
   margin: 0 0 var(--size-4-1) var(--size-4-2);
 }
+
+.verbex-textgen-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--size-4-1) var(--size-4-4);
+  margin: var(--size-4-2) 0;
+}
+
+.verbex-textgen-facts dt {
+  color: var(--text-muted);
+}
+
+.verbex-textgen-facts dd {
+  margin: 0;
+}
+
+.verbex-textgen-prompt {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 14rem;
+  padding: var(--size-4-2);
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+}

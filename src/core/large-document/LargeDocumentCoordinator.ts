@@ -19,7 +19,7 @@ import {
 } from '../../verbex/types'
 import { ChangeOutcome, StepExecutor } from '../../workflow/StepExecutor'
 import { runGenericAnalysisJob } from '../batch/analysisAdapter'
-import { JobStoreFileAdapter, JournalJobStore } from '../batch/jobStore'
+import { JournalJobStore } from '../batch/jobStore'
 import { runGenericTransformJob } from '../batch/transformAdapter'
 import { AgentLoopStatus, AgentToolExecutionResult } from '../llm/agentLoop'
 import { gatedChatStep } from '../llm/budgetGate'
@@ -607,9 +607,7 @@ ${sections.join('\n\n')}`,
             ),
             contractHash: 'default-transform-v1',
             engineVersion: String(transformMetadata.version),
-            store: new JournalJobStore(
-              this.deps.app.vault.adapter as unknown as JobStoreFileAdapter,
-            ),
+            store: new JournalJobStore(this.deps.app.vault.adapter),
             runStep,
           }).then((result) => ({
             text: result.text,
@@ -1105,9 +1103,7 @@ ${sections.join('\n\n')}`,
           contractHash: 'default-analysis-v1',
           // 2: in version 1 two sections could share one id and lose a result.
           engineVersion: '2',
-          store: new JournalJobStore(
-            this.deps.app.vault.adapter as unknown as JobStoreFileAdapter,
-          ),
+          store: new JournalJobStore(this.deps.app.vault.adapter),
           runMapStep: runTextStep,
           runReduceStep: runTextStep,
         }).then((generic) => ({

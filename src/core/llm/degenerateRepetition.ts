@@ -26,6 +26,9 @@ export class DegenerateRepetitionDetector {
   private line: string[] = []
   private lineStarts = new Map<string, number[]>()
 
+  /** Data such as JSON repeats whole lines by design, so that rule can be off. */
+  constructor(private readonly wholeLines = true) {}
+
   /** Same line at least 20 times within the last 4,000 code points. */
   private endLine(): boolean {
     const text = this.line.join('').trim()
@@ -58,7 +61,7 @@ export class DegenerateRepetitionDetector {
     for (const character of input) {
       this.position++
       if (character === '\n') {
-        if (this.endLine()) return (this.detected = true)
+        if (this.wholeLines && this.endLine()) return (this.detected = true)
       } else if (this.line.length < 400) this.line.push(character)
       this.tail.push(character)
       if (this.tail.length > MAX_REPETITION_UNIT * MIN_REPETITIONS)

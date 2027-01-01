@@ -86,7 +86,7 @@ export type RunChatStepInput = {
   /** Internal observation only; never sent to a provider. */
   callObservation?: ObservedCall
   onWireMessages?: (messages: RequestMessage[]) => void
-  /** Structured job ledgers retain the unannotated non-streaming response. */
+  /** The caller needs the raw text: no notice, and repeated lines are data. */
   preserveResponseText?: boolean
   settings: VerbexSettings
   messages: RequestMessage[]
@@ -314,7 +314,9 @@ export async function runChatStep(
         // returned result so the assistant message keeps it in history.
         let toolCallSeen = false
         let displayedText = false
-        const repetition = new DegenerateRepetitionDetector()
+        const repetition = new DegenerateRepetitionDetector(
+          !input.preserveResponseText,
+        )
         const toolCalls = new Map<
           number,
           { id?: string; name: string; arguments: string }
@@ -355,9 +357,11 @@ export async function runChatStep(
               if (repetition.add(delta)) {
                 options?.signal?.throwIfAborted()
                 requestAbort.abort()
-                text += `\n\n${REPETITION_NOTICE()}`
                 finishReason = 'degenerate_repetition'
-                onTextUpdate(text)
+                if (!input.preserveResponseText) {
+                  text += `\n\n${REPETITION_NOTICE()}`
+                  onTextUpdate(text)
+                }
                 break
               }
             }

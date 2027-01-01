@@ -1,6 +1,7 @@
 import type { RequestMessage } from '../types/llm/request'
 
-function wellFormed(value: string): string {
+/** Lone surrogates become U+FFFD, as every provider request does it. */
+export function wellFormed(value: string): string {
   const native = value as string & { toWellFormed?: () => string }
   if (native.toWellFormed) return native.toWellFormed()
   return value.replace(

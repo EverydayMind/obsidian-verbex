@@ -11,6 +11,7 @@ import { ui17 } from './ui-en-17'
 import { ui18 } from './ui-en-18'
 import { ui19 } from './ui-en-19'
 import { ui2 } from './ui-en-2'
+import { ui20 } from './ui-en-20'
 import { ui3 } from './ui-en-3'
 import { ui4 } from './ui-en-4'
 import { ui5 } from './ui-en-5'
@@ -265,6 +266,7 @@ export const en = {
     ...ui17,
     ...ui18,
     ...ui19,
+    ...ui20,
   },
   linkSuggestions: {
     commandName: 'Suggest note link for typed text',

@@ -68,12 +68,7 @@ export async function encodeCompactSnapshot(
       result[field] = Object.fromEntries(
         languages.map((language) => [
           language,
-          intern(
-            style[field][language] as unknown as JsonValue,
-            atoms,
-            atomIndices,
-            4096 * 7 * 3,
-          ),
+          intern(style[field][language], atoms, atomIndices, 4096 * 7 * 3),
         ]),
       )
     return result

@@ -181,6 +181,10 @@ import { reportStylePorts } from './provider/interop/reportStylePorts'
 import { isWebHandsEnabled } from './provider/interop/webHands'
 import { saveMcpAutomaticApproval } from './provider/mcp/automaticApproval'
 import { McpToolAdapter } from './provider/mcp/McpToolAdapter'
+import {
+  installTextGenerationProvider,
+  removeTextGenerationProvider,
+} from './provider/text-generation/install'
 import { ToolProviderHub } from './provider/ToolProviderHub'
 import { VerbexRelatedNotesView } from './RelatedView'
 import { PluginRuntimeLifecycle } from './runtime/PluginRuntimeLifecycle'
@@ -701,6 +705,12 @@ export default class VerbexPlugin extends Plugin {
     registerTokenizerRanksLoader(
       createCl100kRanksLoader(this.app, this.manifest.dir),
     )
+    if (this.lifecycle.isActive) {
+      installTextGenerationProvider(this, {
+        app: this.app,
+        getSettings: () => this.settings,
+      })
+    }
     this.wireDiffApproval()
 
     // Must run first so other plugins' inline-field and code-block processors see neutralized chat DOM (design §5.2).
@@ -1315,6 +1325,7 @@ export default class VerbexPlugin extends Plugin {
 
   onunload(): void
   async onunload() {
+    removeTextGenerationProvider(this)
     stopEvaluation(this.nativeProviderHost)
     try {
       releaseAllPluginReactDocuments()
